@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin, lazyPlugins } from "vite-plus";
 import { VitePWA } from "vite-plugin-pwa";
 
@@ -29,8 +28,6 @@ function katexWoff2Only(): Plugin {
   };
 }
 
-const isTest = Boolean(process.env.VITEST);
-
 export default defineConfig({
   lint: {
     options: { typeAware: true, typeCheck: true },
@@ -39,70 +36,58 @@ export default defineConfig({
     "*.{ts,tsx,mts,js,mjs,cjs,css,json,html}": "vp check --fix",
   },
   base: resolveBase(),
-  resolve: isTest
-    ? {
-        alias: {
-          "virtual:pwa-register": fileURLToPath(
-            new URL("./src/services/__tests__/pwaRegisterStub.ts", import.meta.url),
-          ),
-        },
-      }
-    : undefined,
-  plugins: lazyPlugins(() =>
-    isTest
-      ? [katexWoff2Only()]
-      : [
-          katexWoff2Only(),
-          VitePWA({
-            injectRegister: null,
-            manifest: {
-              name: "Blue Editor",
-              short_name: "Blue Editor",
-              description: "极轻极快的本地 Markdown 写作与发布台",
-              id: "./",
-              start_url: "./",
-              scope: "./",
-              display: "standalone",
-              background_color: "#fbfdff",
-              theme_color: "#fbfdff",
-              lang: "zh-CN",
-              icons: [
-                {
-                  src: "icons/icon-192.png",
-                  sizes: "192x192",
-                  type: "image/png",
-                  purpose: "any",
-                },
-                {
-                  src: "icons/icon-512.png",
-                  sizes: "512x512",
-                  type: "image/png",
-                  purpose: "any",
-                },
-                {
-                  src: "icons/icon-512.png",
-                  sizes: "512x512",
-                  type: "image/png",
-                  purpose: "maskable",
-                },
-                {
-                  src: "icons/icon.svg",
-                  sizes: "any",
-                  type: "image/svg+xml",
-                  purpose: "any",
-                },
-              ],
-            },
-            workbox: {
-              globPatterns: ["**/*.{js,css,html,png,svg,woff2,webmanifest}"],
-              cleanupOutdatedCaches: true,
-            },
-            devOptions: {
-              enabled: process.env.VITE_PWA_DEV === "true",
-            },
-          }),
+  plugins: lazyPlugins(() => [
+    katexWoff2Only(),
+    VitePWA({
+      disable: Boolean(process.env.VITEST),
+      injectRegister: null,
+      manifest: {
+        name: "Blue Editor",
+        short_name: "Blue Editor",
+        description: "极轻极快的本地 Markdown 写作与发布台",
+        id: "./",
+        start_url: "./",
+        scope: "./",
+        display: "standalone",
+        background_color: "#fbfdff",
+        theme_color: "#fbfdff",
+        lang: "zh-CN",
+        icons: [
+          {
+            src: "icons/icon-192.png",
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "any",
+          },
+          {
+            src: "icons/icon-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "any",
+          },
+          {
+            src: "icons/icon-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+          {
+            src: "icons/icon.svg",
+            sizes: "any",
+            type: "image/svg+xml",
+            purpose: "any",
+          },
         ],
-  ),
+      },
+      workbox: {
+        globPatterns: ["**/*.{js,css,html,png,svg,woff2,webmanifest}"],
+        cleanupOutdatedCaches: true,
+      },
+      devOptions: {
+        enabled: process.env.VITE_PWA_DEV === "true",
+      },
+    }),
+  ]),
   test: {
     environment: "jsdom",
     include: ["src/**/__tests__/*.test.ts"],
