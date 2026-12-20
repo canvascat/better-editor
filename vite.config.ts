@@ -34,9 +34,6 @@ const isTest = Boolean(process.env.VITEST);
 export default defineConfig({
   fmt: {
     singleQuote: true,
-    semi: true,
-    tabWidth: 2,
-    printWidth: 100,
     trailingComma: 'es5',
     ignorePatterns: ['dist/**', 'pnpm-lock.yaml', 'CHANGELOG.md'],
   },
@@ -53,7 +50,6 @@ export default defineConfig({
     '*.{ts,tsx,mts,js,mjs,cjs,css,json,html}': 'vp check --fix',
   },
   base: resolveBase(),
-  clearScreen: false,
   resolve: isTest
     ? {
         alias: {
@@ -69,9 +65,7 @@ export default defineConfig({
       : [
           katexWoff2Only(),
           VitePWA({
-            registerType: 'prompt',
             injectRegister: null,
-            includeAssets: ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg'],
             manifest: {
               name: 'Blue Editor',
               short_name: 'Blue Editor',
@@ -113,8 +107,6 @@ export default defineConfig({
             workbox: {
               globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest}'],
               cleanupOutdatedCaches: true,
-              navigateFallback: 'index.html',
-              maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
             },
             devOptions: {
               enabled: process.env.VITE_PWA_DEV === 'true',
@@ -126,12 +118,7 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['src/**/__tests__/*.test.ts'],
   },
-  server: {
-    port: 1420,
-    strictPort: true,
-  },
   build: {
-    assetsInlineLimit: 0,
     rolldownOptions: {
       output: {
         codeSplitting: {
