@@ -1,49 +1,86 @@
-# Blue Editor 日常持续集成（Chromium PWA · Vite+ + pnpm）
-name: 持续集成
+# Blue Editor 持续集成与 GitHub Pages 自动部署（Chromium PWA · Vite+ + pnpm）
+name: 持续集成与部署
 
 on:
   push:
     branches:
       - main
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: blue-editor-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   verify:
     name: 测试与构建
     runs-on: ubuntu-latest
+    concurrency:
+      group: blue-editor-verify-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 安装 pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: 安装 Node.js 并启用 pnpm 缓存
-        uses: actions/setup-node@v4
+      - name: 安装 Vite+ 并缓存依赖
+        uses: voidzero-dev/setup-vp@v1
         with:
-          node-version: 24
-          cache: pnpm
-
-      - name: 安装依赖
-        run: pnpm install --frozen-lockfile
+          node-version: "24"
+          cache: true
 
       - name: 运行代码与类型检查
-        run: pnpm lint
+        run: vp lint
 
       - name: 运行回归测试
-        run: pnpm test
+        run: vp test run
 
       - name: 检查类型并构建默认相对路径版本
-        run: pnpm build
+        run: vp run build
 
       - name: 验证子路径部署构建
         env:
           VITE_BASE: /blue-editor/
-        run: pnpm build
+        run: vp run build
+
+  deploy:
+    name: 部署到 GitHub Pages
+    needs: verify
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Vite+ 并缓存依赖
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version: "24"
+          cache: true
+
+      - name: 配置 GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: 构建 GitHub Pages 产物
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: vp run build
+
+      - name: 上传 Pages 构建产物
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: 发布到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

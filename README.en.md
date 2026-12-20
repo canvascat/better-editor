@@ -150,7 +150,7 @@ VITE_BASE=/blue-editor/ pnpm build  # Verify arbitrary subpath deployment build
 pnpm preview                        # Preview production build and offline PWA
 ```
 
-The repository enables `.vite-hooks/` Git hooks: `pre-commit` runs `vp staged` on staged files, and `commit-msg` validates the commit format (`:<gitmoji>: <type>(<scope>): <简体中文描述>`). GitHub Actions CI (`.github/workflows/ci.yml`) runs `pnpm lint`, `pnpm test`, and both default `./` and subpath builds on pushes to `main` and pull requests.
+The repository enables `.vite-hooks/` Git hooks: `pre-commit` runs `vp staged` on staged files, and `commit-msg` validates the commit format (`:<gitmoji>: <type>(<scope>): <简体中文描述>`). GitHub Actions CI (`.github/workflows/ci.yml`) uses the official `voidzero-dev/setup-vp` action to run `vp lint`, `vp test run`, and both default `./` and subpath builds, and automatically deploys to GitHub Pages after checks pass on pushes to `main`.
 
 </details>
 <details>

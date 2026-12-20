@@ -150,7 +150,7 @@ VITE_BASE=/blue-editor/ pnpm build  # 验证任意子路径部署构建
 pnpm preview                        # 预览生产构建与离线 PWA
 ```
 
-仓库内置 `.vite-hooks/` Git 钩子：`pre-commit` 会对暂存文件自动执行 `vp staged`，`commit-msg` 会校验提交信息格式（`:<gitmoji>: <type>(<scope>): <简体中文描述>`）。GitHub Actions CI（`.github/workflows/ci.yml`）会在推送到 `main` 或发起 PR 时自动运行 `pnpm lint`、`pnpm test` 以及默认 `./` 与子路径构建验证。
+仓库内置 `.vite-hooks/` Git 钩子：`pre-commit` 会对暂存文件自动执行 `vp staged`，`commit-msg` 会校验提交信息格式（`:<gitmoji>: <type>(<scope>): <简体中文描述>`）。GitHub Actions CI（`.github/workflows/ci.yml`）使用 Vite+ 官方 `voidzero-dev/setup-vp` 自动运行 `vp lint`、`vp test run` 及默认 `./` 与子路径构建验证，并在推送到 `main` 且校验通过后自动部署到 GitHub Pages。
 
 </details>
 <details>
