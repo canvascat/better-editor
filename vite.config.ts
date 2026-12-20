@@ -1,19 +1,19 @@
-import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin, lazyPlugins } from 'vite-plus';
-import { VitePWA } from 'vite-plugin-pwa';
+import { fileURLToPath } from "node:url";
+import { defineConfig, type Plugin, lazyPlugins } from "vite-plus";
+import { VitePWA } from "vite-plugin-pwa";
 
 function resolveBase(): string {
-  const raw = (process.env.VITE_BASE || process.env.BASE_PATH || './').trim();
-  if (!raw || raw === '.' || raw === './') return './';
-  if (/^https?:\/\//i.test(raw)) return raw.endsWith('/') ? raw : `${raw}/`;
-  const withLeading = raw.startsWith('/') ? raw : `/${raw}`;
-  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+  const raw = (process.env.VITE_BASE || process.env.BASE_PATH || "./").trim();
+  if (!raw || raw === "." || raw === "./") return "./";
+  if (/^https?:\/\//i.test(raw)) return raw.endsWith("/") ? raw : `${raw}/`;
+  const withLeading = raw.startsWith("/") ? raw : `/${raw}`;
+  return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
 }
 
 function katexWoff2Only(): Plugin {
   return {
-    name: 'katex-woff2-only',
-    enforce: 'pre',
+    name: "katex-woff2-only",
+    enforce: "pre",
     transform(code: string, id: string) {
       // 只处理 KaTeX 自带的样式，避免改动项目里的其他字体声明
       if (!/[\\/]node_modules[\\/]katex[\\/].*\.css($|\?)/.test(id)) return null;
@@ -21,7 +21,7 @@ function katexWoff2Only(): Plugin {
       return {
         code: code.replace(
           /,\s*url\([^)]*?\.(?:woff|ttf)\)\s+format\(['"](?:woff|truetype)['"]\)/gi,
-          ''
+          "",
         ),
         map: null,
       };
@@ -32,29 +32,21 @@ function katexWoff2Only(): Plugin {
 const isTest = Boolean(process.env.VITEST);
 
 export default defineConfig({
-  fmt: {
-    singleQuote: true,
-    trailingComma: 'es5',
-    ignorePatterns: ['dist/**', 'pnpm-lock.yaml', 'CHANGELOG.md'],
-  },
   lint: {
-    ignorePatterns: ['dist/**'],
-    jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
     rules: {
-      'vite-plus/prefer-vite-plus-imports': 'error',
-      'typescript/no-useless-default-assignment': 'off',
+      "typescript/no-useless-default-assignment": "off",
     },
     options: { typeAware: true, typeCheck: true },
   },
   staged: {
-    '*.{ts,tsx,mts,js,mjs,cjs,css,json,html}': 'vp check --fix',
+    "*.{ts,tsx,mts,js,mjs,cjs,css,json,html}": "vp check --fix",
   },
   base: resolveBase(),
   resolve: isTest
     ? {
         alias: {
-          'virtual:pwa-register': fileURLToPath(
-            new URL('./src/services/__tests__/pwaRegisterStub.ts', import.meta.url)
+          "virtual:pwa-register": fileURLToPath(
+            new URL("./src/services/__tests__/pwaRegisterStub.ts", import.meta.url),
           ),
         },
       }
@@ -67,56 +59,56 @@ export default defineConfig({
           VitePWA({
             injectRegister: null,
             manifest: {
-              name: 'Blue Editor',
-              short_name: 'Blue Editor',
-              description: '极轻极快的本地 Markdown 写作与发布台',
-              id: './',
-              start_url: './',
-              scope: './',
-              display: 'standalone',
-              background_color: '#fbfdff',
-              theme_color: '#fbfdff',
-              lang: 'zh-CN',
+              name: "Blue Editor",
+              short_name: "Blue Editor",
+              description: "极轻极快的本地 Markdown 写作与发布台",
+              id: "./",
+              start_url: "./",
+              scope: "./",
+              display: "standalone",
+              background_color: "#fbfdff",
+              theme_color: "#fbfdff",
+              lang: "zh-CN",
               icons: [
                 {
-                  src: 'icons/icon-192.png',
-                  sizes: '192x192',
-                  type: 'image/png',
-                  purpose: 'any',
+                  src: "icons/icon-192.png",
+                  sizes: "192x192",
+                  type: "image/png",
+                  purpose: "any",
                 },
                 {
-                  src: 'icons/icon-512.png',
-                  sizes: '512x512',
-                  type: 'image/png',
-                  purpose: 'any',
+                  src: "icons/icon-512.png",
+                  sizes: "512x512",
+                  type: "image/png",
+                  purpose: "any",
                 },
                 {
-                  src: 'icons/icon-512.png',
-                  sizes: '512x512',
-                  type: 'image/png',
-                  purpose: 'maskable',
+                  src: "icons/icon-512.png",
+                  sizes: "512x512",
+                  type: "image/png",
+                  purpose: "maskable",
                 },
                 {
-                  src: 'icons/icon.svg',
-                  sizes: 'any',
-                  type: 'image/svg+xml',
-                  purpose: 'any',
+                  src: "icons/icon.svg",
+                  sizes: "any",
+                  type: "image/svg+xml",
+                  purpose: "any",
                 },
               ],
             },
             workbox: {
-              globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest}'],
+              globPatterns: ["**/*.{js,css,html,png,svg,woff2,webmanifest}"],
               cleanupOutdatedCaches: true,
             },
             devOptions: {
-              enabled: process.env.VITE_PWA_DEV === 'true',
+              enabled: process.env.VITE_PWA_DEV === "true",
             },
           }),
-        ]
+        ],
   ),
   test: {
-    environment: 'jsdom',
-    include: ['src/**/__tests__/*.test.ts'],
+    environment: "jsdom",
+    include: ["src/**/__tests__/*.test.ts"],
   },
   build: {
     rolldownOptions: {
@@ -124,22 +116,22 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
-              name: 'editor',
+              name: "editor",
               test: /node_modules[/\\]@tiptap[/\\]/,
               priority: 30,
             },
             {
-              name: 'lowlight',
+              name: "lowlight",
               test: /node_modules[/\\](?:lowlight|highlight\.js)[/\\]/,
               priority: 25,
             },
             {
-              name: 'katex',
+              name: "katex",
               test: /node_modules[/\\]katex[/\\]/,
               priority: 25,
             },
             {
-              name: 'docx',
+              name: "docx",
               test: /node_modules[/\\]docx[/\\]/,
               priority: 25,
             },
