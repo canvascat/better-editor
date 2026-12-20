@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vite-plus/test';
 import { createBlueEditor } from '../../editor/createEditor';
 import { bridge, resolveImageDisplaySrc } from '../../services/bridge';
 import { isAllowedImage, markdownToCleanHtml, markdownToEditorHtml, renderSplitPreview } from '../../services/markdown';
@@ -61,17 +61,31 @@ it('异步插图期间切页再返回也不向新加载的正文插图', async (
   expect(host.getMarkdown()).toBe('第一篇\n');
 });
 
-it('切换目录刷新同名图显示地址，正文仍为相对路径，分屏源码也能显示', () => {
-  const { host, change, view } = setup('/a/a.md');
-  const md = '![图](assets/p.png)';
-  host.setMarkdown(md);
-  expect(view.dom.querySelector('img')?.getAttribute('src')).toBe('/a/assets/p.png');
-  change('/b/b.md');
-  host.setMarkdown(md);
-  expect(view.dom.querySelector('img')?.getAttribute('src')).toBe('/b/assets/p.png');
-  expect(host.getMarkdown()).toBe(md + '\n');
-  const { fragment } = renderSplitPreview(md, src => resolveImageDisplaySrc(src, '/b/b.md'));
-  expect(fragment.querySelector('img')?.getAttribute('src')).toBe('/b/assets/p.png');
+it('切换目录刷新同名图显示地址，正文仍为相对路径，分屏源码保留 data-raw-src', async () => {
+  const bridgeMod = await import('../../services/bridge');
+  const asyncResolve = vi.spyOn(bridgeMod, 'resolveImageDisplaySrcAsync').mockImplementation(async (src, docPath) => {
+    const dir = (docPath || '').slice(0, (docPath || '').lastIndexOf('/'));
+    return `blob:mock:${dir}/${src}`;
+  });
+  const syncResolve = vi.spyOn(bridgeMod, 'resolveImageDisplaySrc').mockReturnValue('');
+  try {
+    const { host, change, view } = setup('/a/a.md');
+    document.body.appendChild(view.dom);
+    const md = '![图](assets/p.png)';
+    host.setMarkdown(md);
+    await vi.waitFor(() => expect(view.dom.querySelector('img')?.getAttribute('src')).toBe('blob:mock:/a/assets/p.png'));
+    change('/b/b.md');
+    host.setMarkdown(md);
+    await vi.waitFor(() => expect(view.dom.querySelector('img')?.getAttribute('src')).toBe('blob:mock:/b/assets/p.png'));
+    expect(host.getMarkdown()).toBe(md + '\n');
+    const { fragment } = renderSplitPreview(md, src => resolveImageDisplaySrc(src, '/b/b.md'));
+    expect(fragment.querySelector('img')?.getAttribute('data-raw-src')).toBe('assets/p.png');
+    expect(fragment.querySelector('img')?.getAttribute('src')).toBeNull();
+    view.dom.remove();
+  } finally {
+    asyncResolve.mockRestore();
+    syncResolve.mockRestore();
+  }
 });
 
 it('未命名内嵌图片重载仍保留，拒绝其他 data 地址', async () => {
@@ -135,7 +149,7 @@ it('Markdown、HTML 粘贴与预览共用同一套图片地址规则', () => {
     ...['png', 'jpeg', 'gif', 'webp'].map(type => `data:image/${type};base64,AQID`)]) {
     expect(isAllowedImage(src), src).toBe(true);
     host.editor.commands.setContent(`<img src="${src}">`);
-    expect(view.dom.querySelector('img[src]'), src).not.toBeNull();
+    expect(view.dom.querySelector('img'), src).not.toBeNull();
     expect(markdownToEditorHtml(`![图](${src})`), src).toContain('<img');
   }
 });

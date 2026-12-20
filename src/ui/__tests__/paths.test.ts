@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import {
   basename, dirname, isPathInside, isSamePath, normalizeLegacyDriveRoot,
   normPath, replacePathPrefix, resolveLocalPath,

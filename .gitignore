@@ -1,7 +1,5 @@
 node_modules/
 dist/
-src-tauri/target/
-src-tauri/tauri.ci.conf.json
 *.log
 *.key
 *.pem
@@ -11,3 +9,4 @@ Thumbs.db
 licenses/
 # 会话交接文档只放本地，含内部背景信息，禁止提交
 HANDOFF.md
+.vitest/

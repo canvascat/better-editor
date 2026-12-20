@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createBlueEditor } from '../createEditor';
 import { bridge } from '../../services/bridge';
 
@@ -267,9 +267,15 @@ it('回到正文撤销再重做，第二次 HTML 输入能恢复，主控不会�
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-  vi.spyOn(bridge, 'settingsGet').mockResolvedValue({ autoCheckUpdate: false, autoSave: false });
+  vi.spyOn(bridge, 'settingsGet').mockResolvedValue({
+    autoCheckUpdate: false,
+    autoSave: false,
+    restoreSession: true,
+    lastSession: { workspaceDir: '/notes', files: [path], activePath: path },
+  });
   vi.spyOn(bridge, 'settingsSet').mockResolvedValue(undefined);
-  vi.spyOn(bridge, 'consumeStartupFiles').mockResolvedValue([path]);
+  vi.spyOn(bridge, 'checkSavedWorkspace').mockResolvedValue({ status: 'granted', id: 'ws', name: 'notes', rootPath: '/notes' });
+  vi.spyOn(bridge, 'listDir').mockResolvedValue({ path: '/notes', dirs: [], files: [{ name: 'a.md', path }] });
   vi.spyOn(bridge, 'readTextFile').mockResolvedValue({ path, name: 'a.md', content: body('原稿'), eol: 'LF', encoding: 'utf8', fingerprint: 'a' });
   const draft = vi.spyOn(bridge, 'draftSave').mockResolvedValue(undefined);
   const clear = vi.spyOn(bridge, 'draftClear').mockResolvedValue(undefined);

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vite-plus/test';
 import { deferToDialog, hitIndexForLine, sourcePlainText, sourceSelectionText, syncTabSnapshot } from '../tabSafety';
 import { bindFindAndCmdEvents, initFindAndCmd, resetFindHits, revealSearchHit, type FindCmdDeps } from '../findAndCmd';
 import type { DocTab } from '../types';

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { TextSelection } from '@tiptap/pm/state';
 import { bridge } from '../../services/bridge';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vite-plus/test';
 import { buildPrintHtml } from '../../services/publish';
 import { applyCnTypographyToEditor, polishCnText } from '../../services/typography';
 import { createBlueEditor } from '../createEditor';
@@ -263,9 +263,15 @@ it('R1、R3 主控只改首段，草稿、自动保存和 Ctrl+S 都写出完整
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-  vi.spyOn(bridge, 'settingsGet').mockResolvedValue({ autoCheckUpdate: false, autoSave: true });
+  vi.spyOn(bridge, 'settingsGet').mockResolvedValue({
+    autoCheckUpdate: false,
+    autoSave: true,
+    restoreSession: true,
+    lastSession: { workspaceDir: '/notes', files: [path], activePath: path },
+  });
   vi.spyOn(bridge, 'settingsSet').mockResolvedValue(undefined);
-  vi.spyOn(bridge, 'consumeStartupFiles').mockResolvedValue([path]);
+  vi.spyOn(bridge, 'checkSavedWorkspace').mockResolvedValue({ status: 'granted', id: 'ws', name: 'notes', rootPath: '/notes' });
+  vi.spyOn(bridge, 'listDir').mockResolvedValue({ path: '/notes', dirs: [], files: [{ name: 'a.md', path }] });
   vi.spyOn(bridge, 'readTextFile').mockResolvedValue({ path, name: 'a.md', content: body, eol: 'LF', encoding: 'utf8', fingerprint: 'a' });
   vi.spyOn(bridge, 'draftList').mockResolvedValue([]);
   vi.spyOn(bridge, 'draftClear').mockResolvedValue(undefined);

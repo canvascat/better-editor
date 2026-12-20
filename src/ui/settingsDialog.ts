@@ -276,8 +276,13 @@ export function bindSettingsDialogEvents(): void {
     }
   });
   $('btn-theme-open').addEventListener('click', async () => {
-    const dir = await bridge.themesOpenDir();
-    d().showToast(dir);
+    const selectedId = ($<HTMLSelectElement>('set-theme-select').value || '').trim() || undefined;
+    try {
+      const saved = await bridge.exportThemeCss(selectedId);
+      if (saved) d().showToast(selectedId ? '已导出当前主题 .css 文件' : '已导出主题示例模板 .css');
+    } catch (err) {
+      d().showToast(`导出主题失败：${err}`);
+    }
   });
   $('btn-theme-refresh').addEventListener('click', () => void refreshThemesAndToast());
   $<HTMLInputElement>('set-show-publish').addEventListener('change', (e) => {
@@ -305,8 +310,12 @@ export function bindSettingsDialogEvents(): void {
     void openUpdateDialog(true);
   });
   $('btn-about-open-themes').addEventListener('click', async () => {
-    const dir = await bridge.themesOpenDir();
-    d().showToast(dir);
+    try {
+      const saved = await bridge.exportThemeCss();
+      if (saved) d().showToast('已导出主题示例模板 .css');
+    } catch (err) {
+      d().showToast(`导出主题失败：${err}`);
+    }
   });
   $('btn-about-github-star').addEventListener('click', () => {
     void openProjectRepo();

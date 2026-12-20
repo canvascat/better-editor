@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vite-plus/test';
 import type { AppSettings, DraftRecord, ReadFileResp, WriteFileResp } from '../../services/bridge';
 import type { createBlueEditor } from '../../editor/createEditor';
 
@@ -29,6 +29,7 @@ afterEach(() => {
 async function boot(settings: AppSettings = {}, drafts: DraftRecord[] = [], encoding = 'utf8', content = disk.content,
   options: { hadErrors?: boolean; draftChoice?: 'primary' | 'secondary' | 'cancel' } = {}) {
   const { bridge } = await import('../../services/bridge');
+  const updater = await import('../../services/updater');
   const html = new DOMParser().parseFromString(readFileSync('index.html', 'utf8'), 'text/html');
   document.body.replaceChildren(...html.body.childNodes);
   document.querySelectorAll('dialog').forEach(dlg => {
@@ -46,22 +47,46 @@ async function boot(settings: AppSettings = {}, drafts: DraftRecord[] = [], enco
       add(event, fn, opts);
     });
   }
-  vi.spyOn(bridge, 'settingsGet').mockResolvedValue({ autoCheckUpdate: false, ...settings });
+  vi.spyOn(bridge, 'settingsGet').mockResolvedValue({
+    autoCheckUpdate: false,
+    restoreSession: true,
+    lastSession: { workspaceDir: '/notes', files: [path], activePath: path },
+    ...settings,
+  });
   vi.spyOn(bridge, 'settingsSet').mockResolvedValue(undefined);
-  vi.spyOn(bridge, 'consumeStartupFiles').mockResolvedValue([path]);
+  vi.spyOn(bridge, 'checkSavedWorkspace').mockResolvedValue({ status: 'granted', id: 'ws', name: 'notes', rootPath: '/notes' });
+  vi.spyOn(bridge, 'listDir').mockResolvedValue({ path: '/notes', dirs: [], files: [{ name: 'a.md', path }] });
   const read = vi.spyOn(bridge, 'readTextFile').mockResolvedValue({ ...disk, encoding, content, hadErrors: options.hadErrors });
   vi.spyOn(bridge, 'draftList').mockResolvedValue(drafts);
   const draft = vi.spyOn(bridge, 'draftSave').mockResolvedValue(undefined);
   const clear = vi.spyOn(bridge, 'draftClear').mockResolvedValue(undefined);
   const write = vi.spyOn(bridge, 'writeTextFile').mockResolvedValue(saved);
-  const destroy = vi.spyOn(bridge, 'windowDestroy').mockResolvedValue(undefined);
-  const close = vi.spyOn(bridge, 'onWindowCloseRequested').mockResolvedValue(() => {});
+  const destroy = vi.spyOn(updater, 'applyPwaUpdate').mockResolvedValue(undefined);
+  vi.spyOn(updater, 'checkForUpdates').mockResolvedValue({
+    state: 'available',
+    currentVersion: '1.8.1',
+    hasUpdate: true,
+    title: '发现新版本',
+    message: '新版本已就绪',
+  });
+  const updateDialog = await import('../updateDialog');
+  let runExit: ((install?: () => Promise<void>) => Promise<void>) | null = null;
+  const origInitUpdate = updateDialog.initUpdateDialog;
+  vi.spyOn(updateDialog, 'initUpdateDialog').mockImplementation((next) => {
+    runExit = next.withSavedDocuments;
+    origInitUpdate(next);
+  });
   const watcher = vi.spyOn(bridge, 'onExternalFileChanged').mockResolvedValue(() => {});
   const snap = vi.spyOn(bridge, 'historySnap').mockResolvedValue('saved');
-  const preventDefault = vi.fn();
-  const exit = () => close.mock.calls[0][0]({ preventDefault });
+  const exit = () => runExit!(updater.applyPwaUpdate);
   const external = (kind: 'modified' | 'removed' = 'modified') => watcher.mock.calls[0][0]({ path, kind, timestamp: 1 });
-  const win = window as unknown as { __blueV1?: { editor: ReturnType<typeof createBlueEditor>; getMarkdown(): string } };
+  const win = window as unknown as {
+    __blueV1?: {
+      editor: ReturnType<typeof createBlueEditor>;
+      getMarkdown(): string;
+      openFileByPath: (filePath: string) => Promise<unknown>;
+    };
+  };
   delete win.__blueV1;
   await import('../../main');
   if (drafts.length) {
@@ -73,7 +98,7 @@ async function boot(settings: AppSettings = {}, drafts: DraftRecord[] = [], enco
   app.editor.editor.view.setProps({ handleScrollToSelection: () => true });
   cleanup.push(() => app.editor.destroy());
   vi.useFakeTimers();
-  return { app, bridge, write, read, draft, clear, snap, destroy, exit, preventDefault, external };
+  return { app, bridge, updater, write, read, draft, clear, snap, destroy, exit, external };
 }
 
 function editHtml(text = '<div>未完成</div>') {
@@ -104,12 +129,11 @@ it('输入框内保存、停笔自动保存都写入当前 HTML，写入期间�
 });
 
 it('打开外部文件前提交 HTML，切回后源码、分屏与发布读取同一篇新正文', async () => {
-  const { app, bridge, read } = await boot({ autoSave: false }, [], 'utf8', '<div>旧稿</div>');
+  const { app, read } = await boot({ autoSave: false }, [], 'utf8', '<div>旧稿</div>');
   const next = '/notes/b.md';
-  vi.spyOn(bridge, 'pickOpenFile').mockResolvedValue(next);
   read.mockResolvedValue({ ...disk, path: next, name: 'b.md', content: '<div>另一篇</div>' });
   const old = editHtml();
-  click('btn-open-file');
+  await app.openFileByPath(next);
   await tick();
   expect(old.isConnected).toBe(false);
   expect(app.getMarkdown()).toBe('<div>另一篇</div>');
@@ -234,14 +258,19 @@ it('原文件有无法识别的字节，打开和手动覆盖都提示，取消�
 });
 
 it.each(['另存为', '外部刷新'])('%s时以实际目标的解码结果提示覆盖风险', async mode => {
-  const { read, bridge, external, write } = await boot();
+  const { read, external, write } = await boot();
   const target = mode === '另存为' ? '/notes/b.md' : path;
   read.mockResolvedValue({ ...disk, path: target, fingerprint: 'new', hadErrors: true, encoding: 'utf-16le' });
-  vi.spyOn(bridge, 'pickSaveFile').mockResolvedValue(target);
   if (mode === '外部刷新') external();
   await tick();
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, shiftKey: mode === '另存为' }));
   await tick();
+  if (mode === '另存为') {
+    (el('input-field') as HTMLInputElement).value = 'b.md';
+    el('input-field').dispatchEvent(new Event('input'));
+    click('input-btn-ok');
+    await tick();
+  }
   expect(el('confirm-message').textContent).toContain('无法完整识别的字节');
   expect(write).not.toHaveBeenCalled();
   click('confirm-btn-cancel');
@@ -257,32 +286,28 @@ it.each(['primary', 'secondary', 'cancel'] as const)('处理旧实例的同名�
   expect(write).not.toHaveBeenCalled();
 });
 
-it.each(['无直装包', '验证失败'])('%s时更新弹窗只提供 GitHub 发布页，不显示内部报错', async mode => {
-  const { bridge } = await boot();
-  const updater = await import('../../services/updater');
-  const htmlUrl = 'https://github.com/betterblueblue/blue-editor/releases/tag/v2.0.0';
-  const url = mode === '无直装包' ? null : `${htmlUrl}/setup.exe`;
-  vi.spyOn(updater, 'checkForUpdates').mockResolvedValue({
-    mode: 'manual', hasUpdate: true, currentVersion: '1', latestVersion: '2.0.0', releaseName: '',
-    releaseNotes: 'v2.0.0', publishedAt: '', htmlUrl, downloadUrl: url, assetName: url ? 'setup.exe' : null,
+it('发现 PWA 新版本时更新弹窗展示刷新按钮，无更新时展示重新检查', async () => {
+  const { updater, destroy } = await boot();
+  vi.spyOn(updater, 'checkForUpdates').mockResolvedValueOnce({
+    state: 'current',
+    currentVersion: '1.8.1',
+    hasUpdate: false,
+    title: '已是最新版本',
+    message: '当前已是最新版本',
   });
-  const download = vi.spyOn(bridge, 'downloadAndLaunchInstaller').mockRejectedValue('安装包签名校验失败，已停止安装 minisign .sig pubkey');
-  const open = vi.spyOn(bridge, 'openExternal').mockResolvedValue(undefined);
   click('btn-version');
   await tick();
-  if (url) {
-    expect(el('upd-primary').textContent).toBe('下载并安装');
-    click('upd-primary');
-    await tick();
-    expect(el('upd-reason').textContent).toMatch(/安装已中止.*GitHub 发布页.*核对/);
-  } else expect(el('upd-reason').textContent).toContain('手动下载安装');
-  expect(el('upd-primary').textContent).toBe('前往 GitHub 发布页');
+  expect(el('upd-primary').classList.contains('hidden')).toBe(true);
+  expect(el('upd-recheck').classList.contains('hidden')).toBe(false);
+  click('upd-later');
+  await tick(5);
+  click('btn-version');
+  await tick();
+  expect(el('upd-primary').textContent).toBe('刷新并更新');
   expect(el('upd-primary').classList.contains('hidden')).toBe(false);
-  expect(el('upd-site').classList.contains('hidden')).toBe(true);
-  expect(el('update-dialog').textContent + el('toast').textContent).not.toMatch(/minisign|\.sig|pubkey|直接更新|下载并安装/);
   click('upd-primary');
-  expect(open).toHaveBeenCalledWith(htmlUrl);
-  expect(download).toHaveBeenCalledTimes(url ? 1 : 0);
+  await tick();
+  await vi.waitFor(() => expect(destroy).toHaveBeenCalledOnce());
 });
 
 it('撤销回磁盘原稿保留原始 Markdown，分屏源码停笔两秒才保存', async () => {
@@ -430,8 +455,7 @@ it('重建确认期间原文件重新出现时停止覆盖', async () => {
 });
 
 it.each([false, true])('确认重建后写入时原文件重新出现，显示修改冲突，保留草稿且不自动重试（另存原路径：%s）', async saveAs => {
-  const { bridge, read, write, external, draft } = await boot();
-  vi.spyOn(bridge, 'pickSaveFile').mockResolvedValue(path);
+  const { read, write, external, draft } = await boot();
   external('removed');
   read.mockRejectedValue('[MISSING] 原文件已不存在');
   write.mockRejectedValueOnce(new Error('[CONFLICT] 原文件已重新出现'));
@@ -439,6 +463,12 @@ it.each([false, true])('确认重建后写入时原文件重新出现，显示�
   edit('本地稿');
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, shiftKey: saveAs }));
   await tick();
+  if (saveAs) {
+    (el('input-field') as HTMLInputElement).value = 'a.md';
+    el('input-field').dispatchEvent(new Event('input'));
+    click('input-btn-ok');
+    await tick();
+  }
   click('confirm-btn-primary');
   await tick(3000);
   expect(write).toHaveBeenCalledWith(path, '本地稿', 'LF', {
@@ -484,9 +514,8 @@ it.each(['单标签', '退出'])('时光机持续失败，%s可取消、重试�
 });
 
 it('另存为时原文件和新文件都无法留档，仍保存并切换到新路径', async () => {
-  const { write, read, bridge, snap, exit, destroy } = await boot();
+  const { write, read, snap, exit, destroy } = await boot();
   const target = '/notes/new.md';
-  vi.spyOn(bridge, 'pickSaveFile').mockResolvedValue(target);
   write.mockResolvedValue({ ...saved, snapshotStatus: 'failed' });
   snap.mockRejectedValue('无法留档');
   click('btn-source');
@@ -495,6 +524,10 @@ it('另存为时原文件和新文件都无法留档，仍保存并切换到新�
   edit('新文件正文');
   read.mockRejectedValueOnce('读取文件失败: (os error 2)');
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, shiftKey: true }));
+  await tick();
+  (el('input-field') as HTMLInputElement).value = 'new.md';
+  el('input-field').dispatchEvent(new Event('input'));
+  click('input-btn-ok');
   await tick();
   expect(write.mock.calls[1].slice(0, 2)).toEqual([target, '新文件正文']);
   expect(snap).toHaveBeenCalledWith(path, '原文件终稿', 'doc');
@@ -667,15 +700,8 @@ it('插图失败时中止退出，恢复编辑，不会永久等待读取', asyn
   expect(el('shell').inert).toBe(false);
 });
 
-it.each(['auto', 'manual'] as const)('更新前取消保存，不启动 %s 安装', async mode => {
-  const { bridge, write, destroy } = await boot({ autoSave: false });
-  const updater = await import('../../services/updater');
-  const install = vi.spyOn(updater, 'installAutoUpdate').mockResolvedValue(undefined);
-  const download = vi.spyOn(bridge, 'downloadAndLaunchInstaller').mockResolvedValue('安装包');
-  vi.spyOn(updater, 'checkForUpdates').mockResolvedValue({
-    mode, hasUpdate: true, currentVersion: '1', latestVersion: '2', releaseName: '', releaseNotes: '新版本',
-    publishedAt: '', htmlUrl: '', autoUpdate: {} as never, downloadUrl: 'https://example.org', assetName: 'test.exe',
-  });
+it('更新前取消保存，不触发 PWA 刷新更新', async () => {
+  const { write, destroy } = await boot({ autoSave: false });
   click('btn-source');
   edit('正在编辑');
   click('btn-version');
@@ -685,15 +711,13 @@ it.each(['auto', 'manual'] as const)('更新前取消保存，不启动 %s 安�
   expect((el('confirm-dialog') as HTMLDialogElement).open).toBe(true);
   click('confirm-btn-cancel');
   await tick();
-  expect(install).not.toHaveBeenCalled();
-  expect(download).not.toHaveBeenCalled();
   expect(write).not.toHaveBeenCalled();
   expect(destroy).not.toHaveBeenCalled();
   expect(el('shell').inert).toBe(false);
 });
 
 it('退出防重入，逐篇询问时迟到的 close 不串关，末篇取消保留全部草稿', async () => {
-  const { exit, destroy, preventDefault, clear, draft } = await boot();
+  const { exit, destroy, clear, draft } = await boot();
   click('btn-source');
   for (const text of ['前一篇', '后一篇']) { click('btn-new-tab'); edit(text); }
   await tick(1600);
@@ -701,7 +725,6 @@ it('退出防重入，逐篇询问时迟到的 close 不串关，末篇取消保
   const first = exit();
   await exit();
   await tick();
-  expect(preventDefault).toHaveBeenCalledTimes(2);
   expect(el('confirm-message').textContent).toContain('前一篇');
   click('confirm-btn-secondary');
   await tick(2);
@@ -733,7 +756,7 @@ it('关闭用退出保存，销毁窗口失败后恢复编辑和计时', async (
   destroy.mockRejectedValueOnce('失败');
   click('btn-source');
   edit('关闭');
-  await exit();
+  await expect(exit()).rejects.toBe('失败');
   expect(write.mock.calls[0][3]?.saveMode).toBe('auto-close');
   expect(el('shell').inert).toBe(false);
   edit('继续');

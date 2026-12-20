@@ -1,16 +1,17 @@
-// 桥接层：统一封装 Tauri 2 Rust 命令与系统对话框；纯浏览器调试时自动降级为本地演示存储
+// 桥接层：纯 Chromium PWA 实现（File System Access API + IndexedDB + localStorage）
 
 import { version } from '../../package.json';
-import { invoke, convertFileSrc } from '@tauri-apps/api/core';
-import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
-import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import type { SkinId, ThemeMode } from '../styles/skins';
 import { fileUrlToLocalPath, resolveLocalPath } from '../ui/paths';
-
 import type { LastSession } from '../ui/session';
+import * as webFs from './webFs';
+
+export type {
+  ActiveWorkspace,
+  ExportFileOptions,
+  PendingWorkspaceInfo,
+  SavedWorkspaceCheck,
+} from './webFs';
 
 export interface ReadFileResp {
   path: string;
@@ -30,7 +31,7 @@ export interface WriteFileResp {
 }
 
 export interface ExternalFileChangeEvent {
-  /** 前端调用 watch_file 时传入的原始路径 */
+  /** 前端调用 watchFile 时传入的虚拟路径 */
   path: string;
   kind: 'modified' | 'removed';
   timestamp: number;
@@ -93,7 +94,7 @@ export interface AppSettings {
   splitSyncScroll?: boolean;
   splitRatio?: number;
   immersiveWing?: 'mist' | 'desk';
-  /** 当前启用的 themes/*.css 主题 ID，空字符串表示仅用内置皮肤 */
+  /** 当前启用的自定义主题 ID，空字符串表示仅用内置皮肤 */
   customThemeId?: string;
   /** 设置中心内联编写的附加自定义 CSS */
   customCss?: string;
@@ -111,7 +112,7 @@ export interface AppSettings {
   editorMaxWidth?: number;
   /** 正文是否铺满可用宽度，默认 false */
   editorFullWidth?: boolean;
-  /** 启动后是否自动静默检查在线更新，默认 true */
+  /** 启动后是否自动静默检查更新，默认 true */
   autoCheckUpdate?: boolean;
   /** 用户选择跳过的版本号，启动时不再打扰 */
   skipUpdateVersion?: string;
@@ -123,9 +124,10 @@ export interface AppSettings {
 let settingsLoadFailed = false;
 export const wasSettingsLoadFailed = () => settingsLoadFailed;
 
-const pendingSettings = new Set<Promise<void>>();
-
 const LS_SETTINGS = 'blue-editor-v1-settings';
+const LS_THEMES = 'blue-editor-v1-themes';
+const MAX_THEME_CSS_BYTES = 512 * 1024;
+
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -138,13 +140,6 @@ function readLocalSettings(): AppSettings | null {
     return null;
   }
 }
-
-export const isTauri = (): boolean =>
-  typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-
-/** 纯浏览器演示模式下的主题存储（id → { name, css }） */
-const LS_THEMES = 'blue-editor-v1-themes';
-const MAX_THEME_CSS_BYTES = 512 * 1024;
 
 function readLocalThemes(): Record<string, { name: string; css: string }> {
   try {
@@ -206,225 +201,193 @@ const THEME_TEMPLATE = `/* Blue Editor 自定义 CSS 主题示例（适配新版
 }
 `;
 
-/** 当前是否为 macOS（菜单快捷键、打印导出等交互需要区分平台） */
+/** 当前是否为 macOS（快捷键文案与平台样式区分） */
 export const isMac = (): boolean =>
   typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent);
 
-/** 当前是否为 Windows（无边框窗口控制区与拖拽热区需要区分平台） */
+/** 当前是否为 Windows */
 export const isWindows = (): boolean =>
   typeof navigator !== 'undefined' &&
   !isMac() &&
   (/win/i.test(navigator.platform || '') || /windows/i.test(navigator.userAgent || ''));
 
-export function toAssetUrl(localPath: string): string {
-  if (!isTauri()) return localPath;
-  try {
-    return convertFileSrc(localPath);
-  } catch {
-    return localPath;
+/** 同步返回可用于 <img> 的地址：外链/data/blob 原样返回，工作区内图片返回已缓存 blob URL */
+export function resolveImageDisplaySrc(src: string, docPath: string | null): string {
+  if (/^(?:https?:|data:|blob:)/i.test(src)) return src;
+  const path = resolveLocalPath(docPath, src);
+  if (path) {
+    const ws = webFs.getActiveWorkspace();
+    if (!ws || !path.startsWith(ws.rootPath + '/')) return '';
+    return webFs.getCachedImageBlobUrl(path);
   }
+  return /^file:\/\//i.test(src) ? '' : src;
+}
+
+/** 异步从当前工作区读取图片并生成缓存 blob URL */
+export async function resolveImageDisplaySrcAsync(src: string, docPath: string | null): Promise<string> {
+  if (/^(?:https?:|data:|blob:)/i.test(src)) return src;
+  const path = resolveLocalPath(docPath, src);
+  if (!path) return /^file:\/\//i.test(src) ? '' : src;
+  const ws = webFs.getActiveWorkspace();
+  if (!ws || !path.startsWith(ws.rootPath + '/')) return '';
+  return webFs.getImageBlobUrl(path);
 }
 
 export const fileUrlToPath = fileUrlToLocalPath;
 
-export function resolveImageDisplaySrc(src: string, docPath: string | null): string {
-  const path = resolveLocalPath(docPath, src);
-  if (path) return toAssetUrl(path);
-  return /^file:\/\//i.test(src) ? '' : src;
-}
-
 export function resolveLocalFilePath(src: string, docPath: string | null): string | null {
-  return resolveLocalPath(docPath, src) || null;
+  if (/^(?:https?:|data:|blob:)/i.test(src)) return null;
+  const resolved = resolveLocalPath(docPath, src);
+  if (!resolved) return null;
+  const ws = webFs.getActiveWorkspace();
+  if (!ws) return resolved;
+  return resolved.startsWith(ws.rootPath + '/') ? resolved : null;
 }
 
-export type DroppedPathKind = 'markdown' | 'directory' | 'image' | 'unsupported' | 'unavailable';
-export type ClassifiedDroppedPath = { path: string; kind: DroppedPathKind };
-export type NativeDragDropPayload = {
-  type: 'enter' | 'over' | 'leave' | 'drop';
-  paths?: string[];
-};
+function rgbToHex([r, g, b]: [number, number, number]): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return `#${clamp(r)}${clamp(g)}${clamp(b)}`;
+}
 
 export const bridge = {
-  async classifyDroppedPaths(paths: string[]): Promise<ClassifiedDroppedPath[]> {
-    if (!isTauri()) return [];
-    return invoke('classify_dropped_paths', { paths });
-  },
+  isFsApiSupported: (): boolean => webFs.isFsApiSupported(),
 
-  async onNativeFileDrop(handler: (payload: NativeDragDropPayload) => void): Promise<() => void> {
-    if (!isTauri()) return () => {};
-    return getCurrentWebview().onDragDropEvent(({ payload }) => handler(payload));
-  },
+  checkSavedWorkspace: () => webFs.checkSavedWorkspace(),
+  resumeSavedWorkspace: () => webFs.resumeSavedWorkspace(),
+  getActiveWorkspace: () => webFs.getActiveWorkspace(),
+  getPendingWorkspace: () => webFs.getPendingWorkspace(),
+  openDroppedDirectoryHandle: (handle: FileSystemDirectoryHandle) => webFs.openDroppedDirectoryHandle(handle),
+  importFilesToWorkspace: (files: File[], targetDir?: string) => webFs.importFilesToWorkspace(files, targetDir),
+  checkWatchedFiles: () => webFs.checkWatchedFiles(),
+  exportBinaryFile: (defaultName: string, bytes: Uint8Array, opts?: webFs.ExportFileOptions) =>
+    webFs.exportBinaryFile(defaultName, bytes, opts),
 
   async sessionIsOwner(): Promise<boolean> {
-    return !isTauri() || invoke<boolean>('session_is_owner');
+    return webFs.acquireSessionOwnership();
   },
 
   async sessionSave(session: LastSession): Promise<boolean> {
-    if (isTauri()) return invoke<boolean>('session_save', { session });
     if (readLocalSettings()?.restoreSession !== true) return false;
     await bridge.settingsSet({ lastSession: session });
     return true;
   },
 
-  async consumeStartupFiles(): Promise<string[]> {
-    if (!isTauri()) return [];
-    return invoke<string[]>('get_startup_files');
-  },
-
-  async pickOpenFile(): Promise<string | null> {
-    if (!isTauri()) return null;
-    const picked = await openDialog({
-      multiple: false,
-      filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'mdown', 'txt'] }],
-    });
-    return typeof picked === 'string' ? picked : null;
-  },
-
   async pickFolder(): Promise<string | null> {
-    if (!isTauri()) return null;
-    const picked = await openDialog({ directory: true, multiple: false });
-    return typeof picked === 'string' ? picked : null;
-  },
-
-  async pickSaveFile(defaultPath: string, filterName: string, extensions: string[]): Promise<string | null> {
-    if (!isTauri()) return null;
-    const picked = await saveDialog({
-      defaultPath,
-      filters: [{ name: filterName, extensions }],
-    });
-    return typeof picked === 'string' ? picked : null;
+    return webFs.pickWorkspaceFolder();
   },
 
   async readTextFile(path: string): Promise<ReadFileResp> {
-    return invoke<ReadFileResp>('read_text_file', { path });
+    return webFs.readTextFile(path);
   },
 
-  async writeTextFile(path: string, content: string, eol: 'LF' | 'CRLF' = 'LF', opts: {
-    saveMode?: SaveMode; expectedFingerprint?: string | null; allowCreate?: boolean; createOnly?: boolean;
-  } = {}): Promise<WriteFileResp> {
-    if (!isTauri()) return { fingerprint: '', snapshotStatus: 'unchanged' };
-    const { saveMode = 'manual', expectedFingerprint = null, allowCreate = false, createOnly = false } = opts;
-    return invoke<WriteFileResp>('write_text_file', { path, content, eol, saveMode, expectedFingerprint, allowCreate, createOnly });
+  async writeTextFile(
+    path: string,
+    content: string,
+    eol: 'LF' | 'CRLF' = 'LF',
+    opts: {
+      saveMode?: SaveMode;
+      expectedFingerprint?: string | null;
+      allowCreate?: boolean;
+      createOnly?: boolean;
+    } = {}
+  ): Promise<WriteFileResp> {
+    return webFs.writeTextFile(path, content, eol, opts);
   },
 
-  /** 监听磁盘文件的外部变更；失败只影响提示，不影响正常编辑 */
   async watchFile(path: string): Promise<void> {
-    if (!isTauri() || !path) return;
-    try {
-      await invoke('watch_file', { path });
-    } catch {
-      // 监听注册失败时静默跳过
-    }
+    webFs.watchFile(path);
   },
 
-  /** 取消监听磁盘文件（不存在时 Rust 侧也安全返回） */
   async unwatchFile(path: string): Promise<void> {
-    if (!isTauri() || !path) return;
-    try {
-      await invoke('unwatch_file', { path });
-    } catch {
-      // 取消失败不影响后续编辑
-    }
+    webFs.unwatchFile(path);
   },
 
-  /** 订阅 file-external-changed 事件，返回取消函数 */
   async onExternalFileChanged(
     cb: (ev: ExternalFileChangeEvent) => void
   ): Promise<() => void> {
-    if (!isTauri()) return () => {};
-    return listen<ExternalFileChangeEvent>('file-external-changed', (ev) => cb(ev.payload));
-  },
-
-  async writeBinaryFile(path: string, bytes: Uint8Array): Promise<void> {
-    if (!isTauri()) {
-      const blob = new Blob([bytes as unknown as BlobPart]);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = path.split(/[\\/]/).pop() || 'export';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      return;
-    }
-    await invoke('write_binary_file', { path, bytes: Array.from(bytes) });
+    return webFs.onExternalFileChanged(cb);
   },
 
   async listDir(dir: string): Promise<ListDirResp> {
-    if (!isTauri()) return { path: dir, dirs: [], files: [] };
-    return invoke<ListDirResp>('list_dir', { dir });
+    return webFs.listDir(dir);
   },
 
   async createFile(dir: string, name: string): Promise<string> {
-    return invoke<string>('create_file', { dir, name });
+    return webFs.createFile(dir, name);
   },
 
   async createDir(dir: string, name: string): Promise<string> {
-    return invoke<string>('create_dir', { dir, name });
+    return webFs.createDir(dir, name);
   },
 
   async renameItem(from: string, newName: string): Promise<string> {
-    return invoke<string>('rename_item', { from, newName });
+    return webFs.renameItem(from, newName);
   },
 
   async deleteItem(path: string): Promise<void> {
-    return invoke('delete_item', { path });
+    return webFs.deleteItem(path);
   },
 
   async searchWorkspace(root: string, query: string, limit = 150): Promise<SearchHit[]> {
-    if (!isTauri()) return [];
-    return invoke<SearchHit[]>('search_workspace', { root, query, limit });
+    return webFs.searchWorkspace(root, query, limit);
   },
 
-  async saveAsset(docPath: string, fileName: string, bytes: Uint8Array, opts: Pick<AppSettings, 'assetDirMode' | 'assetDirName'> = {}): Promise<string> {
-    const { assetDirMode = 'per-doc', assetDirName = 'assets' } = opts;
-    return invoke<string>('save_asset', { docPath, fileName, bytes: Array.from(bytes), assetDirMode, assetDirName });
+  async saveAsset(
+    docPath: string,
+    fileName: string,
+    bytes: Uint8Array,
+    opts: Pick<AppSettings, 'assetDirMode' | 'assetDirName'> = {}
+  ): Promise<string> {
+    return webFs.saveAsset(docPath, fileName, bytes, opts);
   },
 
   async readImageBase64(path: string): Promise<{ mime: string; base64: string }> {
-    return invoke<{ mime: string; base64: string }>('read_image_base64', { path });
+    return webFs.readImageBase64(path);
   },
 
   async historyList(docPath: string): Promise<HistorySnapMeta[]> {
-    if (!isTauri()) return [];
-    return invoke<HistorySnapMeta[]>('history_list', { docPath });
+    return webFs.historyList(docPath);
   },
 
   async historyRead(docPath: string, ts: number): Promise<string> {
-    return invoke<string>('history_read', { docPath, ts });
+    return webFs.historyRead(docPath, ts);
   },
 
-  async historySnap(docPath: string, content: string, kind?: 'doc' | 'backup'): Promise<'saved' | 'unchanged'> {
-    if (!isTauri()) return 'unchanged';
-    return invoke<'saved' | 'unchanged'>('history_snap', { docPath, content, kind });
+  async historySnap(
+    docPath: string,
+    content: string,
+    kind?: 'doc' | 'backup'
+  ): Promise<'saved' | 'unchanged'> {
+    return webFs.historySnap(docPath, content, kind);
   },
 
   async historyClear(docPath: string): Promise<void> {
-    if (!isTauri()) return;
-    await invoke('history_clear', { docPath });
+    return webFs.historyClear(docPath);
   },
 
-  async draftSave(id: string, path: string | null, content: string, baseFingerprint: string | null = null): Promise<void> {
-    if (!isTauri()) return;
-    await invoke('draft_save', { id, path, content, baseFingerprint });
+  async draftSave(
+    id: string,
+    path: string | null,
+    content: string,
+    baseFingerprint: string | null = null
+  ): Promise<void> {
+    return webFs.draftSave(id, path, content, baseFingerprint);
   },
 
   async draftClear(id: string): Promise<void> {
-    if (!isTauri()) return;
-    await invoke('draft_clear', { id });
+    return webFs.draftClear(id);
   },
 
   async draftList(): Promise<DraftRecord[]> {
-    if (!isTauri()) return [];
-    return invoke<DraftRecord[]>('draft_list');
+    return webFs.draftList();
   },
 
   async settingsGet(): Promise<AppSettings> {
     try {
-      const value = isTauri() ? await invoke<AppSettings>('settings_get') : readLocalSettings();
+      const value = readLocalSettings();
       if (!isPlainObject(value)) settingsLoadFailed = true;
       return isPlainObject(value) ? value : {};
     } catch (e) {
-      // 配置文件损坏时回退默认设置，确保界面正常启动，同时保留损坏原文件不被覆盖
       settingsLoadFailed = true;
       console.error('读取设置失败，已回退默认设置：', e);
       return {};
@@ -432,222 +395,95 @@ export const bridge = {
   },
 
   async settingsSet(patch: Partial<AppSettings>): Promise<void> {
-    if (!isTauri()) {
-      const cur = readLocalSettings();
-      if (cur) localStorage.setItem(LS_SETTINGS, JSON.stringify({ ...cur, ...patch }));
-      return;
-    }
-    const write = invoke<void>('settings_set', { patch });
-    pendingSettings.add(write);
-    try {
-      await write;
-    } finally {
-      pendingSettings.delete(write);
-    }
+    const cur = readLocalSettings();
+    if (cur) localStorage.setItem(LS_SETTINGS, JSON.stringify({ ...cur, ...patch }));
   },
 
   async flushSettings(): Promise<void> {
-    await Promise.allSettled(pendingSettings);
+    // localStorage 同步写入，无需等待队列
   },
 
-  /** 把实时采样到的顶栏底色 / 文字色同步到原生窗口；非 Tauri 环境静默跳过 */
+  /** 把当前皮肤顶栏底色同步到浏览器 theme-color 元标签 */
   async syncWindowChrome(
     bg: [number, number, number],
-    text: [number, number, number],
-    isDark: boolean
+    _text: [number, number, number],
+    _isDark: boolean
   ): Promise<void> {
-    if (!isTauri()) return;
-    try {
-      await invoke('sync_window_chrome', { bg, text, isDark });
-    } catch {
-      // 标题栏着色失败不影响编辑，吞掉非致命异常
+    if (typeof document === 'undefined') return;
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      document.head.appendChild(meta);
     }
+    meta.content = rgbToHex(bg);
   },
 
   async themesList(): Promise<CustomThemeMeta[]> {
-    if (!isTauri()) return localThemeMetas();
-    return invoke<CustomThemeMeta[]>('themes_list');
+    return localThemeMetas();
   },
 
   async themesRead(id: string): Promise<string> {
-    if (!isTauri()) {
-      const theme = readLocalThemes()[safeThemeId(id)];
-      if (!theme) throw new Error('主题文件不存在');
-      return theme.css;
-    }
-    return invoke<string>('themes_read', { id });
+    const theme = readLocalThemes()[safeThemeId(id)];
+    if (!theme) throw new Error('主题文件不存在');
+    return theme.css;
   },
 
   /** 导入 .css 主题；用户取消选择时返回 null */
   async themesImport(): Promise<CustomThemeMeta | null> {
-    if (!isTauri()) {
-      const file = await new Promise<File | null>((resolve) => {
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = '.css';
-        input.addEventListener('change', () => resolve(input.files?.[0] || null), { once: true });
-        input.addEventListener('cancel', () => resolve(null), { once: true });
-        input.click();
-      });
-      if (!file) return null;
-      if (file.size > MAX_THEME_CSS_BYTES) throw new Error('主题文件超过 512 KB 上限');
-      const css = await file.text();
-      const id = safeThemeId(file.name);
-      const map = readLocalThemes();
-      map[id] = { name: id, css };
-      writeLocalThemes(map);
-      return { id, name: id, path: `themes/${id}.css`, size: file.size };
-    }
-    const picked = await openDialog({
-      multiple: false,
-      filters: [{ name: 'CSS 主题', extensions: ['css'] }],
+    const file = await new Promise<File | null>((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.css';
+      input.addEventListener('change', () => resolve(input.files?.[0] || null), { once: true });
+      input.addEventListener('cancel', () => resolve(null), { once: true });
+      input.click();
     });
-    if (typeof picked !== 'string') return null;
-    return invoke<CustomThemeMeta>('themes_import', { srcPath: picked });
+    if (!file) return null;
+    if (file.size > MAX_THEME_CSS_BYTES) throw new Error('主题文件超过 512 KB 上限');
+    const css = await file.text();
+    const id = safeThemeId(file.name);
+    const map = readLocalThemes();
+    map[id] = { name: id, css };
+    writeLocalThemes(map);
+    return { id, name: id, path: `themes/${id}.css`, size: file.size };
   },
 
   async themesCreateTemplate(): Promise<CustomThemeMeta> {
-    if (!isTauri()) {
-      const id = 'custom-template';
-      const map = readLocalThemes();
-      if (!map[id]) {
-        map[id] = { name: id, css: THEME_TEMPLATE };
-        writeLocalThemes(map);
-      }
-      const css = map[id].css;
-      return {
-        id,
-        name: id,
-        path: `themes/${id}.css`,
-        size: new TextEncoder().encode(css).length,
-      };
+    const id = 'custom-template';
+    const map = readLocalThemes();
+    if (!map[id]) {
+      map[id] = { name: id, css: THEME_TEMPLATE };
+      writeLocalThemes(map);
     }
-    return invoke<CustomThemeMeta>('themes_create_template');
+    const css = map[id].css;
+    return {
+      id,
+      name: id,
+      path: `themes/${id}.css`,
+      size: new TextEncoder().encode(css).length,
+    };
   },
 
-  async themesOpenDir(): Promise<string> {
-    if (!isTauri()) return '浏览器演示模式：主题保存在 localStorage，无本地目录可打开';
-    return invoke<string>('themes_open_dir');
-  },
-
-  /** 在系统文件管理器中选中显示本地文件或文件夹 */
-  async revealItemInDir(path: string): Promise<void> {
-    if (!isTauri() || !path) return;
-    await revealItemInDir(path);
-  },
-
-  /** 最小化当前桌面窗口（纯浏览器环境安全跳过） */
-  async windowMinimize(): Promise<void> {
-    if (!isTauri()) return;
-    try {
-      await getCurrentWindow().minimize();
-    } catch {
-      // 忽略非窗口上下文异常
-    }
-  },
-
-  /** 切换当前桌面窗口最大化 / 还原（纯浏览器环境安全跳过） */
-  async windowToggleMaximize(): Promise<void> {
-    if (!isTauri()) return;
-    try {
-      await getCurrentWindow().toggleMaximize();
-    } catch {
-      // 忽略非窗口上下文异常
-    }
-  },
-
-  /** 查询当前桌面窗口是否处于最大化状态 */
-  async windowIsMaximized(): Promise<boolean> {
-    if (!isTauri()) return false;
-    try {
-      return await getCurrentWindow().isMaximized();
-    } catch {
-      return false;
-    }
-  },
-
-  async onWindowCloseRequested(cb: (ev: { preventDefault: () => void }) => void | Promise<void>): Promise<UnlistenFn> {
-    if (!isTauri()) return () => {};
-    return getCurrentWindow().onCloseRequested(cb);
-  },
-
-  async windowDestroy(): Promise<void> {
-    if (isTauri()) await getCurrentWindow().destroy();
-  },
-
-  /** 关闭当前桌面窗口（纯浏览器环境安全跳过） */
-  async windowClose(): Promise<void> {
-    if (!isTauri()) return;
-    try {
-      await getCurrentWindow().close();
-    } catch {
-      // 忽略非窗口上下文异常
-    }
-  },
-
-  /** 监听桌面窗口尺寸变化（用于同步最大化/还原按钮状态） */
-  async onWindowResized(cb: () => void): Promise<UnlistenFn> {
-    if (!isTauri()) return () => {};
-    try {
-      return await getCurrentWindow().onResized(() => cb());
-    } catch {
-      return () => {};
-    }
+  /** 导出当前选中的自定义主题，若未指定则导出示例模板 .css */
+  async exportThemeCss(id?: string): Promise<boolean> {
+    const map = readLocalThemes();
+    const cleanId = id ? safeThemeId(id) : '';
+    const content = (cleanId && map[cleanId]?.css) || THEME_TEMPLATE;
+    const fileName = `${cleanId || 'blue-editor-theme'}.css`;
+    return webFs.exportBinaryFile(fileName, new TextEncoder().encode(content), {
+      description: 'CSS 主题文件',
+      mime: 'text/css',
+      extensions: ['css'],
+    });
   },
 
   async openExternal(url: string): Promise<void> {
     if (!/^(https?:|mailto:)/i.test(url)) return;
-    if (isTauri()) {
-      await openUrl(url);
-    } else {
-      window.open(url, '_blank', 'noopener');
-    }
+    window.open(url, '_blank', 'noopener');
   },
 
-  async exportPdf(html: string, outputPath: string): Promise<string> {
-    if (!isTauri()) {
-      window.print();
-      return outputPath;
-    }
-    return invoke<string>('export_pdf', { html, outputPath });
-  },
-
-  async onExportProgress(cb: (p: { percent: number; text: string }) => void): Promise<() => void> {
-    if (!isTauri()) return () => {};
-    return listen<{ percent: number; text: string }>('export:progress', (ev) => cb(ev.payload));
-  },
-
-  /** 监听 macOS Finder 双击传入的文件路径（热运行期直接开新标签） */
-  async onOpenFiles(cb: (paths: string[]) => void): Promise<() => void> {
-    if (!isTauri()) return () => {};
-    return listen<string[]>('app:open-files', (ev) => cb(ev.payload));
-  },
-
-  /** 桌面端读取原生版本，浏览器预览使用前端包版本。 */
   async getAppVersion(): Promise<string> {
-    if (!isTauri()) return version;
-    return invoke<string>('get_app_version');
+    return version;
   },
-
-  /** Rust 原生核验 GitHub Releases 最新版本 */
-  async checkGithubRelease() {
-    return invoke<{
-      currentVersion: string;
-      latestVersion: string;
-      hasUpdate: boolean;
-      releaseName: string;
-      releaseNotes: string;
-      publishedAt: string;
-      htmlUrl: string;
-      downloadUrl: string | null;
-      assetName: string | null;
-      assetSize: number | null;
-    }>('check_github_release');
-  },
-
-  /** 应用内下载并拉起安装包；进度通过 update:progress 事件上报 */
-  async downloadAndLaunchInstaller(url: string, fileName: string): Promise<string> {
-    return invoke<string>('download_and_launch_installer', { url, fileName });
-  },
-
 };

@@ -1,22 +1,70 @@
-import { bridge, type NativeDragDropPayload } from '../services/bridge';
-import { isSamePath } from './paths';
+// Chromium PWA 拖放处理：支持直接拖入本地文件夹打开，或将 Markdown 文档导入复制进当前工作区
 
-interface DropDeps {
-  onNativeFileDrop?: typeof bridge.onNativeFileDrop;
-  classifyDroppedPaths?: typeof bridge.classifyDroppedPaths;
-  openWorkspaceDir: (path: string) => Promise<void>;
-  openFileByPath: (path: string, canOpen: () => boolean) => Promise<unknown>;
+const MD_EXT_RE = /\.(md|markdown|mdown|txt)$/i;
+
+export interface DropDeps {
+  openWorkspaceHandle: (handle: FileSystemDirectoryHandle) => Promise<void>;
+  hasWorkspace: () => boolean;
+  importFiles: (files: File[]) => Promise<string[]>;
+  openFileByPath: (path: string, canOpen?: () => boolean) => Promise<unknown>;
+  refreshFileTree: (targetPath?: string) => Promise<void>;
   showToast: (message: string) => void;
 }
 
+export interface DroppedEntries {
+  dirs: FileSystemDirectoryHandle[];
+  files: File[];
+  unsupportedCount: number;
+}
+
+export async function extractDroppedEntries(dataTransfer: DataTransfer | null): Promise<DroppedEntries> {
+  const dirs: FileSystemDirectoryHandle[] = [];
+  const files: File[] = [];
+  let unsupportedCount = 0;
+  if (!dataTransfer) return { dirs, files, unsupportedCount };
+
+  const items = Array.from(dataTransfer.items || []);
+  if (items.length && items.some((item) => typeof item.getAsFileSystemHandle === 'function')) {
+    const handles = await Promise.all(
+      items.map(async (item) => {
+        if (item.kind !== 'file') return null;
+        try {
+          return item.getAsFileSystemHandle ? await item.getAsFileSystemHandle() : null;
+        } catch {
+          return null;
+        }
+      })
+    );
+    for (let i = 0; i < handles.length; i++) {
+      const handle = handles[i];
+      if (handle?.kind === 'directory') {
+        dirs.push(handle as FileSystemDirectoryHandle);
+      } else if (handle?.kind === 'file') {
+        const file = await (handle as FileSystemFileHandle).getFile().catch(() => null);
+        if (file && MD_EXT_RE.test(file.name)) files.push(file);
+        else unsupportedCount++;
+      } else {
+        const fallback = items[i]?.getAsFile?.() ?? null;
+        if (fallback && MD_EXT_RE.test(fallback.name)) files.push(fallback);
+        else if (items[i]?.kind === 'file') unsupportedCount++;
+      }
+    }
+    return { dirs, files, unsupportedCount };
+  }
+
+  for (const file of Array.from(dataTransfer.files || [])) {
+    if (MD_EXT_RE.test(file.name)) files.push(file);
+    else unsupportedCount++;
+  }
+  return { dirs, files, unsupportedCount };
+}
+
 export async function initNativeFileDrop(deps: DropDeps): Promise<() => void> {
-  const subscribe = deps.onNativeFileDrop ?? bridge.onNativeFileDrop;
-  const classify = deps.classifyDroppedPaths ?? bridge.classifyDroppedPaths;
   const overlay = document.createElement('div');
   overlay.className = 'native-drop-overlay';
   overlay.hidden = true;
   const label = document.createElement('span');
-  label.textContent = '松开以打开文档或文件夹';
+  label.textContent = '松开以打开文件夹，或导入 Markdown 文档到当前工作区';
   overlay.append(label);
   document.body.append(overlay);
 
@@ -24,121 +72,139 @@ export async function initNativeFileDrop(deps: DropDeps): Promise<() => void> {
   let processing = false;
   let disposed = false;
   let timer: number | undefined;
+  let dragDepth = 0;
+
   const canOpen = () => !disposed && !internal && !document.querySelector('dialog[open]');
-  // 只在提示可见时观察弹窗，平时编辑文档不会触发检查。
+  const hasFiles = (e: DragEvent) =>
+    Array.from(e.dataTransfer?.types || []).includes('Files');
+
   const observer = new MutationObserver(() => {
     if (!canOpen()) hide();
   });
+
   function hide() {
     window.clearTimeout(timer);
+    dragDepth = 0;
     observer.disconnect();
     overlay.hidden = true;
   }
+
   function startDrag(e: Event) {
     internal = true;
     hide();
-    queueMicrotask(() => { if (e.defaultPrevented) internal = false; });
+    queueMicrotask(() => {
+      if (e.defaultPrevented) internal = false;
+    });
   }
+
   function endDrag() {
     internal = false;
     hide();
   }
 
-  async function openBatch(paths: string[]) {
-    if (paths.length > 100) {
-      deps.showToast('一次拖入的项目太多，请分批打开');
-      return;
-    }
-    const items = await classify(paths);
-    if (!canOpen()) return;
-    const dirs = items.filter(item => item.kind === 'directory');
-    const files: string[] = [];
-    let skipped = 0;
-    for (const { path, kind } of items) {
-      if (kind === 'markdown') {
-        if (!files.some(file => isSamePath(file, path))) files.push(path);
-      } else if (kind !== 'directory') skipped++;
-    }
-    if (!dirs.length && !files.length) {
-      if (!items.length || items.every(item => item.kind === 'unavailable')) {
-        deps.showToast('无法访问拖入的文件或文件夹');
-      } else if (items.every(item => item.kind === 'image')) {
-        deps.showToast('暂不支持拖入图片，请复制后粘贴');
-      } else deps.showToast('支持拖入 Markdown、文本文件或文件夹');
-      return;
-    }
-
-    const notes: string[] = [];
-    if (dirs.length) {
-      try {
-        await deps.openWorkspaceDir(dirs[0].path);
-        if (dirs.length > 1) notes.push(`已打开第一个文件夹，其余 ${dirs.length - 1} 个文件夹未切换`);
-      } catch {
-        notes.push('未能打开拖入的文件夹');
-      }
-    }
-    let failures = 0;
-    for (const file of files.slice(0, 20)) {
-      if (!canOpen()) return;
-      try {
-        if (await deps.openFileByPath(file, canOpen) === null) failures++;
-      } catch {
-        failures++;
-      }
-    }
-    if (files.length > 20) notes.push('单次最多打开 20 个文档，其余已跳过');
-    if (failures) notes.push(`${failures} 个文档未能打开`);
-    if (skipped) notes.push(`已跳过 ${skipped} 个不支持或无法访问的项目`);
-    if (notes.length && canOpen()) deps.showToast(notes.join('；'));
-  }
-
-  async function handle({ type, paths }: NativeDragDropPayload) {
-    if (type !== 'over') hide();
-    if (processing || !canOpen()) return hide();
-    if (type === 'leave') return;
-    if (type === 'over') {
-      if (overlay.hidden) return;
-    } else {
-      if (!paths?.length || !paths.some(path => path.trim())) return;
-      if (type === 'drop') {
-        processing = true;
-        try {
-          await openBatch(paths);
-        } catch {
-          if (canOpen()) deps.showToast('无法访问拖入的文件或文件夹');
-        } finally {
-          processing = false;
-        }
-        return;
-      }
-      overlay.hidden = false;
-      observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] });
-    }
+  function onDragEnter(e: DragEvent) {
+    if (!hasFiles(e) || processing || !canOpen()) return;
+    e.preventDefault();
+    dragDepth += 1;
+    overlay.hidden = false;
+    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] });
     window.clearTimeout(timer);
     timer = window.setTimeout(hide, 3000);
   }
 
-  document.addEventListener('dragstart', startDrag, true);
-  document.addEventListener('dragend', endDrag, true);
-  document.addEventListener('visibilitychange', hide);
+  function onDragOver(e: DragEvent) {
+    if (!hasFiles(e) || processing || !canOpen()) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    window.clearTimeout(timer);
+    timer = window.setTimeout(hide, 3000);
+  }
+
+  function onDragLeave(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0 || e.relatedTarget === null) hide();
+  }
+
+  async function onDrop(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    hide();
+    if (processing || !canOpen()) return;
+
+    processing = true;
+    try {
+      const { dirs, files, unsupportedCount } = await extractDroppedEntries(e.dataTransfer);
+      if (!canOpen()) return;
+
+      if (!dirs.length && !files.length) {
+        deps.showToast(
+          unsupportedCount
+            ? '仅支持拖入文件夹，或 Markdown / 文本文件（导入到当前工作区）'
+            : '无法读取拖入的文件或文件夹'
+        );
+        return;
+      }
+
+      const notes: string[] = [];
+      if (dirs.length) {
+        try {
+          await deps.openWorkspaceHandle(dirs[0]);
+          if (dirs.length > 1) notes.push(`已打开第一个文件夹，其余 ${dirs.length - 1} 个文件夹未切换`);
+        } catch (err) {
+          notes.push(`未能打开拖入的文件夹：${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+
+      if (files.length) {
+        if (!deps.hasWorkspace()) {
+          deps.showToast('请拖入文件夹打开，或先打开工作区后再拖入文档导入');
+          return;
+        }
+        const batch = files.slice(0, 20);
+        const imported = await deps.importFiles(batch);
+        await deps.refreshFileTree(imported[0]);
+        for (const path of imported) {
+          if (!canOpen()) return;
+          await deps.openFileByPath(path, canOpen);
+        }
+        if (imported.length) notes.push(`已导入 ${imported.length} 个文档到当前工作区`);
+        if (files.length > 20) notes.push('单次最多导入 20 个文档，其余已跳过');
+      }
+
+      if (unsupportedCount) notes.push(`已跳过 ${unsupportedCount} 个不支持的项目`);
+      if (notes.length && canOpen()) deps.showToast(notes.join('；'));
+    } catch {
+      if (canOpen()) deps.showToast('无法访问拖入的文件或文件夹');
+    } finally {
+      processing = false;
+    }
+  }
+
+  function onVisibilityChange() {
+    if (document.hidden) hide();
+  }
+
+  document.body.addEventListener('dragstart', startDrag);
+  document.addEventListener('dragend', endDrag);
+  window.addEventListener('dragenter', onDragEnter);
+  window.addEventListener('dragover', onDragOver);
+  window.addEventListener('dragleave', onDragLeave);
+  window.addEventListener('drop', onDrop);
   window.addEventListener('blur', hide);
-  let unsubscribe: (() => void) | undefined;
-  function destroy() {
-    if (disposed) return;
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  return () => {
     disposed = true;
     hide();
-    overlay.remove();
-    document.removeEventListener('dragstart', startDrag, true);
-    document.removeEventListener('dragend', endDrag, true);
-    document.removeEventListener('visibilitychange', hide);
+    document.body.removeEventListener('dragstart', startDrag);
+    document.removeEventListener('dragend', endDrag);
+    window.removeEventListener('dragenter', onDragEnter);
+    window.removeEventListener('dragover', onDragOver);
+    window.removeEventListener('dragleave', onDragLeave);
+    window.removeEventListener('drop', onDrop);
     window.removeEventListener('blur', hide);
-    unsubscribe?.();
-  }
-  try {
-    unsubscribe = await subscribe(handle);
-    return destroy;
-  } catch (err) {
-    destroy();
-    throw err;
-  }
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    overlay.remove();
+  };
 }

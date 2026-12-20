@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vite-plus/test';
 import { bridge } from '../../services/bridge';
 import {
   copyProjectRecommendation, openProjectRepo, presentToast, PROJECT_REPO_URL, PROJECT_SHARE_TEXT,

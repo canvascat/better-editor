@@ -1,6 +1,6 @@
 // 侧栏文件树：目录加载、原地新建/重命名/删除、右键菜单与全文件夹搜索
 
-import { bridge, isTauri, type DirEntryItem } from '../services/bridge';
+import { bridge, type DirEntryItem, type PendingWorkspaceInfo } from '../services/bridge';
 import { iconSvg } from '../utils/icons';
 import type { ConfirmDialogOptions } from './dialogs';
 import { $ } from './dom';
@@ -22,6 +22,7 @@ export interface FileTreeDeps {
   renderTabBar: () => void;
   refreshExternalBanner: () => void;
   openFileByPath: (path: string) => Promise<unknown>;
+  pickFolder: () => Promise<void>;
   toggleSidebar: (force?: boolean, persist?: boolean) => void;
   switchSidebarPane: (pane: SidebarPane, opts?: SidebarOptions) => void;
   showToast: (msg: string) => void;
@@ -45,6 +46,8 @@ export function initFileTree(next: FileTreeDeps): void {
 
 let workspaceDir: string | null = null;
 let workspaceVersion = 0;
+let pendingWorkspaceInfo: PendingWorkspaceInfo | null = null;
+let pendingResumeHandler: (() => Promise<void>) | null = null;
 let treeRequest = 0;
 let searchRequest = 0;
 const expandedDirs = new Set<string>();
@@ -68,6 +71,14 @@ export function getWorkspaceDir(): string | null {
 
 export function hasWorkspaceDir(): boolean {
   return Boolean(workspaceDir);
+}
+
+export function setPendingWorkspace(
+  info: PendingWorkspaceInfo | null,
+  onResume?: () => Promise<void>
+): void {
+  pendingWorkspaceInfo = info;
+  pendingResumeHandler = info && onResume ? onResume : null;
 }
 
 export function getWorkspaceFilesFlat(): DirEntryItem[] {
@@ -126,6 +137,8 @@ function selectWorkspace(dir: string) {
   closeTreeContextMenu();
   workspaceVersion++;
   workspaceDir = dir;
+  pendingWorkspaceInfo = null;
+  pendingResumeHandler = null;
   $<HTMLInputElement>('ws-search-input').value = '';
   resetWorkspaceSearch();
   $('file-tree').replaceChildren();
@@ -168,7 +181,35 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
     files: [],
   };
   if (!root) {
-    tree.fragment.append(emptyTip('从本地笔记开始', '点上方「目录」选择文件夹'));
+    if (pendingWorkspaceInfo && pendingResumeHandler) {
+      const card = document.createElement('li');
+      card.className = 'ws-restore-card';
+      const title = document.createElement('strong');
+      title.textContent = `上次文件夹：${pendingWorkspaceInfo.name}`;
+      const hint = document.createElement('small');
+      hint.textContent = '浏览器重启后需点击一次授权以恢复读写';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'primary-btn ws-restore-btn';
+      btn.textContent = `恢复「${pendingWorkspaceInfo.name}」`;
+      btn.addEventListener('click', () => void pendingResumeHandler?.());
+      const other = document.createElement('button');
+      other.type = 'button';
+      other.className = 'mini-btn ws-open-btn';
+      other.textContent = '选择其他文件夹';
+      other.addEventListener('click', () => void d().pickFolder());
+      card.append(title, hint, btn, other);
+      tree.fragment.append(card);
+    } else {
+      const empty = emptyTip('从本地文件夹开始', '选择一个文件夹作为写作工作区');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'primary-btn ws-open-btn';
+      btn.textContent = '打开本地文件夹';
+      btn.addEventListener('click', () => void d().pickFolder());
+      empty.append(btn);
+      tree.fragment.append(empty);
+    }
   } else {
     await appendTreeNodes(tree, root, 0);
     if (!tree.current()) return;
@@ -726,18 +767,6 @@ export function bindFileTreeEvents(): void {
         if (targetDir) await startInlineTreeCreate('dir', targetDir);
       } else if (act === 'rename') {
         if (itemPath && itemKind) startInlineTreeRename(itemPath, itemKind);
-      } else if (act === 'reveal') {
-        const revealTarget = itemPath || targetDir;
-        if (!revealTarget) return;
-        if (!isTauri()) {
-          d().showToast('浏览器预览模式不支持打开系统文件夹');
-          return;
-        }
-        try {
-          await bridge.revealItemInDir(revealTarget);
-        } catch (err) {
-          d().showToast(`打开系统文件夹失败: ${err}`);
-        }
       } else if (act === 'delete') {
         if (itemPath && itemKind) await deleteTreeItem(itemPath, itemKind);
       }

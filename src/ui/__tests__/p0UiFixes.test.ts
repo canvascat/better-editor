@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import * as runtime from '../../services/bridge';
 import { bridge, type ListDirResp } from '../../services/bridge';
 import * as publish from '../../services/publish';
@@ -252,11 +252,9 @@ function setupPublish(source = false) {
     dom.textContent = tab.markdown;
   };
   vi.spyOn(runtime, 'isMac').mockReturnValue(false);
-  vi.spyOn(runtime, 'isTauri').mockReturnValue(true);
   vi.spyOn(publish, 'renderQuoteCard').mockReturnValue({ truncated: false });
   const copy = vi.spyOn(publish, 'copyRichHtml').mockResolvedValue(true);
-  const pick = vi.spyOn(bridge, 'pickSaveFile').mockImplementation(async name => name);
-  const write = vi.spyOn(bridge, 'writeBinaryFile').mockResolvedValue(undefined);
+  const exportFile = vi.spyOn(bridge, 'exportBinaryFile').mockResolvedValue(true);
   const getMarkdown = vi.fn(() => tab.markdown);
   initPublishDialog({
     getActiveTab: () => tab, getMarkdown, getEditorDom: () => dom, isSourceMode: () => source,
@@ -265,7 +263,7 @@ function setupPublish(source = false) {
   });
   bindPublishDialogEvents();
   openPublishDialog();
-  return { tab, changeTab, copy, pick, write, getMarkdown };
+  return { tab, changeTab, copy, exportFile, getMarkdown };
 }
 
 describe('H4 发布操作与预览使用同一份稿件', () => {
@@ -298,58 +296,61 @@ describe('H4 发布操作与预览使用同一份稿件', () => {
   });
 
   it('导出 Word、HTML 和 PDF 均锁定 A 的文件名、路径、正文和富文本节点', async () => {
-    const { changeTab, pick, getMarkdown } = setupPublish();
+    const { changeTab, exportFile, getMarkdown } = setupPublish();
     const docx = vi.spyOn(publish, 'exportDocxBytes').mockResolvedValue(new Uint8Array());
     const html = vi.spyOn(publish, 'buildStandaloneHtml').mockResolvedValue('网页');
     const print = vi.spyOn(publish, 'buildPrintHtml');
-    const pdf = vi.spyOn(bridge, 'exportPdf').mockResolvedValue('A.pdf');
-    vi.spyOn(bridge, 'onExportProgress').mockResolvedValue(vi.fn());
+    const winPrint = vi.spyOn(window, 'print').mockImplementation(() => {});
     changeTab();
     await handleExportDocx();
     await handleExportHtml();
-    vi.useFakeTimers();
-    const exported = handleExportPdf();
-    await vi.runAllTimersAsync();
-    await exported;
-    expect(pick.mock.calls.map(call => call[0])).toEqual(['A.docx', 'A.html', 'A.pdf']);
+    await handleExportPdf();
+    expect(exportFile.mock.calls.map(call => call[0])).toEqual(['A.docx', 'A.html']);
     expect(docx).toHaveBeenCalledWith('## 原稿 A', '/A/A.md');
     expect(html).toHaveBeenCalledWith('A.md', '## 原稿 A', '/A/A.md');
     expect(print).toHaveBeenCalledWith('A.md', '## 原稿 A', '/A/A.md', expect.objectContaining({ textContent: '原稿 A' }));
-    expect(pdf).toHaveBeenCalledWith(expect.stringContaining('<h2>原稿 A</h2>'), 'A.pdf');
+    expect(winPrint).toHaveBeenCalledOnce();
+    expect($('publish-print').querySelector('.doc')?.textContent).toContain('原稿 A');
+    window.dispatchEvent(new Event('afterprint'));
+    expect(document.getElementById('publish-print')).toBeNull();
     expect(getMarkdown).toHaveBeenCalledOnce();
   });
 
   it('命令面板在弹窗关闭后导出当前稿，保存框打开期间的修改不混入', async () => {
-    const { tab, changeTab, pick } = setupPublish();
+    const { tab, changeTab, exportFile } = setupPublish();
     const html = vi.spyOn(publish, 'buildStandaloneHtml').mockResolvedValue('网页');
     $<HTMLDialogElement>('publish-dialog').close();
     changeTab();
-    const target = pending<string>();
-    pick.mockReturnValueOnce(target.promise);
+    const target = pending<boolean>();
+    exportFile.mockReturnValueOnce(target.promise);
     const exporting = handleExportHtml();
     tab.markdown = '新内容';
     tab.path = '/new/B.md';
-    target.resolve('saved.html');
+    await vi.waitFor(() => expect(html).toHaveBeenCalled());
+    target.resolve(true);
     await exporting;
     expect(html).toHaveBeenCalledWith('B.md', '另一篇 B', '/B/B.md');
   });
 
   it('保存金句卡片直接编码当前画布并沿用 A 的标题', async () => {
-    const { changeTab, write } = setupPublish();
+    const { changeTab, exportFile } = setupPublish();
     changeTab();
     const encode = vi.spyOn($<HTMLCanvasElement>('card-canvas'), 'toBlob').mockImplementation(done => {
       done({ arrayBuffer: async () => new Uint8Array([42]).buffer } as Blob);
     });
     $('btn-card-save').click();
-    await vi.waitFor(() => expect(write).toHaveBeenCalledWith('A-金句卡片.png', new Uint8Array([42])));
+    await vi.waitFor(() => expect(exportFile).toHaveBeenCalledWith(
+      'A-金句卡片.png',
+      new Uint8Array([42]),
+      expect.objectContaining({ extensions: ['png'] })
+    ));
     expect(encode).toHaveBeenCalledOnce();
     expect($<HTMLInputElement>('card-author').value).toBe('《A》');
   });
 
-  it.each(['macOS', '浏览器'])('%s 源码模式打印快照，系统打印结束后移除临时正文', async platform => {
+  it.each(['macOS', 'Windows'])('%s 源码模式统一打印快照，系统打印结束后移除临时正文', async platform => {
     const { changeTab } = setupPublish(true);
     vi.mocked(runtime.isMac).mockReturnValue(platform === 'macOS');
-    vi.mocked(runtime.isTauri).mockReturnValue(platform !== '浏览器');
     changeTab();
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});
     await handleExportPdf();

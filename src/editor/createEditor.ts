@@ -447,6 +447,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
     invalidateImages() { generation++; },
     async waitForImages() { return (await Promise.all(imageTasks)).every(Boolean); },
     blockAnchors(lines: BlockLine[]): PreviewAnchor[] {
+      if (editor.isDestroyed) return [];
       const selected = new Map<number, number>();
       for (let i = 0; i < lines.length; i += Math.ceil(lines.length / 500)) selected.set(lines[i].index, lines[i].line);
       const anchors: PreviewAnchor[] = [];

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { createBlueEditor } from '../../editor/createEditor';
 import type { AppSettings, SearchHit } from '../../services/bridge';
 import { $ } from '../dom';
@@ -57,7 +57,7 @@ async function boot(settings: AppSettings = {}) {
   const prefs = { autoSave: false, autoCheckUpdate: false, ...settings };
   vi.spyOn(bridge, 'settingsGet').mockResolvedValue(prefs);
   const saveSettings = vi.spyOn(bridge, 'settingsSet').mockResolvedValue(undefined);
-  vi.spyOn(bridge, 'consumeStartupFiles').mockResolvedValue([]);
+  vi.spyOn(bridge, 'checkSavedWorkspace').mockResolvedValue({ status: 'none' });
   vi.spyOn(bridge, 'draftList').mockResolvedValue([]);
   const draft = vi.spyOn(bridge, 'draftSave').mockResolvedValue(undefined);
   const clear = vi.spyOn(bridge, 'draftClear').mockResolvedValue(undefined);
@@ -114,25 +114,6 @@ describe('M1 和 M5 导出 PDF', () => {
     await tick(120_000);
     expect($('publish-print')).toBeNull();
     expect(document.body.classList.contains('printing-article')).toBe(false);
-  });
-
-  it.each(['订阅', '导出'])('Windows %s失败也关闭进度弹窗', async step => {
-    const { bridge, runtime } = await boot();
-    const { handleExportPdf } = await import('../publishDialog');
-    vi.spyOn(runtime, 'isMac').mockReturnValue(false);
-    vi.spyOn(runtime, 'isTauri').mockReturnValue(true);
-    vi.spyOn(bridge, 'pickSaveFile').mockResolvedValue('test.pdf');
-    const off = vi.fn();
-    const subscribe = vi.spyOn(bridge, 'onExportProgress').mockResolvedValue(off);
-    if (step === '订阅') subscribe.mockRejectedValueOnce(new Error(step));
-    const pdf = vi.spyOn(bridge, 'exportPdf').mockRejectedValue(new Error(step));
-    const job = handleExportPdf();
-    await tick(50);
-    await job;
-    expect($<HTMLDialogElement>('progress-dialog').open).toBe(false);
-    expect($('toast').textContent).toContain(`PDF 导出失败: Error: ${step}`);
-    expect(pdf).toHaveBeenCalledTimes(step === '订阅' ? 0 : 1);
-    expect(off).toHaveBeenCalledTimes(step === '订阅' ? 0 : 1);
   });
 });
 
@@ -279,7 +260,6 @@ it('M2 和 M12 首次保存与另存为只重读目标目录，保存后停止�
   $('file-tree').querySelector<HTMLElement>('[data-kind="dir"]')!.click();
   await tick();
   list.mockClear();
-  vi.spyOn(bridge, 'pickSaveFile').mockResolvedValueOnce('/notes/a.md').mockResolvedValueOnce('/notes/sub/b.md');
   vi.spyOn(bridge, 'readTextFile').mockRejectedValue('[MISSING] 文件不存在');
   vi.spyOn(bridge, 'writeTextFile').mockImplementation(async path => {
     files.push(path);
@@ -287,11 +267,14 @@ it('M2 和 M12 首次保存与另存为只重读目标目录，保存后停止�
   });
   $('btn-source').click();
   $('btn-new-tab').click();
-  for (const shiftKey of [false, true]) {
+  for (const [shiftKey, relName] of [[false, 'a.md'], [true, 'sub/b.md']] as const) {
     input('source-editor', shiftKey ? '另存' : '首次');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, shiftKey }));
     await tick();
-    expect($('file-tree').textContent).toContain(shiftKey ? 'b.md' : 'a.md');
+    input('input-field', relName);
+    $('input-btn-ok').click();
+    await tick();
+    expect($('file-tree').textContent).toContain(relName.split('/').pop()!);
   }
   expect(list.mock.calls).toEqual([[root], [sub]]);
   expect(tree.getWorkspaceFilesFlat().map(file => file.path).sort()).toEqual(files);

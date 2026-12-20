@@ -690,7 +690,12 @@ export function renderSplitPreview(markdown: string, resolveImgSrc?: (src: strin
   fragment.querySelectorAll('img[src]').forEach(img => {
     const src = img.getAttribute('src')!;
     if (!isAllowedImage(src)) img.remove();
-    else if (resolveImgSrc) img.setAttribute('src', resolveImgSrc(src));
+    else if (resolveImgSrc) {
+      img.setAttribute('data-raw-src', src);
+      const resolved = resolveImgSrc(src);
+      if (resolved) img.setAttribute('src', resolved);
+      else img.removeAttribute('src');
+    }
   });
   return { fragment, anchors: anchors.filter(a => fragment.contains(a.element)) };
 }

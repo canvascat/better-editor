@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createImmersivePeek, extractPeekTargets } from '../immersivePeek';
 import { attachSplitResizer } from '../splitScroll';
 

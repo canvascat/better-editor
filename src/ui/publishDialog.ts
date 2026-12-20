@@ -1,7 +1,7 @@
 // 发布工作台：一稿多发复制、金句卡片与 Word / PDF / HTML 导出
 // 只通过 initPublishDialog 注入的 getter 访问编辑器，不反向依赖 main.ts
 
-import { bridge, isMac, isTauri } from '../services/bridge';
+import { bridge } from '../services/bridge';
 import {
   buildPlatformHtml,
   buildPrintHtml,
@@ -161,12 +161,14 @@ export function openPublishDialog(initialTab: PublishTab = 'wechat', seedText?: 
 export async function handleExportDocx(): Promise<void> {
   const tab = exportDocument();
   const defName = tab.title.replace(/\.[^.]+$/, '') + '.docx';
-  const picked = await bridge.pickSaveFile(defName, 'Word 文档', ['docx']);
-  if (!picked && isTauri()) return;
   try {
     const bytes = await exportDocxBytes(tab.markdown, tab.filePath);
-    await bridge.writeBinaryFile(picked || defName, bytes);
-    d().showToast('Word (.docx) 导出完成，无需 Pandoc！');
+    const saved = await bridge.exportBinaryFile(defName, bytes, {
+      description: 'Word 文档',
+      mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      extensions: ['docx'],
+    });
+    if (saved) d().showToast('Word (.docx) 导出完成，无需 Pandoc！');
   } catch (err) {
     d().showToast(`导出 Word 失败: ${err}`);
   }
@@ -227,54 +229,42 @@ export async function handleExportPdf(): Promise<void> {
   const pubDlg = $<HTMLDialogElement>('publish-dialog');
   if (pubDlg.open) pubDlg.close();
 
-  // macOS 无 Windows 专属的离屏 WebView2 打印能力，改走系统打印面板另存 PDF
-  if (isMac() || !isTauri()) {
-    if (isMac()) d().showToast('请在打印窗口左下角选择「PDF → 存储为 PDF」（建议取消页眉页脚）');
-    try {
-      await printSnapshot(tab);
-    } catch (err) {
-      d().showToast(`PDF 导出失败: ${err}`);
-    }
-    return;
-  }
-
-  const defName = tab.title.replace(/\.[^.]+$/, '') + '.pdf';
-  // 先选保存路径，再开进度框：取消时不闪进度条，保存框也不遮挡进度框
-  const picked = await bridge.pickSaveFile(defName, 'PDF 文档', ['pdf']);
-  if (!picked && isTauri()) return;
-
-  showExportProgress('正在导出 PDF', 12, '正在整理正文、代码高亮与公式…');
-  let unlisten: (() => void) | null = null;
+  d().showToast('请在打印窗口中选择「另存为 PDF」（建议取消勾选页眉页脚）');
   try {
-    unlisten = await bridge.onExportProgress((p) => {
-      showExportProgress('正在导出 PDF', p.percent, p.text);
-    });
-    await new Promise((r) => setTimeout(r, 40));
-    const html = await buildPrintHtml(tab.title, tab.markdown, tab.filePath, tab.editorDom);
-    await bridge.exportPdf(html, picked || defName);
-    showExportProgress('正在导出 PDF', 100, 'PDF 导出完成');
-    await new Promise((r) => setTimeout(r, 260));
-    const name = (picked || defName).replace(/\\/g, '/').split('/').pop() || defName;
-    d().showToast(`无页眉页脚 PDF 已保存：${name}`);
+    await printSnapshot(tab);
   } catch (err) {
     d().showToast(`PDF 导出失败: ${err}`);
-  } finally {
-    hideExportProgress();
-    unlisten?.();
   }
 }
 
 export async function handleExportHtml(): Promise<void> {
   const tab = exportDocument();
   const defName = tab.title.replace(/\.[^.]+$/, '') + '.html';
-  const picked = await bridge.pickSaveFile(defName, 'HTML 网页', ['html']);
-  if (!picked && isTauri()) return;
   try {
     const html = await buildStandaloneHtml(tab.title, tab.markdown, tab.filePath);
-    await bridge.writeBinaryFile(picked || defName, new TextEncoder().encode(html));
-    d().showToast('单文件 HTML 导出完成');
+    const saved = await bridge.exportBinaryFile(defName, new TextEncoder().encode(html), {
+      description: 'HTML 网页',
+      mime: 'text/html',
+      extensions: ['html'],
+    });
+    if (saved) d().showToast('单文件 HTML 导出完成');
   } catch (err) {
     d().showToast(`导出 HTML 失败: ${err}`);
+  }
+}
+
+export async function handleExportMarkdown(): Promise<void> {
+  const tab = exportDocument();
+  const defName = /\.[^.]+$/.test(tab.title) ? tab.title : `${tab.title}.md`;
+  try {
+    const saved = await bridge.exportBinaryFile(defName, new TextEncoder().encode(tab.markdown), {
+      description: 'Markdown 文档',
+      mime: 'text/markdown',
+      extensions: ['md'],
+    });
+    if (saved) d().showToast('Markdown 副本已导出');
+  } catch (err) {
+    d().showToast(`导出 Markdown 失败: ${err}`);
   }
 }
 
@@ -348,13 +338,16 @@ export function bindPublishDialogEvents(): void {
     const canvas = $<HTMLCanvasElement>('card-canvas');
     const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
     if (!blob) return;
-    const picked = await bridge.pickSaveFile(defName, 'PNG 图片', ['png']);
-    if (!picked && isTauri()) return;
-    await bridge.writeBinaryFile(picked || defName, new Uint8Array(await blob.arrayBuffer()));
-    d().showToast('高清金句卡片 PNG 已保存');
+    const saved = await bridge.exportBinaryFile(defName, new Uint8Array(await blob.arrayBuffer()), {
+      description: 'PNG 图片',
+      mime: 'image/png',
+      extensions: ['png'],
+    });
+    if (saved) d().showToast('高清金句卡片 PNG 已保存');
   });
 
   $('btn-export-docx').addEventListener('click', () => void handleExportDocx());
   $('btn-export-html').addEventListener('click', () => void handleExportHtml());
   $('btn-export-pdf').addEventListener('click', () => void handleExportPdf());
+  document.getElementById('btn-export-md')?.addEventListener('click', () => void handleExportMarkdown());
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { editorJsonToMarkdown, markdownToCleanHtml, markdownToEditorHtml, matchSourceBlocks, renderSplitPreview, serializeWithLines } from '../../services/markdown';
 import { interpolate, locateScroll, scrollMap, ScrollIntent } from '../splitScroll';
 

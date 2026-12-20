@@ -8,12 +8,13 @@ import { createBlueEditor } from './editor/createEditor';
 import {
   bridge,
   isMac,
-  isTauri,
   isWindows,
   resolveImageDisplaySrc,
+  resolveImageDisplaySrcAsync,
   wasSettingsLoadFailed, type SaveMode, type ReadFileResp,
   type AppSettings, type DraftRecord,
 } from './services/bridge';
+import { initPwaUpdater } from './services/updater';
 import {
   DEFAULT_SIDEBAR_WIDTH, clampSidebarPreference, normalizeSidebarPane, sidebarDragPreference,
   type SidebarPane, type SidebarOptions,
@@ -47,6 +48,7 @@ import {
   highlightCurrentInTree,
   initFileTree, invalidateAssetParent,
   refreshFileTree,
+  setPendingWorkspace,
   setWorkspaceDir,
   startInlineTreeRename,
   type FileTreeDeps,
@@ -102,6 +104,7 @@ import {
   bindUpdateDialogEvents,
   checkUpdatesSilently,
   fmtVer,
+  handlePwaUpdateEvent,
   initUpdateDialog,
   openUpdateDialog,
 } from './ui/updateDialog';
@@ -120,7 +123,6 @@ import {
 let settings: AppSettings = {};
 let bootReady = false;
 let isSessionOwner = false;
-const pendingExternalFiles: string[] = [];
 let settingWrite = Promise.resolve();
 let settingRevision = 0;
 const sessionSaver = createSessionSaver(async session => {
@@ -570,6 +572,7 @@ initFileTree({
   renderTabBar,
   refreshExternalBanner,
   openFileByPath,
+  pickFolder: pickAndOpenFolder,
   toggleSidebar,
   switchSidebarPane,
   showToast,
@@ -605,6 +608,7 @@ initFindAndCmd({
   runCnTypography,
   copySelectionAsMarkdown,
   openFileByPath,
+  pickFolder: pickAndOpenFolder,
 } satisfies FindCmdDeps);
 
 initSettingsDialog({
@@ -629,80 +633,11 @@ initSettingsDialog({
   toggleSidebar,
 } satisfies SettingsDialogDeps);
 
-// ---------- 平台标识与无边框桌面窗口控制 ----------
+// ---------- 平台标识 ----------
 function applyPlatformClasses(): void {
   const root = document.documentElement;
-  if (isTauri()) root.classList.add('is-tauri');
   if (isMac()) root.classList.add('platform-macos');
   else if (isWindows()) root.classList.add('platform-windows');
-}
-
-async function refreshWindowMaximizeBtn(): Promise<void> {
-  const btn = document.getElementById('win-max');
-  if (!btn || !isTauri()) return;
-  const maxed = await bridge.windowIsMaximized();
-  btn.innerHTML = iconSvg(maxed ? 'winRestore' : 'winMax', 12);
-  const label = maxed ? '向下还原' : '最大化';
-  btn.title = label;
-  btn.setAttribute('aria-label', label);
-}
-
-function bindWindowControls(): void {
-  const minBtn = document.getElementById('win-min');
-  const maxBtn = document.getElementById('win-max');
-  const closeBtn = document.getElementById('win-close');
-  minBtn?.addEventListener('click', () => void bridge.windowMinimize());
-  maxBtn?.addEventListener('click', async () => {
-    await bridge.windowToggleMaximize();
-    void refreshWindowMaximizeBtn();
-  });
-  closeBtn?.addEventListener('click', () => void bridge.windowClose());
-
-  // Tauri 自带 drag.js 会在双击 data-tauri-drag-region 时调用 internal_toggle_maximize，
-  // 这里只在未触发原生双击最大化时兜底，防止同一动作连续翻转两次
-  let lastNativeDragDblAt = 0;
-  const topbar = $('topbar');
-  topbar.addEventListener(
-    'mousedown',
-    (e) => {
-      if (!isTauri() || e.button !== 0 || e.detail !== 2) return;
-      const target = e.target as HTMLElement | null;
-      const attr = target?.getAttribute('data-tauri-drag-region');
-      if (attr !== null && attr !== undefined && attr !== 'false') {
-        lastNativeDragDblAt = Date.now();
-      }
-    },
-    true
-  );
-  topbar.addEventListener('dblclick', async (e) => {
-    if (!isTauri()) return;
-    const target = e.target as HTMLElement | null;
-    if (!target) return;
-    if (target.closest('button, a, input, select, .tab-item, .win-controls, [role="tab"]')) return;
-    if (
-      target === topbar ||
-      target.classList.contains('topbar-drag') ||
-      target.classList.contains('topbar-left') ||
-      target.classList.contains('topbar-right') ||
-      target.id === 'tabbar'
-    ) {
-      if (Date.now() - lastNativeDragDblAt < 500) {
-        window.setTimeout(() => void refreshWindowMaximizeBtn(), 50);
-        return;
-      }
-      await bridge.windowToggleMaximize();
-      void refreshWindowMaximizeBtn();
-    }
-  });
-
-  if (isTauri()) {
-    void refreshWindowMaximizeBtn();
-    let resizeTimer: number | undefined;
-    void bridge.onWindowResized(() => {
-      window.clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(() => void refreshWindowMaximizeBtn(), 40);
-    });
-  }
 }
 
 // ---------- 专注模式与打字退隐 ----------
@@ -1395,7 +1330,7 @@ function canAutoSave(tab: DocTab) {
   return tab.dirty && !!tab.path && !tab.fileBusy && !tab.autoFailed && !tab.recoveredFromDraft
     && !tab.externalBlocked && !tab.externalChange && !tab.missingOnDisk && tab.encoding === 'utf8'
     && !hasDecodingErrors(tab)
-    && (!isTauri() || !!tab.diskFingerprint) && !wasSettingsLoadFailed() && settings.autoSave !== false
+    && !!tab.diskFingerprint && !wasSettingsLoadFailed() && settings.autoSave !== false
     && !(tab === getActiveTab() && (composing || blueEd.editor.view.composing))
     && !tabs.some(other => other !== tab && isSamePath(tab.path, other.path));
 }
@@ -1531,8 +1466,6 @@ async function prepareExit(install?: () => Promise<void>): Promise<void> {
     if (install) {
       installing = true;
       await install();
-    } else {
-      await bridge.windowDestroy();
       destroyed = true;
     }
   } catch (err) {
@@ -1597,11 +1530,43 @@ function flagSaveConflict(tab: DocTab, missing: boolean) {
   renderTabBar();
 }
 
+async function pickWorkspaceSavePath(suggestedName: string, currentPath: string | null): Promise<string | null> {
+  if (!hasWorkspaceDir()) {
+    await pickAndOpenFolder();
+    if (!hasWorkspaceDir()) return null;
+  }
+  const root = getWorkspaceDir()!;
+  const baseName = (suggestedName || 'untitled.md').replace(/\\/g, '/').split('/').pop() || 'untitled.md';
+  const defaultRel = currentPath && currentPath.startsWith(root + '/')
+    ? currentPath.slice(root.length + 1)
+    : baseName;
+  const input = await showInputDialog({
+    title: '保存到当前工作区',
+    label: '文件名（支持子目录相对路径，如 notes/hello.md）',
+    value: defaultRel,
+    placeholder: 'untitled.md',
+    validate: (val) => {
+      const cleaned = val.trim().replace(/\\/g, '/').replace(/^\/+/, '');
+      if (!cleaned) return '文件名不能为空';
+      if (/[<>:"|?*\x00-\x1f]/.test(cleaned)) return '文件名不能包含特殊字符';
+      const parts = cleaned.split('/');
+      if (parts.some((p) => !p || p === '.' || p === '..')) return '请输入合法的工作区相对路径';
+      return null;
+    },
+  });
+  if (!input) return null;
+  const cleaned = input.trim().replace(/\\/g, '/').replace(/^\/+/, '');
+  const parts = cleaned.split('/');
+  const leaf = parts[parts.length - 1];
+  if (!leaf.includes('.')) parts[parts.length - 1] = `${leaf}.md`;
+  return `${root}/${parts.join('/')}`;
+}
+
 async function saveTab(tab: DocTab, trigger: SaveTrigger): Promise<boolean> {
   const mode = trigger === 'save-as' ? 'manual' : trigger;
   const oldPath = tab.path;
   const sequence = tab.externalEventSeq;
-  const pick = () => bridge.pickSaveFile(oldPath || tab.title || 'untitled.md', 'Markdown', ['md']);
+  const pick = () => pickWorkspaceSavePath(tab.title || 'untitled.md', oldPath);
   let targetPath = trigger === 'save-as' || !oldPath ? await pick() : oldPath;
   if (!targetPath) return false;
   let expected = tab.diskFingerprint;
@@ -1654,7 +1619,7 @@ async function saveTab(tab: DocTab, trigger: SaveTrigger): Promise<boolean> {
       primaryText: '转换并保存', cancelText: '取消', danger: hadErrors });
     if (choice !== 'primary') return false;
   }
-  if (!allowCreate && isTauri() && !expected) throw new Error('无法核对磁盘版本，请另存为新文件');
+  if (!allowCreate && !expected) throw new Error('无法核对磁盘版本，请另存为新文件');
   if (!tabs.includes(tab) || tab.fileBusy || oldPath !== tab.path || sequence !== tab.externalEventSeq ||
       (getActiveTab() === tab && (composing || blueEd.editor.view.composing))) return false;
   if (tabs.some(other => other !== tab && isSamePath(other.path, targetPath))) {
@@ -1889,8 +1854,19 @@ function syncSplitPane(): void {
     if (src.value !== md) src.value = md;
   } else {
     const path = getActiveTab()?.path ?? null;
-    const rendered = renderSplitPreview(md, src => resolveImageDisplaySrc(src, path));
+    const rendered = renderSplitPreview(md, (raw) => resolveImageDisplaySrc(raw, path));
     prev.replaceChildren(rendered.fragment);
+    // 为未缓存的工作区相对图片异步回填 blob URL
+    if (path) {
+      prev.querySelectorAll<HTMLImageElement>('img[data-raw-src]').forEach((img) => {
+        if (img.getAttribute('src')) return;
+        const raw = img.dataset.rawSrc || '';
+        if (!raw || /^(?:https?:|data:|blob:)/i.test(raw)) return;
+        void resolveImageDisplaySrcAsync(raw, path).then((resolved) => {
+          if (resolved && img.isConnected && prev.contains(img)) img.src = resolved;
+        });
+      });
+    }
     anchors = rendered.anchors;
   }
   if (settings.splitSyncScroll === false) return;
@@ -1969,11 +1945,6 @@ async function copySelectionAsMarkdown(): Promise<void> {
   }
 }
 
-async function pickAndOpenFile(): Promise<void> {
-  const p = await bridge.pickOpenFile();
-  if (p) await openFileByPath(p);
-}
-
 async function openWorkspaceFolder(dir: string, { persist }: { persist: boolean }): Promise<void> {
   toggleSidebar(true, persist);
   switchSidebarPane('files', { persist, autoFocus: false });
@@ -1981,13 +1952,20 @@ async function openWorkspaceFolder(dir: string, { persist }: { persist: boolean 
 }
 
 async function pickAndOpenFolder(): Promise<void> {
-  const dir = await bridge.pickFolder();
-  if (dir) await openWorkspaceFolder(dir, { persist: false });
+  if (!bridge.isFsApiSupported()) {
+    showToast('当前浏览器不支持本地文件夹访问，请使用桌面版 Chrome 或 Edge');
+    return;
+  }
+  try {
+    const dir = await bridge.pickFolder();
+    if (dir) await openWorkspaceFolder(dir, { persist: false });
+  } catch (err) {
+    showToast(`打开文件夹失败：${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 // ---------- 绑定全部 UI 事件与快捷键 ----------
 function bindEvents(): void {
-  bindWindowControls();
   bindWidthResizers();
   bindWidthPopover();
   bindSkinControls();
@@ -2038,7 +2016,7 @@ function bindEvents(): void {
   $('btn-help').addEventListener('click', openHelpDialog);
   $('btn-version').addEventListener('click', () => void openUpdateDialog(true));
 
-  $('btn-open-file').addEventListener('click', () => void pickAndOpenFile());
+  $('btn-open-folder-pane').addEventListener('click', () => void pickAndOpenFolder());
   $('btn-open-folder').addEventListener('click', () => void pickAndOpenFolder());
 
   const sidebarTabs = [...document.querySelectorAll<HTMLElement>('.stab')];
@@ -2238,13 +2216,13 @@ function bindEvents(): void {
     } else if (mod && e.shiftKey && e.key.toLowerCase() === 's') {
       e.preventDefault();
       void saveActiveTab(true);
-    } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'o') {
+    } else if ((mod && !e.shiftKey && e.key.toLowerCase() === 'o') || (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === 'o')) {
       e.preventDefault();
-      void pickAndOpenFile();
-    } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'n') {
+      void pickAndOpenFolder();
+    } else if ((mod && !e.shiftKey && e.key.toLowerCase() === 'n') || (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === 'n')) {
       e.preventDefault();
       createTab({ title: '未命名.md', content: '' });
-    } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'w') {
+    } else if ((mod && !e.shiftKey && e.key.toLowerCase() === 'w') || (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === 'w')) {
       e.preventDefault();
       void closeTab(activeTabId);
     } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'f') {
@@ -2267,7 +2245,7 @@ function bindEvents(): void {
     } else if (mod && e.key === '/') {
       e.preventDefault();
       toggleSourceMode();
-    } else if (mod && e.shiftKey && e.key.toLowerCase() === 't') {
+    } else if ((mod && e.shiftKey && e.key.toLowerCase() === 't') || (e.altKey && !mod && e.shiftKey && e.key.toLowerCase() === 't')) {
       e.preventDefault();
       runCnTypography();
     } else if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') {
@@ -2300,44 +2278,59 @@ function bindEvents(): void {
   });
 }
 
-async function restoreStartup(startupFiles: string[]): Promise<void> {
-  const previous = isSessionOwner && settings.restoreSession === true && settings.lastSession
-    ? normalizeSession(settings.lastSession) : null;
+async function restoreWorkspaceSessionFiles(previous: ReturnType<typeof normalizeSession>): Promise<ReadResult<unknown>[]> {
   const results: ReadResult<unknown>[] = [];
-  if (previous?.workspaceDir) results.push(await restoreWorkspaceDir(previous.workspaceDir));
-  if (previous && settings.restoreSession === true) {
+  if (previous && settings.restoreSession === true && previous.files.length) {
     const files = await readSessionFiles(previous.files, bridge.readTextFile);
     results.push(...files);
     for (const result of files) {
       if (result.status === 'ok') appendTab({ ...result.value, title: result.value.name });
     }
   }
+  return results;
+}
 
-  // 每次等待期间 Finder 都可能继续送来文件，直到队列清空再激活编辑器。
-  pendingExternalFiles.unshift(...startupFiles);
-  let external: DocTab | null = null;
-  let failedExternal = 0;
-  while (pendingExternalFiles.length) {
-    const path = pendingExternalFiles.shift()!;
-    const existing = tabs.find(tab => isSamePath(tab.path, path));
-    if (existing) {
-      external = existing;
-      continue;
-    }
-    const result = await readWithTimeout(() => bridge.readTextFile(path));
-    if (result.status === 'ok') external = appendTab({ ...result.value, title: result.value.name });
-    else failedExternal++;
+async function restoreStartup(): Promise<void> {
+  const previous = isSessionOwner && settings.restoreSession === true && settings.lastSession
+    ? normalizeSession(settings.lastSession) : null;
+  const results: ReadResult<unknown>[] = [];
+  const savedWs = await bridge.checkSavedWorkspace().catch(() => ({ status: 'none' as const }));
+
+  if (savedWs.status === 'granted') {
+    results.push(await restoreWorkspaceDir(savedWs.rootPath));
+    results.push(...await restoreWorkspaceSessionFiles(previous));
+  } else if (savedWs.status === 'prompt') {
+    setPendingWorkspace(
+      { id: savedWs.id, name: savedWs.name, rootPath: savedWs.rootPath },
+      async () => {
+        const root = await bridge.resumeSavedWorkspace();
+        if (!root) {
+          showToast('未获得文件夹读写权限，无法恢复上次工作区');
+          return;
+        }
+        await openWorkspaceFolder(root, { persist: false });
+        if (previous && previous.files.length) {
+          const restored = await restoreWorkspaceSessionFiles(previous);
+          const target = chooseActiveTab(tabs, null, previous.activePath);
+          if (target) activateTab(target.id);
+          const skipped = restored.filter(r => r.status !== 'ok').length;
+          if (skipped) showToast(`有 ${skipped} 个文件已移动或无法访问，已自动跳过`);
+        }
+        onSessionChange();
+      }
+    );
   }
-  const target = chooseActiveTab(tabs, external, previous?.activePath);
+
+  const target = chooseActiveTab(tabs, null, previous?.activePath);
   if (target) activateTab(target.id);
   else createTab({ title: '欢迎体验.md', content: WELCOME_MD });
   if (!hasWorkspaceDir()) void refreshFileTree();
-  const skipped = results.filter(result => result.status !== 'ok').length + failedExternal;
+  const skipped = results.filter(result => result.status !== 'ok').length;
   if (skipped) showToast(`有 ${skipped} 个文件或文件夹已移动或无法访问，已自动跳过`);
 
   sessionSaver.resume(settingRevision ? null : previous);
   bootReady = true;
-  if (settingRevision || shouldSaveAfterRestore(results, !!external)) onSessionChange();
+  if (settingRevision || shouldSaveAfterRestore(results, false)) onSessionChange();
 }
 
 async function recoverDrafts(): Promise<void> {
@@ -2389,21 +2382,6 @@ async function recoverDrafts(): Promise<void> {
 
 async function bootstrap(): Promise<void> {
   sessionSaver.pause();
-  await bridge.onWindowCloseRequested(async ev => {
-    ev.preventDefault();
-    if (isClosingWindow) return;
-    await prepareExit();
-  });
-  let externalQueue = Promise.resolve();
-  await bridge.onOpenFiles(paths => {
-    if (!bootReady) {
-      pendingExternalFiles.push(...paths);
-      return;
-    }
-    externalQueue = externalQueue.then(async () => {
-      for (const path of paths) await openFileByPath(path);
-    });
-  });
   applyPlatformClasses();
   bindEvents();
 
@@ -2428,7 +2406,6 @@ async function bootstrap(): Promise<void> {
   bindStage();
   updateSplitControls();
   isSessionOwner = await bridge.sessionIsOwner().catch(() => false);
-  const startupFiles = await bridge.consumeStartupFiles();
   await bootstrapAppearance();
 
   if (settings.sidebar === false) toggleSidebar(false, false);
@@ -2453,29 +2430,36 @@ async function bootstrap(): Promise<void> {
   );
 
   await bridge.onExternalFileChanged((ev) => void handleExternalFileChange(ev));
-  await restoreStartup(startupFiles);
+  window.addEventListener('focus', () => void bridge.checkWatchedFiles());
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void bridge.checkWatchedFiles();
+  });
+  await restoreStartup();
   await recoverDrafts().catch(err => showToast(`处理未保存草稿失败：${err}`));
 
-  if (isTauri()) {
-    void initNativeFileDrop({
-      openFileByPath,
-      openWorkspaceDir: dir => openWorkspaceFolder(dir, { persist: false }),
-      showToast,
-    }).then(destroy => {
-      // 用户取消关闭时仍需保留拖放功能。
-      window.addEventListener('beforeunload', event => {
-        if (!event.defaultPrevented) destroy();
-      });
-      window.addEventListener('pagehide', destroy, { once: true });
-    }).catch(err => console.warn('未能启用文件拖放', err));
-  }
+  void initNativeFileDrop({
+    openWorkspaceHandle: async (handle) => {
+      const root = await bridge.openDroppedDirectoryHandle(handle);
+      await openWorkspaceFolder(root, { persist: false });
+    },
+    hasWorkspace: hasWorkspaceDir,
+    importFiles: (files) => bridge.importFilesToWorkspace(files),
+    openFileByPath,
+    refreshFileTree,
+    showToast,
+  }).then(destroy => {
+    window.addEventListener('pagehide', destroy, { once: true });
+  }).catch(err => console.warn('未能启用文件拖放', err));
+
+  // 初始化 Service Worker 离线缓存与更新监听
+  void initPwaUpdater(handlePwaUpdateEvent);
 
   // 底部版本号显示当前版本；启动 3 秒后纯后台静默检查更新（绝不自动弹窗打断写作）
   void bridge.getAppVersion().then((v) => {
     setCachedAppVersion(v);
     const label = fmtVer(v);
     $('btn-version').textContent = label;
-    $('btn-version').title = `当前版本 ${label} · 点击检查在线更新`;
+    $('btn-version').title = `当前版本 ${label} · 点击检查离线更新`;
   });
   if (settings.autoCheckUpdate !== false) {
     window.setTimeout(() => void checkUpdatesSilently(), 3000);

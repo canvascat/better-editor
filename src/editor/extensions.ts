@@ -8,7 +8,7 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { DOMSerializer } from '@tiptap/pm/model';
 import { common, createLowlight } from 'lowlight';
 import katex from 'katex';
-import { resolveImageDisplaySrc } from '../services/bridge';
+import { resolveImageDisplaySrc, resolveImageDisplaySrcAsync } from '../services/bridge';
 import { decodeRawHtmlB64, isAllowedImage, renderRawHtmlPreview } from '../services/markdown';
 import { iconSvg } from '../utils/icons';
 
@@ -716,7 +716,15 @@ function displayImage(img: HTMLImageElement, src: string, path: string | null) {
   imageSources.set(img, src);
   if (!isAllowedImage(src)) return img.removeAttribute('src');
   const url = resolveImageDisplaySrc(src, path);
-  if (url !== img.getAttribute('src')) img.src = url;
+  if (url) {
+    if (url !== img.getAttribute('src')) img.src = url;
+    return;
+  }
+  img.removeAttribute('src');
+  void resolveImageDisplaySrcAsync(src, path).then((resolved) => {
+    if (!resolved || !img.isConnected || imageSources.get(img) !== src) return;
+    if (resolved !== img.getAttribute('src')) img.src = resolved;
+  });
 }
 
 export function refreshEditorImages(root: HTMLElement, path: string | null) {

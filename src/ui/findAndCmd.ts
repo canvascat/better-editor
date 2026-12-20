@@ -10,7 +10,7 @@ import type { SidebarPane, SidebarOptions } from './sidebarState';
 import { closeTreeContextMenu, getWorkspaceFilesFlat } from './fileTree';
 import { openHelpDialog } from './helpDialog';
 import { openHistoryDialog } from './historyDialog';
-import { handleExportDocx, handleExportHtml, handleExportPdf, openPublishDialog } from './publishDialog';
+import { handleExportDocx, handleExportHtml, handleExportMarkdown, handleExportPdf, openPublishDialog } from './publishDialog';
 import { openSettingsDialog, setAutoSave, setReadingTime } from './settingsDialog';
 import {
   activateCustomTheme,
@@ -61,6 +61,7 @@ export interface FindCmdDeps {
   runCnTypography: () => void;
   copySelectionAsMarkdown: () => Promise<void>;
   openFileByPath: (path: string) => Promise<unknown>;
+  pickFolder: () => Promise<void>;
 }
 
 let deps: FindCmdDeps | null = null;
@@ -273,11 +274,13 @@ function collectCommands(): CmdEntry[] {
   const editor = host.editor;
   const themeMode = getThemeMode();
   const base: CmdEntry[] = [
+    { title: '打开本地文件夹', sub: '选择工作区文件夹开始读写文档与本地图片', kbd: 'Ctrl+O / Alt+O', run: () => void d().pickFolder() },
     { title: '一稿多发：公众号 / 知乎 / 掘金', sub: '全内联样式一键复制', kbd: 'Ctrl+Shift+C', run: () => openPublishDialog('wechat') },
     { title: '小红书 / 朋友圈金句卡片', sub: '2x 高清分享图生成器', run: () => openPublishDialog('card') },
     { title: '导出 Word 文档 (.docx)', sub: '内置生成，无需安装 Pandoc', run: () => void handleExportDocx() },
     { title: '导出单文件 HTML', sub: '本地图片内嵌为单文件', run: () => void handleExportHtml() },
-    { title: '导出无页眉页脚 PDF (.pdf)', sub: '离屏静默直出，无需 WPS / Word / Pandoc', run: () => void handleExportPdf() },
+    { title: '导出 Markdown 副本 (.md)', sub: '下载独立 Markdown 文件便于分享', run: () => void handleExportMarkdown() },
+    { title: '打印 / 导出 PDF (.pdf)', sub: '调用系统打印面板，选择「另存为 PDF」', run: () => void handleExportPdf() },
     { title: '打开设置中心', sub: '皮肤、字号、自定义 CSS 与界面偏好', kbd: 'Ctrl+,', run: () => void openSettingsDialog() },
     {
       title: '隐藏 / 显示顶部「发布 / 导出」按钮',
@@ -308,7 +311,7 @@ function collectCommands(): CmdEntry[] {
     { title: '重置正文字号为默认', sub: '将正文字号恢复为 15.5', kbd: 'Ctrl+0', run: () => d().resetEditorFontSize() },
     { title: '切换正文全宽 / 标准版心', sub: '看宽表格或大屏阅读时铺满可用宽度', run: () => d().toggleEditorFullWidth() },
     { title: '重置侧栏与正文宽度', sub: '恢复默认侧栏和适中版心，退出全宽', run: () => d().resetSidebarAndEditorWidths() },
-    { title: '检查在线更新', sub: '点击底部版本号也可随时检查', run: () => void openUpdateDialog(true) },
+    { title: '检查离线版本更新', sub: '点击底部版本号也可随时检查', run: () => void openUpdateDialog(true) },
     { title: '使用说明与快捷键速查 (F1)', sub: '4 类核心功能大白话说明，关键词秒查', kbd: 'F1', run: () => openHelpDialog() },
     { title: '复制选区为 Markdown', sub: '输出选区的精确 Markdown 源码', kbd: 'Ctrl+Alt+C', run: () => void d().copySelectionAsMarkdown() },
     {

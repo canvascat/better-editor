@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { bridge } from '../bridge';
 import {
   clampSidebarDragWidth, clampSidebarPreference, normalizeSidebarPane, sidebarDragPreference,

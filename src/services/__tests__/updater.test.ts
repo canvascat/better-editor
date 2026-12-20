@@ -1,75 +1,96 @@
-import { describe, expect, it, vi } from 'vitest';
-import { bridge } from '../bridge';
-import { checkGithubOnly, formatAssetSize, formatUpdateNotesFallback, isPlaceholderReleaseNotes, isVerificationError } from '../updater';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import * as pwaRegister from 'virtual:pwa-register';
+import {
+  _resetPwaUpdaterForTests,
+  applyPwaUpdate,
+  checkForUpdates,
+  getUpdateVersion,
+  hasPendingPwaUpdate,
+  initPwaUpdater,
+} from '../updater';
+import { fmtVer, normalizeVer } from '../../ui/updateDialog';
 
-const releaseNotes = '# Blue Editor v1.2.1\n\n- 优化界面布局\n- 修复更新提醒';
+afterEach(() => {
+  _resetPwaUpdaterForTests();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
-describe('isPlaceholderReleaseNotes', () => {
-  it.each([undefined, null, '', ' \r\n\t', 'Blue Editor v1.2.1', 'v1.3.0', '  ## V1.2.1  ', '1.2.1'])('识别占位：%j', (notes) => {
-    expect(isPlaceholderReleaseNotes(notes, '1.2.1')).toBe(true);
+describe('版本格式化', () => {
+  it('清理重复前导 v 并统一展示', () => {
+    expect(normalizeVer('vv1.8.1')).toBe('1.8.1');
+    expect(fmtVer(' V1.8.1 ')).toBe('v1.8.1');
+    expect(fmtVer('')).toBe('—');
   });
 
-  it('没有传入版本时也能识别纯版本标题', () => {
-    expect(isPlaceholderReleaseNotes('Blue Editor v1.2.1')).toBe(true);
-  });
-
-  it('保留标题后有说明的正文', () => {
-    expect(isPlaceholderReleaseNotes(releaseNotes, '1.2.1')).toBe(false);
-    expect(isPlaceholderReleaseNotes('v1.2.1 修复更新提醒', '1.2.1')).toBe(false);
+  it('读取当前构建版本号', async () => {
+    const v = await getUpdateVersion();
+    expect(v).toMatch(/^\d+\.\d+\.\d+/);
   });
 });
 
-describe('formatUpdateNotesFallback', () => {
-  it('原样返回有效正文', () => {
-    const notes = `${releaseNotes}\n`;
-    expect(formatUpdateNotesFallback({ latestVersion: '1.2.1', releaseNotes: notes })).toBe(notes);
+describe('PWA vite-plugin-pwa 更新管理', () => {
+  it('非生产或无 Service Worker 环境返回开发预览状态', async () => {
+    const info = await checkForUpdates();
+    expect(info.hasUpdate).toBe(false);
+    expect(info.state).toBe('unsupported');
+    expect(hasPendingPwaUpdate()).toBe(false);
   });
 
-  it('缺少说明时提示如何更新，并避免重复的 v', () => {
-    expect(formatUpdateNotesFallback({ latestVersion: ' v1.2.1 ', releaseNotes: 'Blue Editor v1.2.1' }))
-      .toBe('已发布 v1.2.1 新版本。你可以直接更新，或前往 GitHub 查看完整变更。');
-  });
-
-  it('没有正文和版本号时不生成提示', () => {
-    expect(formatUpdateNotesFallback({ latestVersion: '', releaseNotes: '' })).toBe('');
-  });
-});
-
-describe('手动更新', () => {
-  it.each([
-    [null, null], [null, 'installer.dmg'], ['https://example.org/installer.dmg', null],
-  ])('附件信息不完整时仅提供发布页，地址 %s，文件名 %s', async (downloadUrl, assetName) => {
-    const htmlUrl = 'https://github.com/betterblueblue/blue-editor/releases/tag/v2.0.0';
-    const release = vi.spyOn(bridge, 'checkGithubRelease').mockResolvedValue({
-      htmlUrl, currentVersion: '1', latestVersion: 'v2.0.0', hasUpdate: true,
-      releaseName: '', releaseNotes: '', publishedAt: '', downloadUrl, assetName, assetSize: 123,
+  it('未注册 worker 时应用更新会触发刷新', async () => {
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...window.location, reload },
     });
-    try {
-      const info = await checkGithubOnly('手动更新');
-      expect(info).toMatchObject({ hasUpdate: true, htmlUrl, downloadUrl: null, assetName: null, assetSize: null });
-      expect(info.downgradeReason).toBeUndefined();
-      expect(formatUpdateNotesFallback(info)).toBe('');
-    } finally { release.mockRestore(); }
+    await applyPwaUpdate();
+    expect(reload).toHaveBeenCalledOnce();
   });
 
-  it.each(['安装包签名校验失败，已停止安装', '安装包签名版本与发布版本不一致，已停止安装',
-    '签名校验后安装包发生变化，已停止安装', '更新公钥格式无效', 'invalid signature'])('识别安装验证错误 %s', message => {
-    expect(isVerificationError(new Error(message))).toBe(true);
-  });
+  it('生产模式下通过 registerSW 接收更新通知与离线就绪并调用 updateSW', async () => {
+    vi.stubEnv('PROD', true);
+    const updateMock = vi.fn(async () => {});
+    const updateSW = vi.fn(async (_reload?: boolean) => {});
+    let capturedOpts: Parameters<typeof pwaRegister.registerSW>[0] | undefined;
 
-  it('普通网络错误保留重试入口', () => {
-    expect(isVerificationError('下载超时')).toBe(false);
-  });
-});
+    vi.spyOn(pwaRegister, 'registerSW').mockImplementation((opts) => {
+      capturedOpts = opts;
+      return updateSW;
+    });
 
-describe('formatAssetSize', () => {
-  it.each([undefined, null, 0, -1])('没有有效体积时返回空字符串：%j', (size) => {
-    expect(formatAssetSize(size)).toBe('');
-  });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        controller: {},
+        getRegistration: vi.fn(async () => ({
+          update: updateMock,
+          waiting: null,
+          installing: null,
+        })),
+      },
+    });
 
-  it('按 KB 和 MB 格式化安装包体积', () => {
-    expect(formatAssetSize(1536)).toBe('2 KB');
-    expect(formatAssetSize(1024 * 1024)).toBe('1.0 MB');
-    expect(formatAssetSize(1.5 * 1024 * 1024)).toBe('1.5 MB');
+    const events: string[] = [];
+    await initPwaUpdater((info) => events.push(info.state));
+    expect(pwaRegister.registerSW).toHaveBeenCalledOnce();
+
+    capturedOpts?.onOfflineReady?.();
+    await vi.waitFor(() => expect(events).toContain('offline-ready'));
+
+    const current = await checkForUpdates();
+    expect(current.state).toBe('current');
+    expect(updateMock).toHaveBeenCalledOnce();
+
+    capturedOpts?.onNeedRefresh?.();
+    await vi.waitFor(() => expect(events).toContain('available'));
+    expect(hasPendingPwaUpdate()).toBe(true);
+
+    const avail = await checkForUpdates();
+    expect(avail.state).toBe('available');
+    expect(avail.hasUpdate).toBe(true);
+
+    await applyPwaUpdate();
+    expect(updateSW).toHaveBeenCalledWith(true);
   });
 });

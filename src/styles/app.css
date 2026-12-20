@@ -127,28 +127,7 @@ select:not(.code-lang-select):focus {
   padding: 0 10px;
   background: var(--ui-topbar-bg);
   user-select: none;
-  -webkit-app-region: drag;
   transition: opacity 320ms ease;
-}
-
-/* Windows 无边框模式下预留最顶边 4px 系统缩放热区，避免拖拽层压住窗口上边缘 */
-html.platform-windows.is-tauri #topbar::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  z-index: 5;
-  -webkit-app-region: no-drag;
-}
-
-html.platform-macos #topbar {
-  padding-left: 76px;
-}
-
-#topbar :is(button, a, input, select, .tab-item, .win-controls, [role="tab"]) {
-  -webkit-app-region: no-drag;
 }
 
 .topbar-left {
@@ -163,7 +142,6 @@ html.platform-macos #topbar {
   flex: 1;
   min-width: 24px;
   align-self: stretch;
-  -webkit-app-region: drag;
 }
 
 .topbar-right {
@@ -282,53 +260,6 @@ html.platform-macos #topbar {
 .tab-close:hover {
   background: var(--ui-hover);
   color: var(--ui-text);
-}
-
-/* Windows 无边框窗口控制三键（仅 Windows Tauri 环境显示，与顶栏等高） */
-.win-controls {
-  display: none;
-  align-items: stretch;
-  margin-left: 4px;
-  margin-right: -10px;
-  height: 44px;
-  flex-shrink: 0;
-}
-
-html.platform-windows.is-tauri .win-controls {
-  display: flex;
-}
-
-.win-controls button {
-  width: 44px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--ui-text2);
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-.win-controls button:hover {
-  background: var(--ui-hover);
-  color: var(--ui-text);
-}
-
-.win-controls button:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--ui-accent);
-}
-
-#win-close:hover {
-  background: #e81123;
-  color: #ffffff;
-}
-
-#win-close:active {
-  background: #c50f1f;
-  color: #ffffff;
 }
 
 /* ---------- 通用按钮体系 ---------- */
@@ -4378,7 +4309,7 @@ dialog::backdrop {
   }
   .immersive-mode :is(#topbar, #statusbar) { background: var(--ui-sheet); color: var(--ui-muted); }
   .immersive-mode :is(#btn-sidebar, #btn-new-tab, #tabbar .tab-item:not(.active), #tabbar .tab-close),
-  .immersive-mode #topbar .topbar-right > :not(#btn-split, #btn-immersive, #win-controls),
+  .immersive-mode #topbar .topbar-right > :not(#btn-split, #btn-immersive),
   .immersive-mode #statusbar .status-left > :not(#stat-words),
   .immersive-mode #statusbar .status-right > :not(.width-control) { display: none; }
   .immersive-mode #tabbar .tab-item.active {
@@ -4503,8 +4434,6 @@ dialog::backdrop {
   }
   #sidebar-resizer, #split-resizer, #stat-read, .sep, #skin-label, #btn-width-label,
   #btn-split-sync > span { display: none; }
-  .win-controls { margin-right: -6px; }
-  .win-controls button { width: 32px; }
   #btn-help, #btn-settings { display: none; }
   #topbar, #statusbar { padding-inline: 6px; gap: 2px; }
   .topbar-right, .topbar-left, .status-right { gap: 1px; }
@@ -4521,6 +4450,39 @@ dialog::backdrop {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+}
+
+/* PWA 侧栏工作区恢复卡片与打开按钮 */
+.ws-restore-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 6px;
+  padding: 12px;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-sheet);
+  border: 1px solid var(--ui-border);
+  font-size: 12.5px;
+  color: var(--ui-text);
+  list-style: none;
+}
+
+.ws-restore-card strong {
+  font-weight: 600;
+  color: var(--ui-heading);
+  word-break: break-all;
+}
+
+.ws-restore-card small {
+  color: var(--ui-muted);
+  line-height: 1.45;
+}
+
+.ws-restore-btn,
+.ws-open-btn {
+  width: 100%;
+  justify-content: center;
+  margin-top: 4px;
 }
 
 /* 打印 / 导出 PDF */

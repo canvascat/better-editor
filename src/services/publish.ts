@@ -929,7 +929,7 @@ export async function buildPrintHtml(
           // 继续尝试从当前 WebView 拉取
         }
       }
-      if (/^https?:\/\/asset\.localhost|^asset:/i.test(src)) {
+      if (/^(?:blob:|https?:\/\/asset\.localhost|asset:)/i.test(src)) {
         try {
           const r = await fetch(src);
           if (!r.ok) return;

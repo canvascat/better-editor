@@ -1,4 +1,4 @@
-# Blue Editor 日常持续集成
+# Blue Editor 日常持续集成（Chromium PWA · Vite+ + pnpm）
 name: 持续集成
 
 on:
@@ -16,42 +16,31 @@ concurrency:
 
 jobs:
   verify:
-    name: 测试 ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-          - name: macOS
-            os: macos-latest
+    name: 测试与构建
+    runs-on: ubuntu-latest
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 安装 Node.js 并启用 npm 缓存
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: 安装 Node.js 并启用 pnpm 缓存
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
+          cache: pnpm
 
-      - name: 安装 Rust 工具链
-        uses: dtolnay/rust-toolchain@stable
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
 
-      - name: 缓存 Rust 构建
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
+      - name: 运行回归测试
+        run: pnpm test
 
-      - name: 安装前端依赖
-        run: npm ci
+      - name: 检查类型并构建默认相对路径版本
+        run: pnpm build
 
-      - name: 运行前端回归测试
-        run: npm test
-
-      - name: 检查类型并构建前端
-        run: npm run build
-
-      - name: 运行 Rust 单元测试
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: 验证子路径部署构建
+        env:
+          VITE_BASE: /blue-editor/
+        run: pnpm build

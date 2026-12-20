@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { bridge } from '../../services/bridge';
 import {
   chooseActiveTab, createSessionSaver, normalizeSession, readSessionFiles, restoreSetting,
@@ -159,9 +159,14 @@ it('真实入口：找回两类草稿，保存时继续输入不关标签，排�
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   const path = '/notes/a.md';
-  vi.spyOn(bridge, 'settingsGet').mockResolvedValue({ autoCheckUpdate: false });
-  vi.spyOn(bridge, 'consumeStartupFiles').mockResolvedValue([path]);
-  vi.spyOn(bridge, 'readTextFile').mockResolvedValue({ path, name: 'a.md', content: '磁盘稿', eol: 'CRLF', encoding: 'utf8' });
+  vi.spyOn(bridge, 'settingsGet').mockResolvedValue({
+    autoCheckUpdate: false,
+    restoreSession: true,
+    lastSession: { workspaceDir: '/notes', files: [path], activePath: path },
+  });
+  vi.spyOn(bridge, 'checkSavedWorkspace').mockResolvedValue({ status: 'granted', id: 'ws', name: 'notes', rootPath: '/notes' });
+  vi.spyOn(bridge, 'listDir').mockResolvedValue({ path: '/notes', dirs: [], files: [{ name: 'a.md', path }] });
+  vi.spyOn(bridge, 'readTextFile').mockResolvedValue({ path, name: 'a.md', content: '磁盘稿', eol: 'CRLF', encoding: 'utf8', fingerprint: 'initial' });
   vi.spyOn(bridge, 'draftList').mockResolvedValue([
     { id: 'blank', path: null, savedAt: 4, content: '  ' },
     { id: 'same', path, savedAt: 3, content: '磁盘稿' },

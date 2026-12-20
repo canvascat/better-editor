@@ -1,6 +1,6 @@
 // 外部文件先删后建状态机：干净标签不能被 removed 误标成未保存
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { bridge, type ReadFileResp } from '../../services/bridge';
 import { decideExternalChangeAction, handleExternalFileChange, initExternalSync, invalidateExternalReload, loadDiskVersion } from '../externalSync';
 import type { DocTab } from '../types';

@@ -1,25 +1,19 @@
 {
   "name": "blue-editor",
   "version": "1.8.1",
-  "description": "Blue Editor — 极轻极快的中文所见即所得 Markdown 写作与发布台（Tauri 2 + ProseMirror）",
+  "description": "Blue Editor — 极轻极快的中文所见即所得 Markdown 写作与发布台（Chromium PWA）",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@11.25.0",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "tauri": "tauri",
-    "tauri:build:macos": "tauri build --config src-tauri/tauri.macos.conf.json",
-    "tauri:release": "tauri build --config src-tauri/tauri.release.conf.json"
+    "dev": "vp dev",
+    "build": "tsc --noEmit && vp build",
+    "preview": "vp preview",
+    "test": "vp test run",
+    "test:watch": "vp test",
+    "check": "vp check"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.5.0",
-    "@tauri-apps/plugin-dialog": "^2.2.0",
-    "@tauri-apps/plugin-opener": "^2.2.0",
-    "@tauri-apps/plugin-process": "^2.4.0",
-    "@tauri-apps/plugin-updater": "^2.14.1",
     "@tiptap/core": "^2.11.5",
     "@tiptap/extension-code-block-lowlight": "^2.11.5",
     "@tiptap/extension-image": "^2.11.5",
@@ -42,13 +36,15 @@
     "markdown-it-task-lists": "^2.1.1"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.5.0",
     "@types/diff-match-patch": "^1.0.36",
     "@types/katex": "^0.16.7",
     "@types/markdown-it": "^14.1.2",
+    "fflate": "^0.8.4",
     "jsdom": "^31.0.1",
     "typescript": "^5.8.2",
-    "vite": "^6.2.2",
-    "vitest": "^5.1.2"
+    "vite": "catalog:",
+    "vite-plugin-pwa": "^2.0.0",
+    "vite-plus": "catalog:",
+    "workbox-window": "^7.4.1"
   }
 }

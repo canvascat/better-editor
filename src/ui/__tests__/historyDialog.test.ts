@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { undoDepth } from '@tiptap/pm/history';
 import { createBlueEditor } from '../../editor/createEditor';
 import { bridge } from '../../services/bridge';
