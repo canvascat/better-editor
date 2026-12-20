@@ -34,6 +34,9 @@ jobs:
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
 
+      - name: 运行代码与类型检查
+        run: pnpm lint
+
       - name: 运行回归测试
         run: pnpm test
 

@@ -1,0 +1,19 @@
+#!/bin/sh
+MSG_FILE="$1"
+FIRST_LINE="$(head -n 1 "$MSG_FILE")"
+
+case "$FIRST_LINE" in
+  "Merge "*|"Revert "*|"fixup!"*|"squash!"*)
+    exit 0
+    ;;
+esac
+
+if ! printf '%s\n' "$FIRST_LINE" | grep -Eq '^:[a-z0-9_+-]+: (feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?: .+'; then
+  echo ""
+  echo "提交信息格式不符合规范："
+  echo "  当前: $FIRST_LINE"
+  echo "  要求: :<gitmoji>: <type>(<scope>): <简体中文描述>"
+  echo "  示例: :sparkles: feat(pwa): 支持工作区文件夹权限恢复"
+  echo ""
+  exit 1
+fi

@@ -19,7 +19,10 @@ function katexWoff2Only(): Plugin {
       if (!/[\\/]node_modules[\\/]katex[\\/].*\.css($|\?)/.test(id)) return null;
       // Chromium 桌面端均支持 woff2，删掉 woff 和 ttf 回退源减小离线缓存体积
       return {
-        code: code.replace(/,\s*url\([^)]*?\.(?:woff|ttf)\)\s+format\(['"](?:woff|truetype)['"]\)/gi, ''),
+        code: code.replace(
+          /,\s*url\([^)]*?\.(?:woff|ttf)\)\s+format\(['"](?:woff|truetype)['"]\)/gi,
+          ''
+        ),
         map: null,
       };
     },
@@ -29,11 +32,25 @@ function katexWoff2Only(): Plugin {
 const isTest = Boolean(process.env.VITEST);
 
 export default defineConfig({
-  fmt: {},
+  fmt: {
+    singleQuote: true,
+    semi: true,
+    tabWidth: 2,
+    printWidth: 100,
+    trailingComma: 'es5',
+    ignorePatterns: ['dist/**', 'pnpm-lock.yaml', 'CHANGELOG.md'],
+  },
   lint: {
+    ignorePatterns: ['dist/**', 'website/**'],
     jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
-    rules: { 'vite-plus/prefer-vite-plus-imports': 'error' },
+    rules: {
+      'vite-plus/prefer-vite-plus-imports': 'error',
+      'typescript/no-useless-default-assignment': 'off',
+    },
     options: { typeAware: true, typeCheck: true },
+  },
+  staged: {
+    '*.{ts,tsx,mts,js,mjs,cjs,css,json,html}': 'vp check --fix',
   },
   base: resolveBase(),
   clearScreen: false,

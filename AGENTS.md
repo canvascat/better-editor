@@ -20,8 +20,10 @@
 - 类型检查与构建：`pnpm build`（底层执行 `tsc --noEmit && vp build`）
 - 子路径构建验证：`VITE_BASE=/blue-editor/ pnpm build`
 - 预览生产构建：`pnpm preview`
-- 一站式检查：`pnpm check`（底层执行 `vp check`）
-- **配置收口**：构建（Rolldown `codeSplitting.groups`）、测试（`test`）、代码检查（`lint`）、格式化（`fmt`）与 `VitePWA` 全部统一放在 `vite.config.ts`，不再拆分 `vitest.config.ts`；所有测试文件统一从 `vite-plus/test` 导入，禁止新增 `from 'vitest'` 导入。
+- 代码检查与格式化：`pnpm lint`（`vp lint`）、`pnpm lint:fix`、`pnpm fmt`（`vp fmt`）、`pnpm fmt:check`
+- 一站式检查：`pnpm check`（`vp check`）、`pnpm check:fix`（`vp check --fix`）
+- **配置收口**：构建（Rolldown `codeSplitting.groups`）、测试（`test`）、代码检查（`lint`）、格式化（`fmt`）、暂存区检查（`staged`）与 `VitePWA` 全部统一放在 `vite.config.ts`，不再拆分 `vitest.config.ts`；所有测试文件统一从 `vite-plus/test` 导入，禁止新增 `from 'vitest'` 导入。
+- **Git Commit Hooks（`.vite-hooks/`）**：通过 `pnpm prepare`（`vp hooks enable`）启用 Vite+ 钩子调度器——`pre-commit` 自动对暂存文件执行 `vp staged`（`vp check --fix`），`commit-msg` 校验 `:<gitmoji>: <type>(<scope>): <简体中文描述>` 格式。
 
 ## 三、日常开发与发版验收流程
 1. **先摸底现状**：只读排查相关模块、入口与隐藏边界（尤其是工作区路径隔离、异步图片缓存与 IndexedDB 快照），不凭记忆假设实现。

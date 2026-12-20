@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vite-plus/test';
 import { bridge } from '../../services/bridge';
 import {
-  copyProjectRecommendation, openProjectRepo, presentToast, PROJECT_REPO_URL, PROJECT_SHARE_TEXT,
+  copyProjectRecommendation,
+  openProjectRepo,
+  presentToast,
+  PROJECT_REPO_URL,
+  PROJECT_SHARE_TEXT,
 } from '../projectShare';
 
 const originalCopy = Object.getOwnPropertyDescriptor(document, 'execCommand');
@@ -22,9 +26,15 @@ it('重复提示先关再开，旧计时器不提前关闭新提示', () => {
   el.setAttribute('popover', 'manual');
   const calls: string[] = [];
   let open = false;
-  el.matches = selector => selector === ':popover-open' && open;
-  el.showPopover = () => { open = true; calls.push('显示'); };
-  el.hidePopover = () => { open = false; calls.push('隐藏'); };
+  el.matches = ((selector: string) => selector === ':popover-open' && open) as typeof el.matches;
+  el.showPopover = () => {
+    open = true;
+    calls.push('显示');
+  };
+  el.hidePopover = () => {
+    open = false;
+    calls.push('隐藏');
+  };
   presentToast(el, '第一条');
   vi.advanceTimersByTime(1000);
   presentToast(el, '第二条');
@@ -64,7 +74,7 @@ it('优先向剪贴板写入完整推荐文案', async () => {
   expect(toast).toHaveBeenCalledWith('已复制推荐文案，感谢分享');
 });
 
-it.each([true, false])('剪贴板拒绝时在弹窗内尝试复制并恢复焦点：%s', async success => {
+it.each([true, false])('剪贴板拒绝时在弹窗内尝试复制并恢复焦点：%s', async (success) => {
   vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error()) } });
   const toast = vi.fn();
   document.body.innerHTML = '<dialog open><button>复制</button></dialog>';
@@ -80,5 +90,7 @@ it.each([true, false])('剪贴板拒绝时在弹窗内尝试复制并恢复焦�
   expect(text).toBe(PROJECT_SHARE_TEXT);
   expect(document.querySelector('textarea')).toBeNull();
   expect(document.activeElement).toBe(button);
-  expect(toast).toHaveBeenCalledWith(success ? '已复制推荐文案，感谢分享' : '复制失败，请手动复制仓库地址');
+  expect(toast).toHaveBeenCalledWith(
+    success ? '已复制推荐文案，感谢分享' : '复制失败，请手动复制仓库地址'
+  );
 });
