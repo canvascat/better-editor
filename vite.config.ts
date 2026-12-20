@@ -38,7 +38,7 @@ export default defineConfig({
     ignorePatterns: ['dist/**', 'pnpm-lock.yaml', 'CHANGELOG.md'],
   },
   lint: {
-    ignorePatterns: ['dist/**', 'website/**'],
+    ignorePatterns: ['dist/**'],
     jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
     rules: {
       'vite-plus/prefer-vite-plus-imports': 'error',
