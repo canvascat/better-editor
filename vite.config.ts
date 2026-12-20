@@ -131,8 +131,6 @@ export default defineConfig({
     strictPort: true,
   },
   build: {
-    target: 'es2022',
-    minify: true,
     assetsInlineLimit: 0,
     rolldownOptions: {
       output: {
