@@ -1,5 +1,5 @@
-import type { PreviewAnchor } from '../services/markdown';
-import { clearMirrors, sourceMirror } from './sourceMirror';
+import type { PreviewAnchor } from "../services/markdown";
+import { clearMirrors, sourceMirror } from "./sourceMirror";
 
 type Point = [number, number];
 type Side = 0 | 1;
@@ -22,10 +22,13 @@ export interface SplitResizerController {
 }
 
 // 两个方向的手柄共用拖动生命周期；只在拖动时监听窗口，失焦或卸载也能清理。
-export function bindResizeDrag(handle: HTMLElement, start: (down: MouseEvent) => {
-  move(e: MouseEvent): void;
-  end(commit: boolean): void;
-}) {
+export function bindResizeDrag(
+  handle: HTMLElement,
+  start: (down: MouseEvent) => {
+    move(e: MouseEvent): void;
+    end(commit: boolean): void;
+  },
+) {
   const win = handle.ownerDocument.defaultView!;
   const events = new AbortController();
   let cancel: (() => void) | undefined;
@@ -41,47 +44,80 @@ export function bindResizeDrag(handle: HTMLElement, start: (down: MouseEvent) =>
       drag.end(commit);
     }
     cancel = () => finish(false);
-    win.addEventListener('blur', cancel, options);
-    if (down.type === 'pointerdown') {
+    win.addEventListener("blur", cancel, options);
+    if (down.type === "pointerdown") {
       const id = (down as PointerEvent).pointerId;
       const capture = id != null && handle.hasPointerCapture?.(id) === false && handle.isConnected;
       if (capture && down.isTrusted) handle.setPointerCapture(id);
-      win.addEventListener('pointermove', e => { if (e.pointerId === id) drag.move(e); }, options);
-      win.addEventListener('pointerup', e => { if (e.pointerId === id) finish(true); }, options);
-      win.addEventListener('pointercancel', e => { if (e.pointerId === id) finish(false); }, options);
-      handle.addEventListener('lostpointercapture', e => { if (e.pointerId === id) finish(false); }, options);
-      session.signal.addEventListener('abort', () => {
+      win.addEventListener(
+        "pointermove",
+        (e) => {
+          if (e.pointerId === id) drag.move(e);
+        },
+        options,
+      );
+      win.addEventListener(
+        "pointerup",
+        (e) => {
+          if (e.pointerId === id) finish(true);
+        },
+        options,
+      );
+      win.addEventListener(
+        "pointercancel",
+        (e) => {
+          if (e.pointerId === id) finish(false);
+        },
+        options,
+      );
+      handle.addEventListener(
+        "lostpointercapture",
+        (e) => {
+          if (e.pointerId === id) finish(false);
+        },
+        options,
+      );
+      session.signal.addEventListener("abort", () => {
         if (handle.hasPointerCapture?.(id)) handle.releasePointerCapture(id);
       });
     } else {
-      win.addEventListener('mousemove', drag.move, options);
-      win.addEventListener('mouseup', () => finish(true), options);
+      win.addEventListener("mousemove", drag.move, options);
+      win.addEventListener("mouseup", () => finish(true), options);
     }
   }
-  handle.addEventListener('pointerdown', begin, { signal: events.signal });
-  handle.addEventListener('mousedown', begin, { signal: events.signal });
-  return { cancel: () => cancel?.(), destroy() { cancel?.(); events.abort(); } };
+  handle.addEventListener("pointerdown", begin, { signal: events.signal });
+  handle.addEventListener("mousedown", begin, { signal: events.signal });
+  return {
+    cancel: () => cancel?.(),
+    destroy() {
+      cancel?.();
+      events.abort();
+    },
+  };
 }
 
 export function attachSplitResizer(opts: SplitResizerOptions): SplitResizerController {
   const { container, resizer } = opts;
   const body = container.ownerDocument.body;
-  const limit = (value: number, fallback: number) => Number.isFinite(value) ? Math.max(0, Math.min(value, 1)) : fallback;
-  const min = limit(opts.minRatio, .28);
-  const max = Math.max(min, limit(opts.maxRatio, .72));
+  const limit = (value: number | undefined, fallback: number) =>
+    typeof value === "number" && Number.isFinite(value)
+      ? Math.max(0, Math.min(value, 1))
+      : fallback;
+  const min = limit(opts.minRatio, 0.28);
+  const max = Math.max(min, limit(opts.maxRatio, 0.72));
   const clamp = (value: number) => Math.max(min, Math.min(value, max));
-  let ratio = clamp(limit(opts.initialRatio, .5));
+  let ratio = clamp(limit(opts.initialRatio, 0.5));
   const percent = (value: number) => String(Math.round(value * 100));
-  resizer.setAttribute('role', 'separator');
-  resizer.setAttribute('aria-orientation', 'vertical');
-  resizer.setAttribute('aria-valuemin', percent(min));
-  resizer.setAttribute('aria-valuemax', percent(max));
+  resizer.setAttribute("role", "separator");
+  resizer.setAttribute("aria-orientation", "vertical");
+  resizer.setAttribute("aria-valuemin", percent(min));
+  resizer.setAttribute("aria-valuemax", percent(max));
   resizer.tabIndex = 0;
   const touchAction = resizer.style.touchAction;
-  resizer.style.touchAction = 'none';
+  resizer.style.touchAction = "none";
   function paint() {
-    container.style.setProperty('--split-left-ratio', String(ratio));
-    resizer.setAttribute('aria-valuenow', percent(ratio));
+    container.style.setProperty("--split-left-ratio", String(ratio));
+    resizer.setAttribute("aria-valuenow", percent(ratio));
   }
   paint();
   function setRatio(value: number, commit = false) {
@@ -94,46 +130,61 @@ export function attachSplitResizer(opts: SplitResizerOptions): SplitResizerContr
     }
     if (commit) opts.onCommit?.(ratio);
   }
-  const reset = (commit = false) => setRatio(.5, commit);
+  const reset = (commit = false) => setRatio(0.5, commit);
   const drag = bindResizeDrag(resizer, () => {
     const initial = ratio;
-    body.classList.add('is-resizing-split');
+    body.classList.add("is-resizing-split");
     return {
       move(e) {
         const { left, width } = container.getBoundingClientRect();
         if (width > 0) setRatio((e.clientX - left) / width);
       },
       end(commit) {
-        body.classList.remove('is-resizing-split');
+        body.classList.remove("is-resizing-split");
         if (commit) opts.onCommit?.(ratio);
         else setRatio(initial);
       },
     };
   });
   function keydown(e: KeyboardEvent) {
-    const step = e.shiftKey ? .05 : .02;
+    const step = e.shiftKey ? 0.05 : 0.02;
     let value: number;
     switch (e.key) {
-      case 'ArrowLeft': value = Number((ratio - step).toFixed(8)); break;
-      case 'ArrowRight': value = Number((ratio + step).toFixed(8)); break;
-      case 'Home': value = min; break;
-      case 'End': value = max; break;
-      case 'Enter': case ' ': case 'Space': value = .5; break;
-      default: return;
+      case "ArrowLeft":
+        value = Number((ratio - step).toFixed(8));
+        break;
+      case "ArrowRight":
+        value = Number((ratio + step).toFixed(8));
+        break;
+      case "Home":
+        value = min;
+        break;
+      case "End":
+        value = max;
+        break;
+      case "Enter":
+      case " ":
+      case "Space":
+        value = 0.5;
+        break;
+      default:
+        return;
     }
     e.preventDefault();
     setRatio(value, true);
   }
   const doubleClick = () => reset(true);
-  resizer.addEventListener('keydown', keydown);
-  resizer.addEventListener('dblclick', doubleClick);
+  resizer.addEventListener("keydown", keydown);
+  resizer.addEventListener("dblclick", doubleClick);
   return {
-    getRatio: () => ratio, setRatio, reset,
+    getRatio: () => ratio,
+    setRatio,
+    reset,
     destroy() {
       drag.destroy();
       resizer.style.touchAction = touchAction;
-      resizer.removeEventListener('keydown', keydown);
-      resizer.removeEventListener('dblclick', doubleClick);
+      resizer.removeEventListener("keydown", keydown);
+      resizer.removeEventListener("dblclick", doubleClick);
     },
   };
 }
@@ -151,7 +202,8 @@ export function scrollMap(points: Point[], a: number, b: number) {
 
 export function interpolate(map: Point[], side: Side, value: number): number | null {
   if (map.length < 2) return null;
-  let lo = 0, hi = map.length - 1;
+  let lo = 0,
+    hi = map.length - 1;
   const other = 1 - side;
   if (value <= 0) return 0;
   if (value >= map[hi][side]) return map[hi][other];
@@ -160,8 +212,9 @@ export function interpolate(map: Point[], side: Side, value: number): number | n
     if (map[mid][side] <= value) lo = mid;
     else hi = mid;
   }
-  const from = map[lo], to = map[hi];
-  return from[other] + (to[other] - from[other]) * (value - from[side]) / (to[side] - from[side]);
+  const from = map[lo],
+    to = map[hi];
+  return from[other] + ((to[other] - from[other]) * (value - from[side])) / (to[side] - from[side]);
 }
 
 type Hit = { line: number; y: number };
@@ -169,22 +222,39 @@ type Viewport = { top: number; height: number; scrollTop: number; scrollHeight: 
 
 export function locateScroll(hit: Hit, points: Point[], active: Viewport, follower: Viewport) {
   if (!points.length || !active.height) return null;
-  const first = points[0], last = points[points.length - 1];
-  const otherY = hit.line <= first[0] ? first[1] : hit.line >= last[0] ? last[1]
-    : interpolate(points, 0, hit.line)!;
+  const first = points[0],
+    last = points[points.length - 1];
+  const otherY =
+    hit.line <= first[0]
+      ? first[1]
+      : hit.line >= last[0]
+        ? last[1]
+        : interpolate(points, 0, hit.line)!;
   const offset = hit.y - active.scrollTop;
-  const stacked = active.top + active.height <= follower.top || follower.top + follower.height <= active.top;
-  const localY = stacked ? offset * follower.height / active.height : active.top + offset - follower.top;
+  const stacked =
+    active.top + active.height <= follower.top || follower.top + follower.height <= active.top;
+  const localY = stacked
+    ? (offset * follower.height) / active.height
+    : active.top + offset - follower.top;
   return Math.max(0, Math.min(otherY - localY, follower.scrollHeight - follower.height));
 }
 
 function viewport(el: HTMLElement): Viewport {
-  return { top: el.getBoundingClientRect().top + el.clientTop, height: el.clientHeight,
-    scrollTop: el.scrollTop, scrollHeight: el.scrollHeight };
+  return {
+    top: el.getBoundingClientRect().top + el.clientTop,
+    height: el.clientHeight,
+    scrollTop: el.scrollTop,
+    scrollHeight: el.scrollHeight,
+  };
 }
 
 // 定位时直接量目标附近的锚点，避免长文滚动采样跳过标题。
-function nearby(line: number, pane: HTMLElement, view: Viewport, anchors: PreviewAnchor[]): Point[] {
+function nearby(
+  line: number,
+  pane: HTMLElement,
+  view: Viewport,
+  anchors: PreviewAnchor[],
+): Point[] {
   if (pane instanceof HTMLTextAreaElement) return [[line, sourceMirror(pane).line(line)]];
   const points: Point[] = [];
   let index = 0;
@@ -219,12 +289,19 @@ export class ScrollIntent {
   }
 }
 
-function measure(left: HTMLElement, right: HTMLElement, blocks: PreviewAnchor[], preview: PreviewAnchor[]) {
+function measure(
+  left: HTMLElement,
+  right: HTMLElement,
+  blocks: PreviewAnchor[],
+  preview: PreviewAnchor[],
+) {
   const panes = [left, right];
-  const tops = panes.map(p => p.getBoundingClientRect().top + p.clientTop);
+  const tops = panes.map((p) => p.getBoundingClientRect().top + p.clientTop);
   const start = Math.max(...tops);
   const end = Math.min(...panes.map((p, i) => tops[i] + p.clientHeight));
-  const refs = panes.map((p, i) => end > start ? start + (end - start) * 0.35 - tops[i] : p.clientHeight * 0.35);
+  const refs = panes.map((p, i) =>
+    end > start ? start + (end - start) * 0.35 - tops[i] : p.clientHeight * 0.35,
+  );
   function coordinates(pane: HTMLElement, i: number, anchors: PreviewAnchor[]) {
     if (pane instanceof HTMLTextAreaElement) {
       const mirror = sourceMirror(pane);
@@ -238,7 +315,8 @@ function measure(left: HTMLElement, right: HTMLElement, blocks: PreviewAnchor[],
     }
     return { length: 0, y: (line: number) => coords.get(line) ?? NaN };
   }
-  const a = coordinates(left, 0, blocks), b = coordinates(right, 1, preview);
+  const a = coordinates(left, 0, blocks),
+    b = coordinates(right, 1, preview);
   const points: Point[] = [];
   const add = (line: number) => points.push([a.y(line) - refs[0], b.y(line) - refs[1]]);
   if (a.length && b.length) {
@@ -247,7 +325,11 @@ function measure(left: HTMLElement, right: HTMLElement, blocks: PreviewAnchor[],
     const anchors = a.length ? preview : blocks;
     for (let i = 0; i < anchors.length; i += Math.ceil(anchors.length / 800)) add(anchors[i].line);
   }
-  return scrollMap(points, left.scrollHeight - left.clientHeight, right.scrollHeight - right.clientHeight);
+  return scrollMap(
+    points,
+    left.scrollHeight - left.clientHeight,
+    right.scrollHeight - right.clientHeight,
+  );
 }
 
 export function createSplitScroll(elements: HTMLElement[], cancel: () => void) {
@@ -255,7 +337,8 @@ export function createSplitScroll(elements: HTMLElement[], cancel: () => void) {
   let getBlocks: () => PreviewAnchor[];
   let preview: PreviewAnchor[] = [];
   let map: Point[] = [];
-  let frame = 0, pending = false;
+  let frame = 0,
+    pending = false;
   const intent = new ScrollIntent(cancel);
   let located: (Hit & { top: number }) | undefined;
   function takeSide(side: Side) {
@@ -265,7 +348,8 @@ export function createSplitScroll(elements: HTMLElement[], cancel: () => void) {
   function follow() {
     if (!pair) return;
     const side = intent.leader;
-    const active = pair[side], follower = pair[1 - side];
+    const active = pair[side],
+      follower = pair[1 - side];
     // 源码居中后还会异步触发滚动，不能让普通参考线把命中行挪走。
     if (located && located.top !== active.scrollTop) located = undefined;
     let target: number | null = null;
@@ -303,7 +387,7 @@ export function createSplitScroll(elements: HTMLElement[], cancel: () => void) {
   const resize = new ResizeObserver(invalidate);
   for (const el of elements) {
     resize.observe(el);
-    el.addEventListener('scroll', () => {
+    el.addEventListener("scroll", () => {
       if (!pair) return;
       const side = pair.indexOf(el);
       if (side >= 0 && intent.accepts(side as Side, el.scrollTop)) follow();
@@ -312,13 +396,18 @@ export function createSplitScroll(elements: HTMLElement[], cancel: () => void) {
       if (pair?.includes(el)) takeSide(pair[0] === el ? 0 : 1);
       else if (!pair) cancel();
     }
-    el.addEventListener('wheel', e => {
-      if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.deltaY) take();
-    }, { passive: true, capture: true });
-    for (const name of ['pointerdown', 'touchstart', 'keydown']) el.addEventListener(name, take, { capture: true, passive: true });
-    el.addEventListener('load', invalidate, true);
-    el.addEventListener('toggle', invalidate, true);
-    el.addEventListener('split-locate', event => {
+    el.addEventListener(
+      "wheel",
+      (e) => {
+        if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.deltaY) take();
+      },
+      { passive: true, capture: true },
+    );
+    for (const name of ["pointerdown", "touchstart", "keydown"])
+      el.addEventListener(name, take, { capture: true, passive: true });
+    el.addEventListener("load", invalidate, true);
+    el.addEventListener("toggle", invalidate, true);
+    el.addEventListener("split-locate", (event) => {
       take();
       if (pair?.includes(el) && event instanceof CustomEvent && event.detail) {
         located = { ...event.detail, top: el.scrollTop };
@@ -327,17 +416,27 @@ export function createSplitScroll(elements: HTMLElement[], cancel: () => void) {
     });
   }
   const style = new MutationObserver(invalidate);
-  for (const el of [document.documentElement, document.body, ...elements]) style.observe(el, { attributes: true });
+  for (const el of [document.documentElement, document.body, ...elements])
+    style.observe(el, { attributes: true });
   style.observe(document.head, { childList: true, subtree: true, characterData: true });
-  document.fonts?.addEventListener('loadingdone', () => { clearMirrors(); invalidate(); });
+  document.fonts?.addEventListener("loadingdone", () => {
+    clearMirrors();
+    invalidate();
+  });
   return {
-    stop, invalidate,
+    stop,
+    invalidate,
     editing(side: Side) {
       takeSide(side);
       pending = true;
       map = [];
     },
-    attach(left: HTMLElement, right: HTMLElement, blocks: () => PreviewAnchor[], anchors: PreviewAnchor[]) {
+    attach(
+      left: HTMLElement,
+      right: HTMLElement,
+      blocks: () => PreviewAnchor[],
+      anchors: PreviewAnchor[],
+    ) {
       pair = [left, right];
       getBlocks = blocks;
       preview = anchors;

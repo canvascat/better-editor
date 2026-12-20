@@ -1,17 +1,23 @@
 // 页内查找替换条 + Ctrl+K 万能命令面板（含皮肤预览与取消恢复）
 
-import type { Editor } from '@tiptap/core';
-import { sourceMirror } from './sourceMirror';
-import { wasSettingsLoadFailed, type AppSettings } from '../services/bridge';
-import { SKINS, getSkinMeta } from '../styles/skins';
-import { $ } from './dom';
-import { hitIndexForLine } from './tabSafety';
-import type { SidebarPane, SidebarOptions } from './sidebarState';
-import { closeTreeContextMenu, getWorkspaceFilesFlat } from './fileTree';
-import { openHelpDialog } from './helpDialog';
-import { openHistoryDialog } from './historyDialog';
-import { handleExportDocx, handleExportHtml, handleExportMarkdown, handleExportPdf, openPublishDialog } from './publishDialog';
-import { openSettingsDialog, setAutoSave, setReadingTime } from './settingsDialog';
+import type { Editor } from "@tiptap/core";
+import { sourceMirror } from "./sourceMirror";
+import { wasSettingsLoadFailed, type AppSettings } from "../services/bridge";
+import { SKINS, getSkinMeta } from "../styles/skins";
+import { $ } from "./dom";
+import { hitIndexForLine } from "./tabSafety";
+import type { SidebarPane, SidebarOptions } from "./sidebarState";
+import { closeTreeContextMenu, getWorkspaceFilesFlat } from "./fileTree";
+import { openHelpDialog } from "./helpDialog";
+import { openHistoryDialog } from "./historyDialog";
+import {
+  handleExportDocx,
+  handleExportHtml,
+  handleExportMarkdown,
+  handleExportPdf,
+  openPublishDialog,
+} from "./publishDialog";
+import { openSettingsDialog, setAutoSave, setReadingTime } from "./settingsDialog";
 import {
   activateCustomTheme,
   applyShowPublishButton,
@@ -29,8 +35,8 @@ import {
   setThemeMode,
   toggleLightDarkSkin,
   type AppearanceSnapshot,
-} from './skinEngine';
-import { openUpdateDialog } from './updateDialog';
+} from "./skinEngine";
+import { openUpdateDialog } from "./updateDialog";
 
 export interface FindCmdDeps {
   isSourceMode: () => boolean;
@@ -48,7 +54,7 @@ export interface FindCmdDeps {
   toggleSourceMode: () => void;
   toggleImmersive: () => void;
   togglePeek: () => void;
-  setImmersiveWing: (wing: 'mist' | 'desk') => void;
+  setImmersiveWing: (wing: "mist" | "desk") => void;
   resetSplitRatio: () => void;
   setFocusMode: (on: boolean) => void;
   isFocusMode: () => boolean;
@@ -67,7 +73,7 @@ export interface FindCmdDeps {
 let deps: FindCmdDeps | null = null;
 
 function d(): FindCmdDeps {
-  if (!deps) throw new Error('查找与命令面板尚未初始化');
+  if (!deps) throw new Error("查找与命令面板尚未初始化");
   return deps;
 }
 
@@ -77,12 +83,12 @@ export function initFindAndCmd(next: FindCmdDeps): void {
 
 // ---------- 页内查找替换 ----------
 let findHits: Array<{ from: number; to: number; text: string }> = [];
-let findTerm = '';
+let findTerm = "";
 let findIdx = -1;
 
 export function openFindBar(): void {
-  $('findbar').classList.remove('hidden');
-  const inp = $<HTMLInputElement>('find-input');
+  $("findbar").classList.remove("hidden");
+  const inp = $<HTMLInputElement>("find-input");
   inp.focus();
   inp.select();
   if (inp.value) {
@@ -92,43 +98,47 @@ export function openFindBar(): void {
 }
 
 export function isFindBarFocused(): boolean {
-  const bar = $('findbar');
-  return !bar.classList.contains('hidden') && bar.contains(document.activeElement);
+  const bar = $("findbar");
+  return !bar.classList.contains("hidden") && bar.contains(document.activeElement);
 }
 
 export function closeFindBar(): void {
-  $('findbar').classList.add('hidden');
-  $('find-input').blur();
+  $("findbar").classList.add("hidden");
+  $("find-input").blur();
   findHits = [];
   findIdx = -1;
   showFindMatch(null);
   // 同步交还焦点，避免下一帧才执行的聚焦打断刚打开的大纲目录。
-  if (d().isSourceMode()) $('source-editor').focus({ preventScroll: true });
+  if (d().isSourceMode()) $("source-editor").focus({ preventScroll: true });
   else d().getEditorHost().editor.view.focus();
 }
 
 export function resetFindHits(): void {
-  const visible = !$('findbar').classList.contains('hidden');
-  const term = visible ? $<HTMLInputElement>('find-input').value : '';
+  const visible = !$("findbar").classList.contains("hidden");
+  const term = visible ? $<HTMLInputElement>("find-input").value : "";
   rebuildFindHits(term);
   if (term) jumpFind(1);
 }
 
 export function revealSearchHit(term: string, line: number, markdown: string): void {
-  $<HTMLInputElement>('find-input').value = term;
+  $<HTMLInputElement>("find-input").value = term;
   rebuildFindHits(term);
   if (!findHits.length) return;
   jumpFind(1 + Math.min(findHits.length - 1, hitIndexForLine(markdown, term, line)));
 }
 
-export function selectSourceRange(from: number, to: number, src = $<HTMLTextAreaElement>('source-editor')): void {
-  const input = $('find-input');
+export function selectSourceRange(
+  from: number,
+  to: number,
+  src = $<HTMLTextAreaElement>("source-editor"),
+): void {
+  const input = $("find-input");
   if (document.activeElement !== input) src.focus({ preventScroll: true });
   src.setSelectionRange(from, to);
   const y = sourceMirror(src).offset(from);
-  const line = src.value.slice(0, from).split('\n').length - 1;
+  const line = src.value.slice(0, from).split("\n").length - 1;
   src.scrollTop = Math.max(0, y - src.clientHeight / 2);
-  src.dispatchEvent(new CustomEvent('split-locate', { detail: { line, y } }));
+  src.dispatchEvent(new CustomEvent("split-locate", { detail: { line, y } }));
 }
 
 function showFindMatch(range: { from: number; to: number } | null): void {
@@ -141,91 +151,110 @@ export function rebuildFindHits(term: string): void {
   findIdx = -1;
   findTerm = term;
   if (!term) {
-    $('find-count').textContent = '0/0';
+    $("find-count").textContent = "0/0";
     showFindMatch(null);
     return;
   }
   // 直接在原文上匹配，避免 İ 等字符转小写后改变后续位置。
-  const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
   const collect = (text: string, pos: number) => {
     for (const match of text.matchAll(pattern)) {
       const from = pos + match.index;
       findHits.push({ from, to: from + match[0].length, text: match[0] });
     }
   };
-  if (d().isSourceMode()) collect($<HTMLTextAreaElement>('source-editor').value, 0);
-  else d().getEditorHost().editor.state.doc.descendants((node, pos) => {
-    if (node.isText && node.text) collect(node.text, pos);
-  });
-  $('find-count').textContent = findHits.length ? `0/${findHits.length}` : '0/0';
+  if (d().isSourceMode()) collect($<HTMLTextAreaElement>("source-editor").value, 0);
+  else
+    d()
+      .getEditorHost()
+      .editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text) collect(node.text, pos);
+      });
+  $("find-count").textContent = findHits.length ? `0/${findHits.length}` : "0/0";
   if (!findHits.length) showFindMatch(null);
 }
 
 export function jumpFind(step: number): void {
-  const term = $<HTMLInputElement>('find-input').value;
+  const term = $<HTMLInputElement>("find-input").value;
   if (!term) return;
   if (!findHits.length) rebuildFindHits(term);
   if (!findHits.length) return;
-  findIdx = ((findIdx + step) % findHits.length + findHits.length) % findHits.length;
+  findIdx = (((findIdx + step) % findHits.length) + findHits.length) % findHits.length;
   const { from, to } = findHits[findIdx];
   showFindMatch({ from, to });
-  $('find-count').textContent = `${findIdx + 1}/${findHits.length}`;
+  $("find-count").textContent = `${findIdx + 1}/${findHits.length}`;
 }
 
 function replaceCurrentHit(): void {
   if (findIdx < 0 || findIdx >= findHits.length) return;
-  const rep = $<HTMLInputElement>('replace-input').value;
+  const rep = $<HTMLInputElement>("replace-input").value;
   const hit = findHits[findIdx];
-  const term = $<HTMLInputElement>('find-input').value;
-  const src = d().isSourceMode() ? $<HTMLTextAreaElement>('source-editor') : null;
+  const term = $<HTMLInputElement>("find-input").value;
+  const src = d().isSourceMode() ? $<HTMLTextAreaElement>("source-editor") : null;
   const { state, view } = d().getEditorHost().editor;
-  const text = src ? src.value.slice(hit.from, hit.to)
-    : hit.to <= state.doc.content.size ? state.doc.textBetween(hit.from, hit.to, '\n') : '';
+  const text = src
+    ? src.value.slice(hit.from, hit.to)
+    : hit.to <= state.doc.content.size
+      ? state.doc.textBetween(hit.from, hit.to, "\n")
+      : "";
   if (findTerm !== term || text !== hit.text) {
     resetFindHits();
     return;
   }
   if (src) {
     src.setRangeText(rep, hit.from, hit.to);
-    src.dispatchEvent(new Event('input', { bubbles: true }));
+    src.dispatchEvent(new Event("input", { bubbles: true }));
   } else view.dispatch(state.tr.insertText(rep, hit.from, hit.to));
   rebuildFindHits(term);
   jumpFind(1);
 }
 
 function replaceAllHits(): void {
-  const term = $<HTMLInputElement>('find-input').value;
-  const rep = $<HTMLInputElement>('replace-input').value;
+  const term = $<HTMLInputElement>("find-input").value;
+  const rep = $<HTMLInputElement>("replace-input").value;
   if (!term) return;
   rebuildFindHits(term);
   if (!findHits.length) {
-    d().showToast('未找到匹配项');
+    d().showToast("未找到匹配项");
     return;
   }
-  const src = d().isSourceMode() ? $<HTMLTextAreaElement>('source-editor') : null;
-  const editor = src ? null : d().getEditorHost().editor;
-  const state = editor?.state;
-  const doc = state?.doc;
-  const value = src?.value;
-  // 源码框逐处写入，先核对整批，避免只改了一半才发现位置失效。
-  for (const { from, to, text } of findHits) {
-    const current = src ? value.slice(from, to)
-      : to <= doc.content.size ? doc.textBetween(from, to, '\n') : '';
-    if (current !== text) {
-      d().showToast('正文已变化，请重新查找后再替换');
-      resetFindHits();
-      return;
+  if (d().isSourceMode()) {
+    const src = $<HTMLTextAreaElement>("source-editor");
+    const value = src.value;
+    // 源码框逐处写入，先核对整批，避免只改了一半才发现位置失效。
+    for (const { from, to, text } of findHits) {
+      if (value.slice(from, to) !== text) {
+        d().showToast("正文已变化，请重新查找后再替换");
+        resetFindHits();
+        return;
+      }
     }
+    for (let i = findHits.length - 1; i >= 0; i--) {
+      const { from, to } = findHits[i];
+      src.setRangeText(rep, from, to);
+    }
+    src.dispatchEvent(new Event("input", { bubbles: true }));
+    d().showToast(`已替换 ${findHits.length} 处`);
+  } else {
+    const editor = d().getEditorHost().editor;
+    const { state } = editor;
+    const { doc } = state;
+    for (const { from, to, text } of findHits) {
+      const current = to <= doc.content.size ? doc.textBetween(from, to, "\n") : "";
+      if (current !== text) {
+        d().showToast("正文已变化，请重新查找后再替换");
+        resetFindHits();
+        return;
+      }
+    }
+    const { tr } = state;
+    for (let i = findHits.length - 1; i >= 0; i--) {
+      const { from, to } = findHits[i];
+      tr.insertText(rep, from, to);
+    }
+    editor.view.dispatch(tr);
+    d().showToast(`已替换 ${findHits.length} 处（可按 Ctrl+Z 撤销）`);
   }
-  const tr = state?.tr;
-  for (let i = findHits.length - 1; i >= 0; i--) {
-    const { from, to } = findHits[i];
-    if (src) src.setRangeText(rep, from, to);
-    else tr.insertText(rep, from, to);
-  }
-  if (src) src.dispatchEvent(new Event('input', { bubbles: true }));
-  else editor.view.dispatch(tr);
-  d().showToast(`已替换 ${findHits.length} 处${src ? '' : '（可按 Ctrl+Z 撤销）'}`);
   rebuildFindHits(term);
 }
 
@@ -259,11 +288,11 @@ function syncCmdPreviewAtSelection(): void {
 function updateCmdSelection(nextIdx: number): void {
   if (!cmdFiltered.length) return;
   cmdSel = ((nextIdx % cmdFiltered.length) + cmdFiltered.length) % cmdFiltered.length;
-  const items = $('cmd-list').querySelectorAll<HTMLElement>('.cmd-item');
+  const items = $("cmd-list").querySelectorAll<HTMLElement>(".cmd-item");
   items.forEach((el, idx) => {
     const active = idx === cmdSel;
-    el.classList.toggle('sel', active);
-    if (active) el.scrollIntoView({ block: 'nearest' });
+    el.classList.toggle("sel", active);
+    if (active) el.scrollIntoView({ block: "nearest" });
   });
   syncCmdPreviewAtSelection();
 }
@@ -274,63 +303,189 @@ function collectCommands(): CmdEntry[] {
   const editor = host.editor;
   const themeMode = getThemeMode();
   const base: CmdEntry[] = [
-    { title: '打开本地文件夹', sub: '选择工作区文件夹开始读写文档与本地图片', kbd: 'Ctrl+O / Alt+O', run: () => void d().pickFolder() },
-    { title: '一稿多发：公众号 / 知乎 / 掘金', sub: '全内联样式一键复制', kbd: 'Ctrl+Shift+C', run: () => openPublishDialog('wechat') },
-    { title: '小红书 / 朋友圈金句卡片', sub: '2x 高清分享图生成器', run: () => openPublishDialog('card') },
-    { title: '导出 Word 文档 (.docx)', sub: '内置生成，无需安装 Pandoc', run: () => void handleExportDocx() },
-    { title: '导出单文件 HTML', sub: '本地图片内嵌为单文件', run: () => void handleExportHtml() },
-    { title: '导出 Markdown 副本 (.md)', sub: '下载独立 Markdown 文件便于分享', run: () => void handleExportMarkdown() },
-    { title: '打印 / 导出 PDF (.pdf)', sub: '调用系统打印面板，选择「另存为 PDF」', run: () => void handleExportPdf() },
-    { title: '打开设置中心', sub: '皮肤、字号、自定义 CSS 与界面偏好', kbd: 'Ctrl+,', run: () => void openSettingsDialog() },
     {
-      title: '隐藏 / 显示顶部「发布 / 导出」按钮',
-      sub: '隐藏后仍可用 Ctrl+Shift+C 或本面板打开发布台',
+      title: "打开本地文件夹",
+      sub: "选择工作区文件夹开始读写文档与本地图片",
+      kbd: "Ctrl+O / Alt+O",
+      run: () => void d().pickFolder(),
+    },
+    {
+      title: "一稿多发：公众号 / 知乎 / 掘金",
+      sub: "全内联样式一键复制",
+      kbd: "Ctrl+Shift+C",
+      run: () => openPublishDialog("wechat"),
+    },
+    {
+      title: "小红书 / 朋友圈金句卡片",
+      sub: "2x 高清分享图生成器",
+      run: () => openPublishDialog("card"),
+    },
+    {
+      title: "导出 Word 文档 (.docx)",
+      sub: "内置生成，无需安装 Pandoc",
+      run: () => void handleExportDocx(),
+    },
+    { title: "导出单文件 HTML", sub: "本地图片内嵌为单文件", run: () => void handleExportHtml() },
+    {
+      title: "导出 Markdown 副本 (.md)",
+      sub: "下载独立 Markdown 文件便于分享",
+      run: () => void handleExportMarkdown(),
+    },
+    {
+      title: "打印 / 导出 PDF (.pdf)",
+      sub: "调用系统打印面板，选择「另存为 PDF」",
+      run: () => void handleExportPdf(),
+    },
+    {
+      title: "打开设置中心",
+      sub: "皮肤、字号、自定义 CSS 与界面偏好",
+      kbd: "Ctrl+,",
+      run: () => void openSettingsDialog(),
+    },
+    {
+      title: "隐藏 / 显示顶部「发布 / 导出」按钮",
+      sub: "隐藏后仍可用 Ctrl+Shift+C 或本面板打开发布台",
       run: () => {
         const show = settings.showPublishButton === false;
         applyShowPublishButton(show);
-        d().showToast(show ? '已显示顶栏「发布 / 导出」按钮' : '已隐藏顶栏「发布 / 导出」按钮');
+        d().showToast(show ? "已显示顶栏「发布 / 导出」按钮" : "已隐藏顶栏「发布 / 导出」按钮");
       },
     },
-    { title: '在底栏显示预计阅读时间', sub: settings.showReadingTime === false ? '点击显示' : '点击隐藏', run: () => setReadingTime(settings.showReadingTime === false) },
-    { title: '自动保存', sub: wasSettingsLoadFailed() ? '设置读取失败，本次暂停' : settings.autoSave === false ? '点击开启' : '点击关闭', run: () => setAutoSave(settings.autoSave === false) },
-    { title: '重置自定义 CSS（恢复默认外观）', sub: '清除外部主题与内联 CSS，防止写坏无法恢复', run: () => resetCustomAppearance() },
-    { title: '中文排版一键修正', sub: '自动加空格/全角标点，支持 Ctrl+Z 撤回', kbd: 'Ctrl+Shift+T', run: () => d().runCnTypography() },
-    { title: '搜索整个文件夹', sub: '在当前文件夹中查找文字', kbd: 'Ctrl+Shift+F', run: () => { d().toggleSidebar(true, false); d().switchSidebarPane('search', { persist: false, autoFocus: true }); } },
-    { title: '版本时光机', sub: '查看历史快照与红绿对比', run: () => void openHistoryDialog() },
-    { title: '切换左右分屏对照', sub: '实时 Markdown 源码或阅读预览', kbd: 'Ctrl+\\', run: () => d().toggleSplitPane() },
-    { title: '切换源码视图', sub: '所见即所得 ↔ 纯净源码', kbd: 'Ctrl+/', run: () => d().toggleSourceMode() },
-    { title: '切换沉浸模式', sub: '收起侧栏，居中写作', kbd: 'F11', run: d().toggleImmersive },
-    { title: '大纲目录', sub: '按章节或段落跳转', kbd: 'Ctrl+J', run: d().togglePeek },
-    { title: '沉浸背景：晨雾', sub: '让两侧的柔光融入纸面', run: () => d().setImmersiveWing('mist') },
-    { title: '沉浸背景：书案', sub: '让纸张边缘落下一层浅影', run: () => d().setImmersiveWing('desk') },
-    { title: '重置分屏为左右等宽', sub: '也可以双击分屏中线', run: d().resetSplitRatio },
-    { title: '切换专注模式', sub: '高亮当前段落，其余柔化淡出', run: () => d().setFocusMode(!d().isFocusMode()) },
-    { title: '切换打字机模式', sub: '当前输入行保持屏幕居中', run: () => d().setTypewriterMode(!d().isTypewriterMode()) },
-    { title: '放大正文字号', sub: '也可按住 Ctrl 向上滚动鼠标滚轮', kbd: 'Ctrl++', run: () => d().stepEditorFontSize(1) },
-    { title: '缩小正文字号', sub: '也可按住 Ctrl 向下滚动鼠标滚轮', kbd: 'Ctrl+-', run: () => d().stepEditorFontSize(-1) },
-    { title: '重置正文字号为默认', sub: '将正文字号恢复为 15.5', kbd: 'Ctrl+0', run: () => d().resetEditorFontSize() },
-    { title: '切换正文全宽 / 标准版心', sub: '看宽表格或大屏阅读时铺满可用宽度', run: () => d().toggleEditorFullWidth() },
-    { title: '重置侧栏与正文宽度', sub: '恢复默认侧栏和适中版心，退出全宽', run: () => d().resetSidebarAndEditorWidths() },
-    { title: '检查离线版本更新', sub: '点击底部版本号也可随时检查', run: () => void openUpdateDialog(true) },
-    { title: '使用说明与快捷键速查 (F1)', sub: '4 类核心功能大白话说明，关键词秒查', kbd: 'F1', run: () => openHelpDialog() },
-    { title: '复制选区为 Markdown', sub: '输出选区的精确 Markdown 源码', kbd: 'Ctrl+Alt+C', run: () => void d().copySelectionAsMarkdown() },
     {
-      title: '一键切换浅色 / 深色',
+      title: "在底栏显示预计阅读时间",
+      sub: settings.showReadingTime === false ? "点击显示" : "点击隐藏",
+      run: () => setReadingTime(settings.showReadingTime === false),
+    },
+    {
+      title: "自动保存",
+      sub: wasSettingsLoadFailed()
+        ? "设置读取失败，本次暂停"
+        : settings.autoSave === false
+          ? "点击开启"
+          : "点击关闭",
+      run: () => setAutoSave(settings.autoSave === false),
+    },
+    {
+      title: "重置自定义 CSS（恢复默认外观）",
+      sub: "清除外部主题与内联 CSS，防止写坏无法恢复",
+      run: () => resetCustomAppearance(),
+    },
+    {
+      title: "中文排版一键修正",
+      sub: "自动加空格/全角标点，支持 Ctrl+Z 撤回",
+      kbd: "Ctrl+Shift+T",
+      run: () => d().runCnTypography(),
+    },
+    {
+      title: "搜索整个文件夹",
+      sub: "在当前文件夹中查找文字",
+      kbd: "Ctrl+Shift+F",
+      run: () => {
+        d().toggleSidebar(true, false);
+        d().switchSidebarPane("search", { persist: false, autoFocus: true });
+      },
+    },
+    { title: "版本时光机", sub: "查看历史快照与红绿对比", run: () => void openHistoryDialog() },
+    {
+      title: "切换左右分屏对照",
+      sub: "实时 Markdown 源码或阅读预览",
+      kbd: "Ctrl+\\",
+      run: () => d().toggleSplitPane(),
+    },
+    {
+      title: "切换源码视图",
+      sub: "所见即所得 ↔ 纯净源码",
+      kbd: "Ctrl+/",
+      run: () => d().toggleSourceMode(),
+    },
+    { title: "切换沉浸模式", sub: "收起侧栏，居中写作", kbd: "F11", run: d().toggleImmersive },
+    { title: "大纲目录", sub: "按章节或段落跳转", kbd: "Ctrl+J", run: d().togglePeek },
+    {
+      title: "沉浸背景：晨雾",
+      sub: "让两侧的柔光融入纸面",
+      run: () => d().setImmersiveWing("mist"),
+    },
+    {
+      title: "沉浸背景：书案",
+      sub: "让纸张边缘落下一层浅影",
+      run: () => d().setImmersiveWing("desk"),
+    },
+    { title: "重置分屏为左右等宽", sub: "也可以双击分屏中线", run: d().resetSplitRatio },
+    {
+      title: "切换专注模式",
+      sub: "高亮当前段落，其余柔化淡出",
+      run: () => d().setFocusMode(!d().isFocusMode()),
+    },
+    {
+      title: "切换打字机模式",
+      sub: "当前输入行保持屏幕居中",
+      run: () => d().setTypewriterMode(!d().isTypewriterMode()),
+    },
+    {
+      title: "放大正文字号",
+      sub: "也可按住 Ctrl 向上滚动鼠标滚轮",
+      kbd: "Ctrl++",
+      run: () => d().stepEditorFontSize(1),
+    },
+    {
+      title: "缩小正文字号",
+      sub: "也可按住 Ctrl 向下滚动鼠标滚轮",
+      kbd: "Ctrl+-",
+      run: () => d().stepEditorFontSize(-1),
+    },
+    {
+      title: "重置正文字号为默认",
+      sub: "将正文字号恢复为 15.5",
+      kbd: "Ctrl+0",
+      run: () => d().resetEditorFontSize(),
+    },
+    {
+      title: "切换正文全宽 / 标准版心",
+      sub: "看宽表格或大屏阅读时铺满可用宽度",
+      run: () => d().toggleEditorFullWidth(),
+    },
+    {
+      title: "重置侧栏与正文宽度",
+      sub: "恢复默认侧栏和适中版心，退出全宽",
+      run: () => d().resetSidebarAndEditorWidths(),
+    },
+    {
+      title: "检查离线版本更新",
+      sub: "点击底部版本号也可随时检查",
+      run: () => void openUpdateDialog(true),
+    },
+    {
+      title: "使用说明与快捷键速查 (F1)",
+      sub: "4 类核心功能大白话说明，关键词秒查",
+      kbd: "F1",
+      run: () => openHelpDialog(),
+    },
+    {
+      title: "复制选区为 Markdown",
+      sub: "输出选区的精确 Markdown 源码",
+      kbd: "Ctrl+Alt+C",
+      run: () => void d().copySelectionAsMarkdown(),
+    },
+    {
+      title: "一键切换浅色 / 深色",
       sub: `当前偏好：${getSkinMeta(getLightSkin()).name} ↔ ${getSkinMeta(getDarkSkin()).name}`,
-      kbd: 'Ctrl+Shift+D',
+      kbd: "Ctrl+Shift+D",
       run: () => toggleLightDarkSkin(),
     },
     {
-      title: '切换跟随系统明暗',
-      sub: themeMode === 'system' ? '当前已开启跟随系统，点击切为固定模式' : '开启后随系统深浅外观自动切换皮肤',
+      title: "切换跟随系统明暗",
+      sub:
+        themeMode === "system"
+          ? "当前已开启跟随系统，点击切为固定模式"
+          : "开启后随系统深浅外观自动切换皮肤",
       run: () => {
-        if (getThemeMode() === 'system') {
+        if (getThemeMode() === "system") {
           const tone = getSkinMeta(document.documentElement.dataset.skin || settings.skin).tone;
           setThemeMode(tone);
-          d().showToast('已取消跟随系统，保持当前皮肤');
+          d().showToast("已取消跟随系统，保持当前皮肤");
         } else {
-          setThemeMode('system');
-          d().showToast('已开启跟随系统深浅色自动切换');
+          setThemeMode("system");
+          d().showToast("已开启跟随系统深浅色自动切换");
         }
       },
     },
@@ -340,7 +495,7 @@ function collectCommands(): CmdEntry[] {
   for (const s of SKINS) {
     base.push({
       title: `皮肤：${s.name}（${s.enName}）`,
-      sub: `${s.tone === 'dark' ? '深色' : '浅色'} · ${s.desc}`,
+      sub: `${s.tone === "dark" ? "深色" : "浅色"} · ${s.desc}`,
       swatch: `linear-gradient(135deg, ${s.preview.bg} 50%, ${s.preview.accent} 50%)`,
       preview: () => previewBuiltInSkin(s.id),
       run: () => applySkin(s.id),
@@ -352,7 +507,7 @@ function collectCommands(): CmdEntry[] {
     base.push({
       title: `自定义主题：${theme.name}`,
       sub: `外部 CSS 主题 (${theme.id}.css)`,
-      swatch: 'var(--ui-accent)',
+      swatch: "var(--ui-accent)",
       preview: () => void previewCustomTheme(theme.id),
       run: () => void activateCustomTheme(theme.id),
     });
@@ -379,11 +534,11 @@ function collectCommands(): CmdEntry[] {
   return base;
 }
 
-export function openCmdPalette(initialQuery = ''): void {
+export function openCmdPalette(initialQuery = ""): void {
   closeSkinPopover();
   closeTreeContextMenu();
-  const dlg = $<HTMLDialogElement>('cmd-dialog');
-  const inp = $<HTMLInputElement>('cmd-input');
+  const dlg = $<HTMLDialogElement>("cmd-dialog");
+  const inp = $<HTMLInputElement>("cmd-input");
   cmdOriginSnap = captureAppearanceSnapshot();
   cmdPreviewActive = false;
   cmdExecuted = false;
@@ -402,8 +557,8 @@ function renderCmdList(query: string): void {
     : all.slice(0, 37);
   cmdSel = Math.min(cmdSel, Math.max(0, cmdFiltered.length - 1));
 
-  const ul = $('cmd-list');
-  ul.innerHTML = '';
+  const ul = $("cmd-list");
+  ul.innerHTML = "";
   if (!cmdFiltered.length) {
     ul.innerHTML = '<li class="empty-tip">无匹配命令或文件</li>';
     if (cmdPreviewActive && cmdOriginSnap) {
@@ -413,45 +568,45 @@ function renderCmdList(query: string): void {
     return;
   }
   cmdFiltered.forEach((c, idx) => {
-    const li = document.createElement('li');
-    li.className = `cmd-item${idx === cmdSel ? ' sel' : ''}`;
-    const main = document.createElement('span');
-    main.className = 'cmd-item-main';
-    main.style.flex = '1';
+    const li = document.createElement("li");
+    li.className = `cmd-item${idx === cmdSel ? " sel" : ""}`;
+    const main = document.createElement("span");
+    main.className = "cmd-item-main";
+    main.style.flex = "1";
 
-    const titleRow = document.createElement('span');
-    titleRow.className = 'cmd-item-title';
-    titleRow.style.display = 'inline-flex';
-    titleRow.style.alignItems = 'center';
-    titleRow.style.gap = '7px';
+    const titleRow = document.createElement("span");
+    titleRow.className = "cmd-item-title";
+    titleRow.style.display = "inline-flex";
+    titleRow.style.alignItems = "center";
+    titleRow.style.gap = "7px";
     if (c.swatch) {
-      const dot = document.createElement('span');
+      const dot = document.createElement("span");
       dot.style.cssText = `display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid var(--ui-border2);flex-shrink:0;background:${c.swatch}`;
       titleRow.appendChild(dot);
     }
-    const titleTxt = document.createElement('span');
+    const titleTxt = document.createElement("span");
     titleTxt.textContent = c.title;
     titleRow.appendChild(titleTxt);
 
-    const sub = document.createElement('span');
-    sub.className = 'cmd-item-sub';
+    const sub = document.createElement("span");
+    sub.className = "cmd-item-sub";
     sub.textContent = c.sub;
     main.append(titleRow, sub);
     li.appendChild(main);
 
     if (c.kbd) {
-      const kbd = document.createElement('span');
-      kbd.className = 'cmd-item-kbd';
+      const kbd = document.createElement("span");
+      kbd.className = "cmd-item-kbd";
       kbd.textContent = c.kbd;
       li.appendChild(kbd);
     }
 
-    li.addEventListener('mouseenter', () => {
+    li.addEventListener("mouseenter", () => {
       if (cmdSel !== idx) updateCmdSelection(idx);
     });
-    li.addEventListener('click', () => {
+    li.addEventListener("click", () => {
       cmdExecuted = true;
-      $<HTMLDialogElement>('cmd-dialog').close();
+      $<HTMLDialogElement>("cmd-dialog").close();
       c.run();
     });
     ul.appendChild(li);
@@ -462,30 +617,30 @@ function renderCmdList(query: string): void {
 
 /** 查找条与命令面板专属事件绑定 */
 export function bindFindAndCmdEvents(): void {
-  $<HTMLInputElement>('find-input').addEventListener('input', (e) => {
+  $<HTMLInputElement>("find-input").addEventListener("input", (e) => {
     rebuildFindHits((e.target as HTMLInputElement).value);
     jumpFind(1);
   });
-  $<HTMLInputElement>('find-input').addEventListener('keydown', (e) => {
+  $<HTMLInputElement>("find-input").addEventListener("keydown", (e) => {
     if (e.isComposing) return;
-    if (e.key === 'Enter') {
+    if (e.key === "Enter") {
       e.preventDefault();
       jumpFind(e.shiftKey ? -1 : 1);
     }
-    if (e.key === 'Escape') {
+    if (e.key === "Escape") {
       e.preventDefault();
       closeFindBar();
     }
   });
-  $('find-prev').addEventListener('click', () => jumpFind(-1));
-  $('find-next').addEventListener('click', () => jumpFind(1));
-  $('replace-one').addEventListener('click', replaceCurrentHit);
-  $('replace-all').addEventListener('click', replaceAllHits);
-  $('find-close').addEventListener('click', closeFindBar);
+  $("find-prev").addEventListener("click", () => jumpFind(-1));
+  $("find-next").addEventListener("click", () => jumpFind(1));
+  $("replace-one").addEventListener("click", replaceCurrentHit);
+  $("replace-all").addEventListener("click", replaceAllHits);
+  $("find-close").addEventListener("click", closeFindBar);
 
-  const cmdDlg = $<HTMLDialogElement>('cmd-dialog');
-  const cmdInput = $<HTMLInputElement>('cmd-input');
-  cmdDlg.addEventListener('close', () => {
+  const cmdDlg = $<HTMLDialogElement>("cmd-dialog");
+  const cmdInput = $<HTMLInputElement>("cmd-input");
+  cmdDlg.addEventListener("close", () => {
     if (!cmdExecuted && cmdPreviewActive && cmdOriginSnap) {
       void restoreAppearanceSnapshot(cmdOriginSnap);
     }
@@ -493,18 +648,18 @@ export function bindFindAndCmdEvents(): void {
     cmdExecuted = false;
     cmdOriginSnap = null;
   });
-  cmdInput.addEventListener('input', () => {
+  cmdInput.addEventListener("input", () => {
     cmdSel = 0;
     renderCmdList(cmdInput.value);
   });
-  cmdInput.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown') {
+  cmdInput.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") {
       e.preventDefault();
       updateCmdSelection(cmdSel + 1);
-    } else if (e.key === 'ArrowUp') {
+    } else if (e.key === "ArrowUp") {
       e.preventDefault();
       updateCmdSelection(cmdSel - 1);
-    } else if (e.key === 'Enter' && !e.isComposing) {
+    } else if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
       const target = cmdFiltered[cmdSel];
       if (target) {
@@ -512,7 +667,7 @@ export function bindFindAndCmdEvents(): void {
         cmdDlg.close();
         target.run();
       }
-    } else if (e.key === 'Escape' && !e.isComposing) {
+    } else if (e.key === "Escape" && !e.isComposing) {
       e.preventDefault();
       cmdDlg.close();
     }

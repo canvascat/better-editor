@@ -33,9 +33,6 @@ const isTest = Boolean(process.env.VITEST);
 
 export default defineConfig({
   lint: {
-    rules: {
-      "typescript/no-useless-default-assignment": "off",
-    },
     options: { typeAware: true, typeCheck: true },
   },
   staged: {

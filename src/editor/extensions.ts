@@ -1,50 +1,57 @@
 // 定制 ProseMirror / TipTap 扩展：KaTeX 行内/块级公式、Callout 提示框、增强代码块、可拖拽缩放图片、专业多格式剪贴板
 
-import { type Command, Extension, InputRule, Node, mergeAttributes, nodeInputRule } from '@tiptap/core';
-import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import Image, { type ImageOptions } from '@tiptap/extension-image';
-import { closeHistory, redo, undo } from '@tiptap/pm/history';
-import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
-import { DOMSerializer } from '@tiptap/pm/model';
-import { common, createLowlight } from 'lowlight';
-import katex from 'katex';
-import { resolveImageDisplaySrc, resolveImageDisplaySrcAsync } from '../services/bridge';
-import { decodeRawHtmlB64, isAllowedImage, renderRawHtmlPreview } from '../services/markdown';
-import { iconSvg } from '../utils/icons';
+import {
+  type Command,
+  Extension,
+  InputRule,
+  Node,
+  mergeAttributes,
+  nodeInputRule,
+} from "@tiptap/core";
+import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
+import Image, { type ImageOptions } from "@tiptap/extension-image";
+import { closeHistory, redo, undo } from "@tiptap/pm/history";
+import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
+import { DOMSerializer } from "@tiptap/pm/model";
+import { common, createLowlight } from "lowlight";
+import katex from "katex";
+import { resolveImageDisplaySrc, resolveImageDisplaySrcAsync } from "../services/bridge";
+import { decodeRawHtmlB64, isAllowedImage, renderRawHtmlPreview } from "../services/markdown";
+import { iconSvg } from "../utils/icons";
 
 export const lowlight = createLowlight(common);
 
 const CODE_LANGS = [
-  '',
-  'javascript',
-  'typescript',
-  'python',
-  'bash',
-  'shell',
-  'yaml',
-  'json',
-  'html',
-  'css',
-  'scss',
-  'rust',
-  'go',
-  'java',
-  'c',
-  'cpp',
-  'csharp',
-  'php',
-  'ruby',
-  'swift',
-  'kotlin',
-  'sql',
-  'markdown',
-  'xml',
-  'plaintext',
+  "",
+  "javascript",
+  "typescript",
+  "python",
+  "bash",
+  "shell",
+  "yaml",
+  "json",
+  "html",
+  "css",
+  "scss",
+  "rust",
+  "go",
+  "java",
+  "c",
+  "cpp",
+  "csharp",
+  "php",
+  "ruby",
+  "swift",
+  "kotlin",
+  "sql",
+  "markdown",
+  "xml",
+  "plaintext",
 ];
 
 function renderLatex(el: HTMLElement, latex: string, displayMode: boolean) {
   try {
-    katex.render(latex || (displayMode ? 'E = mc^2' : 'x'), el, {
+    katex.render(latex || (displayMode ? "E = mc^2" : "x"), el, {
       displayMode,
       throwOnError: false,
       strict: false,
@@ -78,10 +85,12 @@ const mathPopoverCtrl = (() => {
     if (!previewEl || !inputEl) return;
     const raw = inputEl.value.trim();
     if (!raw) {
-      previewEl.innerHTML = '';
-      const tip = document.createElement('span');
-      tip.style.cssText = 'color:var(--ui-muted);font-size:12px';
-      tip.textContent = session?.displayMode ? '输入 LaTeX 公式实时预览；留空保存将移除公式' : '输入行内公式实时预览；留空保存将移除公式';
+      previewEl.innerHTML = "";
+      const tip = document.createElement("span");
+      tip.style.cssText = "color:var(--ui-muted);font-size:12px";
+      tip.textContent = session?.displayMode
+        ? "输入 LaTeX 公式实时预览；留空保存将移除公式"
+        : "输入行内公式实时预览；留空保存将移除公式";
       previewEl.appendChild(tip);
       return;
     }
@@ -92,10 +101,10 @@ const mathPopoverCtrl = (() => {
         strict: false,
       });
     } catch {
-      previewEl.innerHTML = '';
-      const err = document.createElement('span');
-      err.style.cssText = 'color:var(--ui-muted);font-size:12px';
-      err.textContent = 'LaTeX 语法有误，请检查括号或命令拼写';
+      previewEl.innerHTML = "";
+      const err = document.createElement("span");
+      err.style.cssText = "color:var(--ui-muted);font-size:12px";
+      err.textContent = "LaTeX 语法有误，请检查括号或命令拼写";
       previewEl.appendChild(err);
     }
   };
@@ -103,7 +112,7 @@ const mathPopoverCtrl = (() => {
   const close = (restoreFocus: boolean) => {
     const prev = session;
     session = null;
-    popoverEl?.classList.add('hidden');
+    popoverEl?.classList.add("hidden");
     if (restoreFocus) prev?.onCancel?.();
   };
 
@@ -112,62 +121,62 @@ const mathPopoverCtrl = (() => {
     const val = inputEl.value;
     const current = session;
     session = null;
-    popoverEl?.classList.add('hidden');
+    popoverEl?.classList.add("hidden");
     current.onSave(val);
   };
 
   const ensureDom = (): boolean => {
-    popoverEl = document.getElementById('math-popover');
-    titleEl = document.getElementById('math-pop-title');
-    inputEl = document.getElementById('math-input') as HTMLTextAreaElement | null;
-    previewEl = document.getElementById('math-preview');
-    saveBtn = document.getElementById('math-save') as HTMLButtonElement | null;
-    cancelBtn = document.getElementById('math-cancel') as HTMLButtonElement | null;
+    popoverEl = document.getElementById("math-popover");
+    titleEl = document.getElementById("math-pop-title");
+    inputEl = document.getElementById("math-input") as HTMLTextAreaElement | null;
+    previewEl = document.getElementById("math-preview");
+    saveBtn = document.getElementById("math-save") as HTMLButtonElement | null;
+    cancelBtn = document.getElementById("math-cancel") as HTMLButtonElement | null;
     if (!popoverEl || !titleEl || !inputEl || !previewEl || !saveBtn || !cancelBtn) {
       return false;
     }
 
     if (!initialized) {
       initialized = true;
-      inputEl.addEventListener('input', renderPreview);
-      inputEl.addEventListener('keydown', (e) => {
+      inputEl.addEventListener("input", renderPreview);
+      inputEl.addEventListener("keydown", (e) => {
         if (!session) return;
         e.stopPropagation();
-        if (e.key === 'Escape') {
+        if (e.key === "Escape") {
           e.preventDefault();
           close(true);
-        } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
           e.preventDefault();
           commit();
         }
       });
 
-      saveBtn.addEventListener('mousedown', (e) => e.preventDefault());
-      saveBtn.addEventListener('click', (e) => {
+      saveBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      saveBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
         commit();
       });
 
-      cancelBtn.addEventListener('mousedown', (e) => e.preventDefault());
-      cancelBtn.addEventListener('click', (e) => {
+      cancelBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      cancelBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
         close(true);
       });
 
-      document.addEventListener('mousedown', (e) => {
+      document.addEventListener("mousedown", (e) => {
         if (!session || !popoverEl) return;
         const target = e.target;
         if (target instanceof globalThis.Node && popoverEl.contains(target)) return;
         // 点击公式节点自身时交由节点点击逻辑切换或关闭，不提前抢断
-        if (target instanceof Element && target.closest('.math-inline, .math-block')) return;
+        if (target instanceof Element && target.closest(".math-inline, .math-block")) return;
         close(false);
       });
 
-      document.addEventListener('keydown', (e) => {
+      document.addEventListener("keydown", (e) => {
         if (!session) return;
-        if (e.key === 'Escape') {
+        if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
           close(true);
@@ -180,8 +189,8 @@ const mathPopoverCtrl = (() => {
 
   const positionAt = (anchor: HTMLElement) => {
     if (!popoverEl) return;
-    popoverEl.style.visibility = 'hidden';
-    popoverEl.classList.remove('hidden');
+    popoverEl.style.visibility = "hidden";
+    popoverEl.classList.remove("hidden");
 
     const popRect = popoverEl.getBoundingClientRect();
     const popW = popRect.width || 356;
@@ -201,14 +210,14 @@ const mathPopoverCtrl = (() => {
 
     popoverEl.style.left = `${Math.round(left)}px`;
     popoverEl.style.top = `${Math.round(top)}px`;
-    popoverEl.style.visibility = '';
+    popoverEl.style.visibility = "";
   };
 
   return {
     open(next: MathPopoverSession, initialLatex: string) {
       if (!ensureDom() || !titleEl || !inputEl) return;
       session = next;
-      titleEl.textContent = next.displayMode ? '块级 LaTeX 公式' : '行内 LaTeX 公式';
+      titleEl.textContent = next.displayMode ? "块级 LaTeX 公式" : "行内 LaTeX 公式";
       inputEl.value = initialLatex;
       renderPreview();
       positionAt(next.anchor);
@@ -225,17 +234,17 @@ const mathPopoverCtrl = (() => {
 
 /** 行内数学公式：$E=mc^2$ 所见即所得，点击原地编辑 */
 export const MathInline = Node.create({
-  name: 'mathInline',
-  group: 'inline',
+  name: "mathInline",
+  group: "inline",
   inline: true,
   atom: true,
 
   addAttributes() {
     return {
       latex: {
-        default: 'E = mc^2',
-        parseHTML: (el) => el.getAttribute('data-latex') || el.textContent || '',
-        renderHTML: (attrs) => ({ 'data-type': 'math-inline', 'data-latex': attrs.latex }),
+        default: "E = mc^2",
+        parseHTML: (el) => el.getAttribute("data-latex") || el.textContent || "",
+        renderHTML: (attrs) => ({ "data-type": "math-inline", "data-latex": attrs.latex }),
       },
     };
   },
@@ -245,7 +254,7 @@ export const MathInline = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['span', mergeAttributes(HTMLAttributes, { class: 'math-inline' })];
+    return ["span", mergeAttributes(HTMLAttributes, { class: "math-inline" })];
   },
 
   addInputRules() {
@@ -261,14 +270,14 @@ export const MathInline = Node.create({
   addNodeView() {
     return ({ node, editor, getPos }) => {
       let currentNode = node;
-      const dom = document.createElement('span');
-      dom.className = 'math-inline';
-      dom.contentEditable = 'false';
-      dom.title = '点击编辑行内公式';
-      let currentLatex = String(node.attrs.latex || '');
+      const dom = document.createElement("span");
+      dom.className = "math-inline";
+      dom.contentEditable = "false";
+      dom.title = "点击编辑行内公式";
+      let currentLatex = String(node.attrs.latex || "");
       renderLatex(dom, currentLatex, false);
 
-      dom.addEventListener('click', (e) => {
+      dom.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
         mathPopoverCtrl.open(
@@ -276,30 +285,37 @@ export const MathInline = Node.create({
             anchor: dom,
             displayMode: false,
             onSave: (next) => {
-              const pos = typeof getPos === 'function' ? getPos() : null;
+              const pos = typeof getPos === "function" ? getPos() : null;
               if (pos === null || pos === undefined) return;
               const trimmed = next.trim();
               if (!trimmed) {
-                editor.chain().focus().deleteRange({ from: pos, to: pos + currentNode.nodeSize }).run();
+                editor
+                  .chain()
+                  .focus()
+                  .deleteRange({ from: pos, to: pos + currentNode.nodeSize })
+                  .run();
               } else {
                 editor.view.dispatch(
-                  editor.state.tr.setNodeMarkup(pos, undefined, { ...currentNode.attrs, latex: trimmed })
+                  editor.state.tr.setNodeMarkup(pos, undefined, {
+                    ...currentNode.attrs,
+                    latex: trimmed,
+                  }),
                 );
                 editor.commands.focus();
               }
             },
             onCancel: () => editor.commands.focus(),
           },
-          currentLatex
+          currentLatex,
         );
       });
 
       return {
         dom,
         update(updatedNode) {
-          if (updatedNode.type.name !== 'mathInline') return false;
+          if (updatedNode.type.name !== "mathInline") return false;
           currentNode = updatedNode;
-          currentLatex = String(updatedNode.attrs.latex || '');
+          currentLatex = String(updatedNode.attrs.latex || "");
           renderLatex(dom, currentLatex, false);
           return true;
         },
@@ -313,16 +329,16 @@ export const MathInline = Node.create({
 
 /** 块级数学公式：$$...$$ 所见即所得，点击原地编辑 */
 export const MathBlock = Node.create({
-  name: 'mathBlock',
-  group: 'block',
+  name: "mathBlock",
+  group: "block",
   atom: true,
 
   addAttributes() {
     return {
       latex: {
-        default: '\\int_{-\\infty}^{+\\infty} e^{-x^2} dx = \\sqrt{\\pi}',
-        parseHTML: (el) => el.getAttribute('data-latex') || el.textContent || '',
-        renderHTML: (attrs) => ({ 'data-type': 'math-block', 'data-latex': attrs.latex }),
+        default: "\\int_{-\\infty}^{+\\infty} e^{-x^2} dx = \\sqrt{\\pi}",
+        parseHTML: (el) => el.getAttribute("data-latex") || el.textContent || "",
+        renderHTML: (attrs) => ({ "data-type": "math-block", "data-latex": attrs.latex }),
       },
     };
   },
@@ -332,20 +348,20 @@ export const MathBlock = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { class: 'math-block' })];
+    return ["div", mergeAttributes(HTMLAttributes, { class: "math-block" })];
   },
 
   addNodeView() {
     return ({ node, editor, getPos }) => {
       let currentNode = node;
-      const dom = document.createElement('div');
-      dom.className = 'math-block';
-      dom.contentEditable = 'false';
-      dom.title = '点击编辑块级公式';
-      let currentLatex = String(node.attrs.latex || '');
+      const dom = document.createElement("div");
+      dom.className = "math-block";
+      dom.contentEditable = "false";
+      dom.title = "点击编辑块级公式";
+      let currentLatex = String(node.attrs.latex || "");
       renderLatex(dom, currentLatex, true);
 
-      dom.addEventListener('click', (e) => {
+      dom.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
         mathPopoverCtrl.open(
@@ -353,30 +369,37 @@ export const MathBlock = Node.create({
             anchor: dom,
             displayMode: true,
             onSave: (next) => {
-              const pos = typeof getPos === 'function' ? getPos() : null;
+              const pos = typeof getPos === "function" ? getPos() : null;
               if (pos === null || pos === undefined) return;
               const trimmed = next.trim();
               if (!trimmed) {
-                editor.chain().focus().deleteRange({ from: pos, to: pos + currentNode.nodeSize }).run();
+                editor
+                  .chain()
+                  .focus()
+                  .deleteRange({ from: pos, to: pos + currentNode.nodeSize })
+                  .run();
               } else {
                 editor.view.dispatch(
-                  editor.state.tr.setNodeMarkup(pos, undefined, { ...currentNode.attrs, latex: trimmed })
+                  editor.state.tr.setNodeMarkup(pos, undefined, {
+                    ...currentNode.attrs,
+                    latex: trimmed,
+                  }),
                 );
                 editor.commands.focus();
               }
             },
             onCancel: () => editor.commands.focus(),
           },
-          currentLatex
+          currentLatex,
         );
       });
 
       return {
         dom,
         update(updatedNode) {
-          if (updatedNode.type.name !== 'mathBlock') return false;
+          if (updatedNode.type.name !== "mathBlock") return false;
           currentNode = updatedNode;
-          currentLatex = String(updatedNode.attrs.latex || '');
+          currentLatex = String(updatedNode.attrs.latex || "");
           renderLatex(dom, currentLatex, true);
           return true;
         },
@@ -390,26 +413,26 @@ export const MathBlock = Node.create({
 
 /* Callout 标签：纯中文，克制优雅 */
 const CALLOUT_LABELS: Record<string, string> = {
-  note: '说明',
-  tip: '提示',
-  warning: '注意',
-  important: '重点',
+  note: "说明",
+  tip: "提示",
+  warning: "注意",
+  important: "重点",
 };
-const CALLOUT_ORDER = ['note', 'tip', 'warning', 'important'];
+const CALLOUT_ORDER = ["note", "tip", "warning", "important"];
 
 /** 精美 Callout 提示框（对应 Markdown `> [!TIP]` 等语法） */
 export const Callout = Node.create({
-  name: 'callout',
-  group: 'block',
-  content: 'block+',
+  name: "callout",
+  group: "block",
+  content: "block+",
   defining: true,
 
   addAttributes() {
     return {
       kind: {
-        default: 'tip',
-        parseHTML: (el) => (el.getAttribute('data-kind') || 'note').toLowerCase(),
-        renderHTML: (attrs) => ({ 'data-type': 'callout', 'data-kind': attrs.kind }),
+        default: "tip",
+        parseHTML: (el) => (el.getAttribute("data-kind") || "note").toLowerCase(),
+        renderHTML: (attrs) => ({ "data-type": "callout", "data-kind": attrs.kind }),
       },
     };
   },
@@ -419,40 +442,40 @@ export const Callout = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { class: 'callout-box' }), 0];
+    return ["div", mergeAttributes(HTMLAttributes, { class: "callout-box" }), 0];
   },
 
   addNodeView() {
     return ({ node, editor, getPos }) => {
-      const dom = document.createElement('div');
-      dom.className = 'callout-box';
-      let kind = String(node.attrs.kind || 'tip');
+      const dom = document.createElement("div");
+      dom.className = "callout-box";
+      let kind = String(node.attrs.kind || "tip");
       dom.dataset.kind = kind;
 
-      const head = document.createElement('div');
-      head.className = 'callout-head';
-      head.contentEditable = 'false';
-      head.title = '点击切换提示框类型';
-      head.style.cursor = 'pointer';
+      const head = document.createElement("div");
+      head.className = "callout-head";
+      head.contentEditable = "false";
+      head.title = "点击切换提示框类型";
+      head.style.cursor = "pointer";
       head.textContent = CALLOUT_LABELS[kind] || CALLOUT_LABELS.note;
-      head.addEventListener('click', () => {
-        const pos = typeof getPos === 'function' ? getPos() : null;
+      head.addEventListener("click", () => {
+        const pos = typeof getPos === "function" ? getPos() : null;
         if (pos === null) return;
         const nextKind = CALLOUT_ORDER[(CALLOUT_ORDER.indexOf(kind) + 1) % CALLOUT_ORDER.length];
         editor.view.dispatch(
-          editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, kind: nextKind })
+          editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, kind: nextKind }),
         );
       });
 
-      const contentDOM = document.createElement('div');
+      const contentDOM = document.createElement("div");
       dom.append(head, contentDOM);
 
       return {
         dom,
         contentDOM,
         update(updatedNode) {
-          if (updatedNode.type.name !== 'callout') return false;
-          kind = String(updatedNode.attrs.kind || 'note');
+          if (updatedNode.type.name !== "callout") return false;
+          kind = String(updatedNode.attrs.kind || "note");
           dom.dataset.kind = kind;
           head.textContent = CALLOUT_LABELS[kind] || CALLOUT_LABELS.note;
           return true;
@@ -474,66 +497,66 @@ export const EnhancedCodeBlock = CodeBlockLowlight.extend({
       let filteredLangs: string[] = [];
       let selIdx = 0;
 
-      const dom = document.createElement('div');
-      dom.className = 'code-block-wrap';
+      const dom = document.createElement("div");
+      dom.className = "code-block-wrap";
 
-      const head = document.createElement('div');
-      head.className = 'code-block-head';
-      head.contentEditable = 'false';
+      const head = document.createElement("div");
+      head.className = "code-block-head";
+      head.contentEditable = "false";
 
       // 自绘可搜索代码语言弹出菜单（结构严格匹配 .code-lang-wrap -> .code-lang-btn + .code-lang-menu）
-      const langWrap = document.createElement('div');
-      langWrap.className = 'code-lang-wrap';
+      const langWrap = document.createElement("div");
+      langWrap.className = "code-lang-wrap";
 
-      const langBtn = document.createElement('button');
-      langBtn.type = 'button';
-      langBtn.className = 'code-lang-btn';
-      langBtn.setAttribute('aria-haspopup', 'listbox');
-      langBtn.setAttribute('aria-expanded', 'false');
-      langBtn.setAttribute('aria-label', '选择代码语言');
+      const langBtn = document.createElement("button");
+      langBtn.type = "button";
+      langBtn.className = "code-lang-btn";
+      langBtn.setAttribute("aria-haspopup", "listbox");
+      langBtn.setAttribute("aria-expanded", "false");
+      langBtn.setAttribute("aria-label", "选择代码语言");
 
-      const langLabel = document.createElement('span');
-      const langChevron = document.createElement('span');
-      langChevron.innerHTML = iconSvg('chevronDown', 12);
+      const langLabel = document.createElement("span");
+      const langChevron = document.createElement("span");
+      langChevron.innerHTML = iconSvg("chevronDown", 12);
       langBtn.append(langLabel, langChevron);
 
       const syncLangBtnText = (lang: string) => {
-        langLabel.textContent = lang || 'plain text';
+        langLabel.textContent = lang || "plain text";
       };
-      syncLangBtnText(String(node.attrs.language || ''));
+      syncLangBtnText(String(node.attrs.language || ""));
 
-      const langMenu = document.createElement('div');
-      langMenu.className = 'code-lang-menu hidden';
-      langMenu.setAttribute('role', 'listbox');
-      langMenu.setAttribute('aria-label', '代码语言列表');
+      const langMenu = document.createElement("div");
+      langMenu.className = "code-lang-menu hidden";
+      langMenu.setAttribute("role", "listbox");
+      langMenu.setAttribute("aria-label", "代码语言列表");
 
-      const searchInput = document.createElement('input');
-      searchInput.type = 'search';
-      searchInput.className = 'code-lang-search';
-      searchInput.placeholder = '搜索语言…';
-      searchInput.setAttribute('aria-label', '搜索代码语言');
-      searchInput.style.flexShrink = '0';
+      const searchInput = document.createElement("input");
+      searchInput.type = "search";
+      searchInput.className = "code-lang-search";
+      searchInput.placeholder = "搜索语言…";
+      searchInput.setAttribute("aria-label", "搜索代码语言");
+      searchInput.style.flexShrink = "0";
       langMenu.appendChild(searchInput);
 
       const getAllLangs = (): string[] => {
-        const cur = String(currentNode.attrs.language || '');
+        const cur = String(currentNode.attrs.language || "");
         return cur && !CODE_LANGS.includes(cur) ? [cur, ...CODE_LANGS] : CODE_LANGS;
       };
 
       const updateOptionHighlight = () => {
-        const optEls = langMenu.querySelectorAll<HTMLButtonElement>('.code-lang-opt');
+        const optEls = langMenu.querySelectorAll<HTMLButtonElement>(".code-lang-opt");
         optEls.forEach((btn, idx) => {
-          btn.classList.toggle('sel', idx === selIdx);
+          btn.classList.toggle("sel", idx === selIdx);
         });
-        optEls[selIdx]?.scrollIntoView({ block: 'nearest' });
+        optEls[selIdx]?.scrollIntoView({ block: "nearest" });
       };
 
       const closeMenu = (restoreEditorFocus = false) => {
         if (!menuOpen) return;
         menuOpen = false;
-        langMenu.classList.add('hidden');
-        langBtn.setAttribute('aria-expanded', 'false');
-        document.removeEventListener('mousedown', onDocMouseDown);
+        langMenu.classList.add("hidden");
+        langBtn.setAttribute("aria-expanded", "false");
+        document.removeEventListener("mousedown", onDocMouseDown);
         if (activeCodeLangClose === closeCurrent) {
           activeCodeLangClose = null;
         }
@@ -545,21 +568,21 @@ export const EnhancedCodeBlock = CodeBlockLowlight.extend({
       const closeCurrent = () => closeMenu(false);
 
       const applyLanguage = (lang: string) => {
-        const pos = typeof getPos === 'function' ? getPos() : null;
+        const pos = typeof getPos === "function" ? getPos() : null;
         closeMenu(true);
         if (pos === null || pos === undefined) return;
         editor.view.dispatch(
-          editor.state.tr.setNodeMarkup(pos, undefined, { ...currentNode.attrs, language: lang })
+          editor.state.tr.setNodeMarkup(pos, undefined, { ...currentNode.attrs, language: lang }),
         );
       };
 
       const renderOptions = (query: string) => {
-        langMenu.querySelectorAll('.code-lang-opt').forEach((el) => el.remove());
+        langMenu.querySelectorAll(".code-lang-opt").forEach((el) => el.remove());
         const q = query.trim().toLowerCase();
-        const curLang = String(currentNode.attrs.language || '');
+        const curLang = String(currentNode.attrs.language || "");
         const base = getAllLangs();
         filteredLangs = q
-          ? base.filter((l) => (l || 'plain text').toLowerCase().includes(q))
+          ? base.filter((l) => (l || "plain text").toLowerCase().includes(q))
           : base;
 
         // 若用户输入了列表中没有的语言名称，允许直接按输入应用
@@ -571,16 +594,16 @@ export const EnhancedCodeBlock = CodeBlockLowlight.extend({
         selIdx = activeIdx >= 0 ? activeIdx : 0;
 
         filteredLangs.forEach((l, idx) => {
-          const opt = document.createElement('button');
-          opt.type = 'button';
-          opt.className = 'code-lang-opt';
-          if (l === curLang) opt.classList.add('active');
-          if (idx === selIdx) opt.classList.add('sel');
-          opt.style.flexShrink = '0';
-          opt.setAttribute('role', 'option');
-          opt.setAttribute('aria-selected', String(l === curLang));
-          opt.textContent = l || 'plain text';
-          opt.addEventListener('mousedown', (e) => {
+          const opt = document.createElement("button");
+          opt.type = "button";
+          opt.className = "code-lang-opt";
+          if (l === curLang) opt.classList.add("active");
+          if (idx === selIdx) opt.classList.add("sel");
+          opt.style.flexShrink = "0";
+          opt.setAttribute("role", "option");
+          opt.setAttribute("aria-selected", String(l === curLang));
+          opt.textContent = l || "plain text";
+          opt.addEventListener("mousedown", (e) => {
             e.preventDefault();
             e.stopPropagation();
             applyLanguage(l);
@@ -601,49 +624,51 @@ export const EnhancedCodeBlock = CodeBlockLowlight.extend({
         }
         menuOpen = true;
         activeCodeLangClose = closeCurrent;
-        searchInput.value = '';
-        renderOptions('');
-        langMenu.classList.remove('hidden');
-        langBtn.setAttribute('aria-expanded', 'true');
-        document.addEventListener('mousedown', onDocMouseDown);
+        searchInput.value = "";
+        renderOptions("");
+        langMenu.classList.remove("hidden");
+        langBtn.setAttribute("aria-expanded", "true");
+        document.addEventListener("mousedown", onDocMouseDown);
         searchInput.focus();
-        langMenu.querySelector<HTMLElement>('.code-lang-opt.active')?.scrollIntoView({ block: 'nearest' });
+        langMenu
+          .querySelector<HTMLElement>(".code-lang-opt.active")
+          ?.scrollIntoView({ block: "nearest" });
       };
 
-      langBtn.addEventListener('mousedown', (e) => {
+      langBtn.addEventListener("mousedown", (e) => {
         e.preventDefault();
         e.stopPropagation();
       });
-      langBtn.addEventListener('click', (e) => {
+      langBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
         if (menuOpen) closeMenu(false);
         else openMenu();
       });
 
-      searchInput.addEventListener('input', () => {
+      searchInput.addEventListener("input", () => {
         renderOptions(searchInput.value);
       });
-      searchInput.addEventListener('keydown', (e) => {
+      searchInput.addEventListener("keydown", (e) => {
         e.stopPropagation();
-        if (e.key === 'ArrowDown') {
+        if (e.key === "ArrowDown") {
           e.preventDefault();
           if (filteredLangs.length) {
             selIdx = (selIdx + 1) % filteredLangs.length;
             updateOptionHighlight();
           }
-        } else if (e.key === 'ArrowUp') {
+        } else if (e.key === "ArrowUp") {
           e.preventDefault();
           if (filteredLangs.length) {
             selIdx = (selIdx - 1 + filteredLangs.length) % filteredLangs.length;
             updateOptionHighlight();
           }
-        } else if (e.key === 'Enter') {
+        } else if (e.key === "Enter") {
           e.preventDefault();
           if (filteredLangs.length) {
-            applyLanguage(filteredLangs[selIdx] ?? '');
+            applyLanguage(filteredLangs[selIdx] ?? "");
           }
-        } else if (e.key === 'Escape') {
+        } else if (e.key === "Escape") {
           e.preventDefault();
           closeMenu(true);
         }
@@ -652,52 +677,52 @@ export const EnhancedCodeBlock = CodeBlockLowlight.extend({
       langWrap.append(langBtn, langMenu);
 
       // 复制按钮带 SVG 图标状态切换
-      const copyBtn = document.createElement('button');
-      copyBtn.type = 'button';
-      copyBtn.className = 'code-copy-btn';
-      const setCopyState = (state: 'idle' | 'ok' | 'err') => {
-        if (state === 'ok') {
-          copyBtn.innerHTML = `${iconSvg('check', 13)}<span>已复制</span>`;
-        } else if (state === 'err') {
-          copyBtn.innerHTML = `${iconSvg('close', 13)}<span>复制失败</span>`;
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "code-copy-btn";
+      const setCopyState = (state: "idle" | "ok" | "err") => {
+        if (state === "ok") {
+          copyBtn.innerHTML = `${iconSvg("check", 13)}<span>已复制</span>`;
+        } else if (state === "err") {
+          copyBtn.innerHTML = `${iconSvg("close", 13)}<span>复制失败</span>`;
         } else {
-          copyBtn.innerHTML = `${iconSvg('copy', 13)}<span>复制</span>`;
+          copyBtn.innerHTML = `${iconSvg("copy", 13)}<span>复制</span>`;
         }
       };
-      setCopyState('idle');
+      setCopyState("idle");
 
       let resetTimer: number | undefined;
-      copyBtn.addEventListener('mousedown', (e) => e.preventDefault());
-      copyBtn.addEventListener('click', async (e) => {
+      copyBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      copyBtn.addEventListener("click", async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const codeText = currentNode.textContent.replace(/\n$/, '');
+        const codeText = currentNode.textContent.replace(/\n$/, "");
         try {
           await navigator.clipboard.writeText(codeText);
-          setCopyState('ok');
+          setCopyState("ok");
         } catch {
-          setCopyState('err');
+          setCopyState("err");
         }
         window.clearTimeout(resetTimer);
-        resetTimer = window.setTimeout(() => setCopyState('idle'), 1600);
+        resetTimer = window.setTimeout(() => setCopyState("idle"), 1600);
       });
 
       head.append(langWrap, copyBtn);
 
-      const pre = document.createElement('pre');
-      const code = document.createElement('code');
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
       pre.appendChild(code);
       dom.append(head, pre);
 
       return {
         dom,
         contentDOM: code,
-        stopEvent: (event) => !!(event.target as HTMLElement | null)?.closest('.code-block-head'),
+        stopEvent: (event) => !!(event.target as HTMLElement | null)?.closest(".code-block-head"),
         ignoreMutation: (mutation) => head.contains(mutation.target),
         update(updatedNode) {
-          if (updatedNode.type.name !== 'codeBlock') return false;
+          if (updatedNode.type.name !== "codeBlock") return false;
           currentNode = updatedNode;
-          syncLangBtnText(String(updatedNode.attrs.language || ''));
+          syncLangBtnText(String(updatedNode.attrs.language || ""));
           return true;
         },
         destroy() {
@@ -714,21 +739,21 @@ export const EnhancedCodeBlock = CodeBlockLowlight.extend({
 const imageSources = new WeakMap<HTMLImageElement, string>();
 function displayImage(img: HTMLImageElement, src: string, path: string | null) {
   imageSources.set(img, src);
-  if (!isAllowedImage(src)) return img.removeAttribute('src');
+  if (!isAllowedImage(src)) return img.removeAttribute("src");
   const url = resolveImageDisplaySrc(src, path);
   if (url) {
-    if (url !== img.getAttribute('src')) img.src = url;
+    if (url !== img.getAttribute("src")) img.src = url;
     return;
   }
-  img.removeAttribute('src');
+  img.removeAttribute("src");
   void resolveImageDisplaySrcAsync(src, path).then((resolved) => {
     if (!resolved || !img.isConnected || imageSources.get(img) !== src) return;
-    if (resolved !== img.getAttribute('src')) img.src = resolved;
+    if (resolved !== img.getAttribute("src")) img.src = resolved;
   });
 }
 
 export function refreshEditorImages(root: HTMLElement, path: string | null) {
-  root.querySelectorAll('img').forEach(img => {
+  root.querySelectorAll("img").forEach((img) => {
     const src = imageSources.get(img);
     if (src) displayImage(img, src, path);
   });
@@ -737,18 +762,27 @@ export function refreshEditorImages(root: HTMLElement, path: string | null) {
 export const ResizableImage = Image.extend<ImageOptions & { getDocPath?: () => string | null }>({
   addInputRules() {
     // Tiptap 的图片规则第 3 个捕获组是 src。建节点前拒绝，才能保留原文。
-    return this.parent().map(rule => new InputRule({
-      find: rule.find,
-      handler: props => isAllowedImage(props.match[3]) ? rule.handler(props) : null,
-    }));
+    return (this.parent?.() ?? []).map(
+      (rule) =>
+        new InputRule({
+          find: rule.find,
+          handler: (props) => (isAllowedImage(props.match[3]) ? rule.handler(props) : null),
+        }),
+    );
   },
   parseHTML() {
-    return [{ tag: 'img[src]', getAttrs: el => isAllowedImage(el.getAttribute('src') || '') ? {} : false }];
+    return [
+      {
+        tag: "img[src]",
+        getAttrs: (el) => (isAllowedImage(el.getAttribute("src") || "") ? {} : false),
+      },
+    ];
   },
   renderHTML({ HTMLAttributes }) {
     // 复制或导出时也校验，避免手输的图片语法绕过粘贴检查。
-    if (!isAllowedImage(String(HTMLAttributes.src || ''))) return ['span', {}, String(HTMLAttributes.alt || '')];
-    return ['img', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes)];
+    if (!isAllowedImage(String(HTMLAttributes.src || "")))
+      return ["span", {}, String(HTMLAttributes.alt || "")];
+    return ["img", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes)];
   },
   addOptions() {
     return {
@@ -762,7 +796,7 @@ export const ResizableImage = Image.extend<ImageOptions & { getDocPath?: () => s
       ...this.parent?.(),
       width: {
         default: null,
-        parseHTML: (el) => el.getAttribute('width') || el.style.width || null,
+        parseHTML: (el) => el.getAttribute("width") || el.style.width || null,
         renderHTML: (attrs) => (attrs.width ? { width: attrs.width } : {}),
       },
     };
@@ -771,26 +805,26 @@ export const ResizableImage = Image.extend<ImageOptions & { getDocPath?: () => s
   addNodeView() {
     return ({ node, editor, getPos }) => {
       let currentNode = node;
-      const wrap = document.createElement('span');
-      wrap.className = 'resizable-img-wrap';
-      wrap.contentEditable = 'false';
+      const wrap = document.createElement("span");
+      wrap.className = "resizable-img-wrap";
+      wrap.contentEditable = "false";
 
-      const img = document.createElement('img');
+      const img = document.createElement("img");
       const applySrc = (n: typeof node) => {
-        const rawSrc = String(n.attrs.src || '');
+        const rawSrc = String(n.attrs.src || "");
         const docPath = this.options.getDocPath?.() ?? null;
         displayImage(img, rawSrc, docPath);
-        img.alt = String(n.attrs.alt || '');
+        img.alt = String(n.attrs.alt || "");
         if (n.attrs.width) img.style.width = `${parseInt(String(n.attrs.width), 10)}px`;
-        else img.style.width = '';
+        else img.style.width = "";
       };
       applySrc(node);
 
-      const handle = document.createElement('span');
-      handle.className = 'img-resize-handle';
-      handle.title = '拖动缩放图片宽度';
+      const handle = document.createElement("span");
+      handle.className = "img-resize-handle";
+      handle.title = "拖动缩放图片宽度";
 
-      handle.addEventListener('mousedown', (e) => {
+      handle.addEventListener("mousedown", (e) => {
         e.preventDefault();
         e.stopPropagation();
         const startX = e.clientX;
@@ -802,17 +836,20 @@ export const ResizableImage = Image.extend<ImageOptions & { getDocPath?: () => s
           img.style.width = `${finalW}px`;
         };
         const onUp = () => {
-          window.removeEventListener('mousemove', onMove);
-          window.removeEventListener('mouseup', onUp);
-          const pos = typeof getPos === 'function' ? getPos() : null;
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          const pos = typeof getPos === "function" ? getPos() : null;
           if (pos !== null) {
             editor.view.dispatch(
-              editor.state.tr.setNodeMarkup(pos, undefined, { ...currentNode.attrs, width: String(finalW) })
+              editor.state.tr.setNodeMarkup(pos, undefined, {
+                ...currentNode.attrs,
+                width: String(finalW),
+              }),
             );
           }
         };
-        window.addEventListener('mousemove', onMove);
-        window.addEventListener('mouseup', onUp);
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
       });
 
       wrap.append(img, handle);
@@ -820,7 +857,7 @@ export const ResizableImage = Image.extend<ImageOptions & { getDocPath?: () => s
       return {
         dom: wrap,
         update(updatedNode) {
-          if (updatedNode.type.name !== 'image') return false;
+          if (updatedNode.type.name !== "image") return false;
           currentNode = updatedNode;
           applySrc(updatedNode);
           return true;
@@ -848,8 +885,8 @@ export interface RawHtmlBlockOptions {
 
 /** 安全内嵌 HTML 块：默认渲染白名单预览，悬停可切到源码编辑，原始 HTML 无损回写 */
 export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
-  name: 'rawHtmlBlock',
-  group: 'block',
+  name: "rawHtmlBlock",
+  group: "block",
   atom: true,
   selectable: true,
   isolating: true,
@@ -864,13 +901,13 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
   addAttributes() {
     return {
       raw: {
-        default: '',
+        default: "",
         parseHTML: (el: HTMLElement) => {
-          const b64 = el.getAttribute('data-raw-b64');
+          const b64 = el.getAttribute("data-raw-b64");
           if (b64) return decodeRawHtmlB64(b64);
-          return el.getAttribute('data-raw') || '';
+          return el.getAttribute("data-raw") || "";
         },
-        renderHTML: (attrs: Record<string, unknown>) => ({ 'data-raw': attrs.raw ?? '' }),
+        renderHTML: (attrs: Record<string, unknown>) => ({ "data-raw": attrs.raw ?? "" }),
       },
     };
   },
@@ -880,25 +917,33 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, {
-      'data-type': 'raw-html-block',
-      class: 'raw-html-block',
-    })];
+    return [
+      "div",
+      mergeAttributes(HTMLAttributes, {
+        "data-type": "raw-html-block",
+        class: "raw-html-block",
+      }),
+    ];
   },
 
   addCommands() {
     const { edits } = this.options;
-    const history = (command: typeof undo): Command => ({ editor, state, tr, dispatch, view }) => {
-      if (!dispatch || !edits?.size) return command(state, dispatch);
-      // 先看历史操作会替换哪些块，其他段落的撤销不打断源码编辑。
-      tr.setMeta('preventDispatch', true);
-      return command(editor.state, change => {
-        const affected = [...edits].filter(edit => edit.hasChanges() && edit.affectedBy(change));
-        if (!affected.length) return view.dispatch(change);
-        // 提交会改变历史，旧事务不能再用。新输入会取代原来的重做分支。
-        if (affected.every(edit => edit.commit()) && command === undo) undo(editor.state, view.dispatch);
-      });
-    };
+    const history =
+      (command: typeof undo): Command =>
+      ({ editor, state, tr, dispatch, view }) => {
+        if (!dispatch || !edits?.size) return command(state, dispatch);
+        // 先看历史操作会替换哪些块，其他段落的撤销不打断源码编辑。
+        tr.setMeta("preventDispatch", true);
+        return command(editor.state, (change) => {
+          const affected = [...edits].filter(
+            (edit) => edit.hasChanges() && edit.affectedBy(change),
+          );
+          if (!affected.length) return view.dispatch(change);
+          // 提交会改变历史，旧事务不能再用。新输入会取代原来的重做分支。
+          if (affected.every((edit) => edit.commit()) && command === undo)
+            undo(editor.state, view.dispatch);
+        });
+      };
     return { undo: () => history(undo), redo: () => history(redo) };
   },
 
@@ -907,22 +952,22 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
     return ({ node, editor, getPos }) => {
       let currentNode = node;
 
-      const dom = document.createElement('div');
-      dom.className = 'raw-html-block';
-      dom.dataset.type = 'raw-html-block';
-      dom.contentEditable = 'false';
+      const dom = document.createElement("div");
+      dom.className = "raw-html-block";
+      dom.dataset.type = "raw-html-block";
+      dom.contentEditable = "false";
 
-      const preview = document.createElement('div');
-      preview.className = 'raw-html-block-preview';
+      const preview = document.createElement("div");
+      preview.className = "raw-html-block-preview";
 
-      const editBtn = document.createElement('button');
-      editBtn.type = 'button';
-      editBtn.className = 'raw-html-edit-btn';
-      editBtn.textContent = 'HTML';
-      editBtn.title = '编辑 HTML 源码';
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "raw-html-edit-btn";
+      editBtn.textContent = "HTML";
+      editBtn.title = "编辑 HTML 源码";
 
-      const editWrap = document.createElement('div');
-      editWrap.className = 'raw-html-editor';
+      const editWrap = document.createElement("div");
+      editWrap.className = "raw-html-editor";
       editWrap.hidden = true;
 
       let active: (RawHtmlEdit & { isCurrent(): boolean }) | undefined;
@@ -930,12 +975,15 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
       dom.append(preview, editBtn, editWrap);
 
       const renderPreview = () => {
-        const raw = String(currentNode.attrs.raw || '');
+        const raw = String(currentNode.attrs.raw || "");
         preview.innerHTML = renderRawHtmlPreview(raw);
-        preview.querySelectorAll<HTMLImageElement>('img[src]').forEach(img =>
-          displayImage(img, img.getAttribute('src')!, nodeOptions.getDocPath?.() ?? null));
+        preview
+          .querySelectorAll<HTMLImageElement>("img[src]")
+          .forEach((img) =>
+            displayImage(img, img.getAttribute("src")!, nodeOptions.getDocPath?.() ?? null),
+          );
         // 纯不可见锚点不留大空白，方便阅读又保留锚点能力
-        dom.classList.toggle('is-anchor-only', /^(?:\s*<a\b[^>]*>\s*<\/a>\s*)+$/i.test(raw));
+        dom.classList.toggle("is-anchor-only", /^(?:\s*<a\b[^>]*>\s*<\/a>\s*)+$/i.test(raw));
       };
       renderPreview();
 
@@ -944,36 +992,39 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
         const owner = nodeOptions.getTabId?.() ?? nodeOptions.getDocPath?.();
         const generation = nodeOptions.getGeneration?.();
         const original = currentNode;
-        const textarea = document.createElement('textarea');
-        textarea.className = 'raw-html-source';
+        const textarea = document.createElement("textarea");
+        textarea.className = "raw-html-source";
         textarea.spellcheck = false;
-        textarea.setAttribute('aria-label', 'HTML 源码');
-        textarea.value = String(original.attrs.raw || '');
+        textarea.setAttribute("aria-label", "HTML 源码");
+        textarea.value = String(original.attrs.raw || "");
         const initial = textarea.value;
 
         // 每次打开都用新控件，旧按钮和延迟到达的输入事件不能操作下一次编辑。
-        const isCurrent = () => active === edit && original === currentNode &&
-          generation === nodeOptions.getGeneration?.() && owner === (nodeOptions.getTabId?.() ?? nodeOptions.getDocPath?.());
+        const isCurrent = () =>
+          active === edit &&
+          original === currentNode &&
+          generation === nodeOptions.getGeneration?.() &&
+          owner === (nodeOptions.getTabId?.() ?? nodeOptions.getDocPath?.());
         const cancel = () => {
           if (active !== edit) return;
           active = undefined;
           nodeOptions.edits?.delete(edit);
-          textarea.value = '';
+          textarea.value = "";
           editWrap.replaceChildren();
-          dom.classList.remove('is-editing');
+          dom.classList.remove("is-editing");
           editWrap.hidden = true;
           preview.hidden = false;
           editBtn.hidden = false;
         };
         const hasChanges = () => isCurrent() && textarea.value !== initial;
         const affectedBy = (tr: Transaction) => {
-          const pos = typeof getPos === 'function' ? getPos() : null;
+          const pos = typeof getPos === "function" ? getPos() : null;
           if (pos == null) return true;
           const mapped = tr.mapping.mapResult(pos);
           return mapped.deleted || tr.doc.nodeAt(mapped.pos) !== tr.before.nodeAt(pos);
         };
         const commit = () => {
-          const pos = isCurrent() && typeof getPos === 'function' ? getPos() : null;
+          const pos = isCurrent() && typeof getPos === "function" ? getPos() : null;
           if (pos == null || !editor.state.doc.nodeAt(pos)?.eq(original)) {
             cancel();
             return false;
@@ -994,38 +1045,41 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
           cancel();
           if (changed) nodeOptions.onEditChange?.();
         };
-        textarea.addEventListener('input', () => {
+        textarea.addEventListener("input", () => {
           if (isCurrent()) nodeOptions.onEditChange?.();
         });
-        textarea.addEventListener('keydown', (e) => {
+        textarea.addEventListener("keydown", (e) => {
           e.stopPropagation();
-          if (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key === 'Enter')) {
+          if (e.key === "Escape" || ((e.ctrlKey || e.metaKey) && e.key === "Enter")) {
             e.preventDefault();
-            if (e.key === 'Escape') discard();
+            if (e.key === "Escape") discard();
             else commit();
           }
         });
-        const actions = document.createElement('div');
-        actions.className = 'raw-html-actions';
-        for (const [name, label, action] of [['save', '完成', commit], ['cancel', '取消', discard]] as const) {
-          const button = document.createElement('button');
-          button.type = 'button';
+        const actions = document.createElement("div");
+        actions.className = "raw-html-actions";
+        for (const [name, label, action] of [
+          ["save", "完成", commit],
+          ["cancel", "取消", discard],
+        ] as const) {
+          const button = document.createElement("button");
+          button.type = "button";
           button.className = `raw-html-${name}`;
           button.textContent = label;
-          button.addEventListener('mousedown', e => e.preventDefault());
-          button.addEventListener('click', action);
+          button.addEventListener("mousedown", (e) => e.preventDefault());
+          button.addEventListener("click", action);
           actions.append(button);
         }
         editWrap.append(textarea, actions);
-        dom.classList.add('is-editing');
+        dom.classList.add("is-editing");
         editWrap.hidden = false;
         preview.hidden = true;
         editBtn.hidden = true;
         textarea.focus();
       };
 
-      editBtn.addEventListener('mousedown', (e) => e.preventDefault());
-      editBtn.addEventListener('click', (e) => {
+      editBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      editBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
         enterEdit();
@@ -1045,28 +1099,28 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
         }
         if (!target) target = document.getElementById(decoded);
         if (!target) {
-          const headings = [...editor.view.dom.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')];
-          target = headings.find((h) => (h.textContent || '').trim() === decoded) || null;
+          const headings = [...editor.view.dom.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6")];
+          target = headings.find((h) => (h.textContent || "").trim() === decoded) || null;
         }
-        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        target?.scrollIntoView({ behavior: "smooth", block: "start" });
       };
 
       // details/summary 保留原生点击展开；其余链接点击交给系统浏览器或文内锚点
-      preview.addEventListener('mousedown', (e) => {
-        if ((e.target as HTMLElement | null)?.closest('summary')) e.stopPropagation();
+      preview.addEventListener("mousedown", (e) => {
+        if ((e.target as HTMLElement | null)?.closest("summary")) e.stopPropagation();
       });
-      preview.addEventListener('click', (e) => {
+      preview.addEventListener("click", (e) => {
         const target = e.target as HTMLElement | null;
-        if (target?.closest('summary')) {
+        if (target?.closest("summary")) {
           e.stopPropagation();
           return;
         }
-        const anchor = target?.closest('a');
-        const href = anchor?.getAttribute('href') || '';
+        const anchor = target?.closest("a");
+        const href = anchor?.getAttribute("href") || "";
         if (!href) return;
         e.preventDefault();
         e.stopPropagation();
-        if (href.startsWith('#')) {
+        if (href.startsWith("#")) {
           scrollToAnchor(href.slice(1));
         } else if (/^(https?:\/\/|mailto:)/i.test(href)) {
           nodeOptions.onOpenLink?.(href);
@@ -1077,11 +1131,13 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
         dom,
         // 源码编辑态与内部交互控件（summary / 链接 / 按钮）完全交给原生 DOM，避免被 ProseMirror 与剪贴板插件抢事件
         stopEvent: (event) =>
-          dom.classList.contains('is-editing') ||
-          !!(event.target as HTMLElement | null)?.closest('summary, a, .raw-html-edit-btn, .raw-html-editor'),
+          dom.classList.contains("is-editing") ||
+          !!(event.target as HTMLElement | null)?.closest(
+            "summary, a, .raw-html-edit-btn, .raw-html-editor",
+          ),
         ignoreMutation: () => true,
         update(updatedNode) {
-          if (updatedNode.type.name !== 'rawHtmlBlock') return false;
+          if (updatedNode.type.name !== "rawHtmlBlock") return false;
           currentNode = updatedNode;
           if (active?.isCurrent()) return true;
           active?.cancel();
@@ -1103,12 +1159,12 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
  * - 正文 / 富文本选区：text/plain 输出无 Markdown 符号的干净纯文本，text/html 输出语义 HTML
  */
 export const SmartClipboard = Extension.create({
-  name: 'smartClipboard',
+  name: "smartClipboard",
 
   addProseMirrorPlugins() {
     return [
       new Plugin({
-        key: new PluginKey('smartClipboard'),
+        key: new PluginKey("smartClipboard"),
         props: {
           handleDOMEvents: {
             copy(view, event) {
@@ -1120,10 +1176,10 @@ export const SmartClipboard = Extension.create({
               const $to = state.doc.resolve(to);
 
               // 1. 选区完全落在同一个代码块内 → 仅写纯代码文本
-              if ($from.parent.type.name === 'codeBlock' && $from.sameParent($to)) {
-                const text = state.doc.textBetween(from, to, '\n', '\n');
-                event.clipboardData.setData('text/plain', text);
-                event.clipboardData.setData('text/html', '');
+              if ($from.parent.type.name === "codeBlock" && $from.sameParent($to)) {
+                const text = state.doc.textBetween(from, to, "\n", "\n");
+                event.clipboardData.setData("text/plain", text);
+                event.clipboardData.setData("text/html", "");
                 event.preventDefault();
                 return true;
               }
@@ -1136,9 +1192,9 @@ export const SmartClipboard = Extension.create({
                   if (n.isText && !codeMark.isInSet(n.marks)) allCode = false;
                 });
                 if (allCode) {
-                  const text = state.doc.textBetween(from, to, '\n', '\n');
-                  event.clipboardData.setData('text/plain', text);
-                  event.clipboardData.setData('text/html', '');
+                  const text = state.doc.textBetween(from, to, "\n", "\n");
+                  event.clipboardData.setData("text/plain", text);
+                  event.clipboardData.setData("text/html", "");
                   event.preventDefault();
                   return true;
                 }
@@ -1147,12 +1203,12 @@ export const SmartClipboard = Extension.create({
               // 3. 普通富文本 / 跨块选区 → 干净纯文本 + 语义 HTML
               const slice = state.selection.content();
               const serializer = DOMSerializer.fromSchema(state.schema);
-              const box = document.createElement('div');
+              const box = document.createElement("div");
               box.appendChild(serializer.serializeFragment(slice.content));
               const html = box.innerHTML;
-              const plain = state.doc.textBetween(from, to, '\n\n', '\n');
-              event.clipboardData.setData('text/plain', plain);
-              event.clipboardData.setData('text/html', html);
+              const plain = state.doc.textBetween(from, to, "\n\n", "\n");
+              event.clipboardData.setData("text/plain", plain);
+              event.clipboardData.setData("text/html", html);
               event.preventDefault();
               return true;
             },
