@@ -622,7 +622,7 @@ it.each(["单标签", "退出"])(
     await tick();
     click("confirm-btn-primary");
     await tick(2);
-    expect((el("confirm-dialog") as HTMLDialogElement).open).toBe(true);
+    expect(Boolean(document.getElementById("confirm-dialog"))).toBe(true);
     expect(snap).toHaveBeenCalledTimes(3);
     expect(snap).toHaveBeenLastCalledWith(path, "最新稿", "doc");
     click("confirm-btn-secondary");
@@ -734,7 +734,7 @@ it.each(["primary", "secondary"])(
     external("removed");
     click(`confirm-btn-${choice}`);
     await tick(2);
-    expect((el("confirm-dialog") as HTMLDialogElement).open).toBe(false);
+    expect(Boolean(document.getElementById("confirm-dialog"))).toBe(false);
     expect(el("tabbar").textContent).toContain("a.md");
     expect(app.getMarkdown()).toBe("本地稿");
     expect(write).not.toHaveBeenCalled();
@@ -863,7 +863,7 @@ it("更新前取消保存，不触发 PWA 刷新更新", async () => {
   await tick();
   click("upd-primary");
   await tick();
-  expect((el("confirm-dialog") as HTMLDialogElement).open).toBe(true);
+  expect(Boolean(document.getElementById("confirm-dialog"))).toBe(true);
   click("confirm-btn-cancel");
   await tick();
   expect(write).not.toHaveBeenCalled();
@@ -887,7 +887,7 @@ it("退出防重入，逐篇询问时迟到的 close 不串关，末篇取消保
   click("confirm-btn-secondary");
   await tick(2);
   expect(el("confirm-message").textContent).toContain("后一篇");
-  expect((el("confirm-dialog") as HTMLDialogElement).open).toBe(true);
+  expect(Boolean(document.getElementById("confirm-dialog"))).toBe(true);
   click("confirm-btn-cancel");
   await first;
   expect(el("shell").inert).toBe(false);

@@ -318,7 +318,8 @@ export function bindSettingsDialogEvents(): void {
   $<HTMLInputElement>("set-auto-update").addEventListener("change", (e) => {
     const on = (e.target as HTMLInputElement).checked;
     writeSettings({ autoCheckUpdate: on });
-    $<HTMLInputElement>("upd-auto-check").checked = on;
+    const updAuto = document.getElementById("upd-auto-check");
+    if (updAuto instanceof HTMLInputElement) updAuto.checked = on;
     void bridge.settingsSet({ autoCheckUpdate: on });
   });
   $("btn-check-update").addEventListener("click", () => {

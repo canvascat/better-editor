@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { StoreApi } from "./createStore";
+import { dialogStore, type DialogState } from "./dialogStore";
 import { settingsStore, type SettingsState } from "./settingsStore";
 import { tabsStore, type TabsState } from "./tabsStore";
 import { viewStore, type ViewState } from "./viewStore";
@@ -27,4 +28,8 @@ export function useTabsStore<T>(selector: (state: TabsState) => T): T {
 
 export function useWorkspaceStore<T>(selector: (state: WorkspaceState) => T): T {
   return useStore(workspaceStore, selector);
+}
+
+export function useDialogStore<T>(selector: (state: DialogState) => T): T {
+  return useStore(dialogStore, selector);
 }

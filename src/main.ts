@@ -36,6 +36,8 @@ import { attachSplitResizer, createSplitScroll } from "./ui/splitScroll";
 import { createImmersivePeek, extractPeekTargets, type PeekTarget } from "./ui/immersivePeek";
 import { sourceMirror } from "./ui/sourceMirror";
 import { applyCnTypographyToEditor, countDocumentWords } from "./services/typography";
+import { mountAppDialogs } from "./components/mountAppDialogs";
+import { mountExternalBanner } from "./components/mountExternalBanner";
 import { mountTabBar } from "./components/mountTabBar";
 import { flushReactUpdate } from "./ui/reactMount";
 import { showConfirmDialog, showInputDialog } from "./ui/dialogs";
@@ -43,11 +45,14 @@ import { $ } from "./ui/dom";
 import {
   bindExternalChangeBanner,
   handleExternalFileChange,
+  handleExternalPrimaryAction,
+  ignoreExternalChange,
   initExternalSync,
   invalidateExternalReload,
   refreshExternalBanner,
   releaseWatch,
   retainWatch,
+  setExternalBannerReactMode,
   showExternalConflictDiff,
   type ExternalSyncDeps,
 } from "./ui/externalSync";
@@ -139,8 +144,10 @@ import {
   getSettings,
   getTabs,
   getViewState,
+  hasOpenModalDialog,
   hydrateSettings,
   incrementFileChanges,
+  isConfirmOrInputDialogOpen,
   notifyTabsChanged,
   patchSettings,
   removeTabById,
@@ -1043,7 +1050,7 @@ function bindWidthPopover(): void {
     if (
       e.key === "Escape" &&
       !e.isComposing &&
-      !document.querySelector("dialog[open]") &&
+      !hasOpenModalDialog() &&
       !pop.classList.contains("hidden")
     ) {
       setOpen(false);
@@ -1512,8 +1519,7 @@ async function prepareExit(install?: () => Promise<void>): Promise<void> {
     !settingsStore.getState().bootReady ||
     composing ||
     blueEd.editor.view.composing ||
-    $<HTMLDialogElement>("confirm-dialog").open ||
-    $<HTMLDialogElement>("input-dialog").open
+    isConfirmOrInputDialogOpen()
   ) {
     showToast("请先完成当前操作");
     return;
@@ -2328,7 +2334,7 @@ function bindEvents(): void {
       if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
       // 模态弹窗打开时只拦默认页面缩放，避免误改正文大小
-      if (document.querySelector("dialog[open]")) {
+      if (hasOpenModalDialog()) {
         wheelZoomAccum = 0;
         return;
       }
@@ -2443,17 +2449,17 @@ function bindEvents(): void {
       void openSettingsDialog();
     } else if (mod && !e.altKey && (e.key === "=" || e.key === "+" || e.code === "NumpadAdd")) {
       e.preventDefault();
-      if (!document.querySelector("dialog[open]")) stepEditorFontSize(1);
+      if (!hasOpenModalDialog()) stepEditorFontSize(1);
     } else if (
       mod &&
       !e.altKey &&
       (e.key === "-" || e.key === "_" || e.code === "NumpadSubtract")
     ) {
       e.preventDefault();
-      if (!document.querySelector("dialog[open]")) stepEditorFontSize(-1);
+      if (!hasOpenModalDialog()) stepEditorFontSize(-1);
     } else if (mod && !e.shiftKey && !e.altKey && (e.key === "0" || e.code === "Numpad0")) {
       e.preventDefault();
-      if (!document.querySelector("dialog[open]")) resetEditorFontSize();
+      if (!hasOpenModalDialog()) resetEditorFontSize();
     } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       openCmdPalette();
@@ -2515,7 +2521,7 @@ function bindEvents(): void {
       !mod &&
       !e.shiftKey &&
       !e.altKey &&
-      !document.querySelector("dialog[open]") &&
+      !hasOpenModalDialog() &&
       !document.activeElement?.closest(
         '.ProseMirror, input, textarea, select, [contenteditable="true"]',
       ) &&
@@ -2664,7 +2670,23 @@ async function bootstrap(): Promise<void> {
     onActivate: (id) => activateTab(id),
     onClose: (id) => void closeTab(id),
   });
-  window.addEventListener("pagehide", unmountTabBar, { once: true });
+  const unmountDialogs = mountAppDialogs();
+  setExternalBannerReactMode(true);
+  const unmountBanner = mountExternalBanner($("external-banner-root"), {
+    onPrimary: handleExternalPrimaryAction,
+    onDiff: () => void showExternalConflictDiff(),
+    onIgnore: ignoreExternalChange,
+  });
+  window.addEventListener(
+    "pagehide",
+    () => {
+      unmountTabBar();
+      unmountDialogs();
+      unmountBanner();
+      setExternalBannerReactMode(false);
+    },
+    { once: true },
+  );
   bindEvents();
 
   // macOS 上用系统习惯的 ⌘K 展示命令面板快捷键

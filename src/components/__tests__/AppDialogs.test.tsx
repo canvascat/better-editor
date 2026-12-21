@@ -1,0 +1,219 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  appendTabRecord,
+  dialogStore,
+  notifyTabsChanged,
+  setActiveTabId,
+  settingsStore,
+  tabsStore,
+} from "@/store";
+import { showConfirmDialog, showInputDialog } from "@/ui/dialogs";
+import { initHelpDialog, openHelpDialog } from "@/ui/helpDialog";
+import { flushReactUpdate, mountReactIsland } from "@/ui/reactMount";
+import { initUpdateDialog, openUpdateDialog } from "@/ui/updateDialog";
+import { ExternalChangeBanner } from "../ExternalChangeBanner";
+import { AppDialogs } from "../AppDialogs";
+
+let root: HTMLDivElement;
+let unmount: (() => void) | null = null;
+
+beforeEach(() => {
+  dialogStore.reset();
+  tabsStore.reset();
+  settingsStore.reset();
+  root = document.createElement("div");
+  document.body.appendChild(root);
+});
+
+afterEach(() => {
+  unmount?.();
+  unmount = null;
+  root.remove();
+  document.getElementById("app-dialogs-root")?.remove();
+  vi.restoreAllMocks();
+});
+
+describe("Phase 2 React + shadcn/ui dialogs & banner", () => {
+  it("handles ConfirmDialog choices, danger focus, onCompare, and re-entry guard", async () => {
+    const onCompare = vi.fn();
+    const p1 = showConfirmDialog({
+      title: "覆盖文档？",
+      message: "磁盘内容有变更",
+      primaryText: "覆盖",
+      secondaryText: "另存为",
+      danger: true,
+      onCompare,
+    });
+
+    expect(document.getElementById("confirm-title")?.textContent).toBe("覆盖文档？");
+    expect(document.activeElement).toBe(document.getElementById("confirm-btn-cancel"));
+    expect(document.getElementById("confirm-btn-compare")?.classList.contains("hidden")).toBe(
+      false,
+    );
+
+    // 重复打开防重入
+    expect(await showConfirmDialog({ title: "第二个", message: "忽略", primaryText: "好" })).toBe(
+      "cancel",
+    );
+
+    document.getElementById("confirm-btn-compare")!.click();
+    expect(await p1).toBe("cancel");
+    expect(onCompare).toHaveBeenCalledOnce();
+    expect(document.getElementById("confirm-dialog")).toBeNull();
+
+    const p2 = showConfirmDialog({
+      title: "保存？",
+      message: "有未保存改动",
+      primaryText: "保存",
+      secondaryText: "不保存",
+    });
+    expect(document.activeElement).toBe(document.getElementById("confirm-btn-primary"));
+    document.getElementById("confirm-btn-secondary")!.click();
+    expect(await p2).toBe("secondary");
+  });
+
+  it("validates InputDialog, clears errors on input, and submits uncontrolled value", async () => {
+    const p = showInputDialog({
+      title: "保存到工作区",
+      label: "文件名",
+      value: "note.md",
+      validate: (val) => (val.trim() ? null : "不能为空"),
+    });
+
+    const field = document.getElementById("input-field") as HTMLInputElement;
+    expect(field.value).toBe("note.md");
+
+    flushReactUpdate(() => {
+      field.value = "   ";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      document.getElementById("input-btn-ok")!.click();
+    });
+    expect(document.getElementById("input-error")?.textContent).toBe("不能为空");
+    expect(document.getElementById("input-error")?.classList.contains("hidden")).toBe(false);
+
+    flushReactUpdate(() => {
+      field.value = "docs/hello.md";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(document.getElementById("input-error")?.classList.contains("hidden")).toBe(true);
+
+    flushReactUpdate(() => {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(await p).toBe("docs/hello.md");
+    expect(document.getElementById("input-dialog")).toBeNull();
+  });
+
+  it("filters HelpDialog cards across groups and shows empty state", () => {
+    const toggleSourceMode = vi.fn();
+    initHelpDialog({
+      showToast: vi.fn(),
+      toggleSourceMode,
+      toggleSplitPane: vi.fn(),
+      toggleImmersive: vi.fn(),
+      togglePeek: vi.fn(),
+      openFindBar: vi.fn(),
+      setFocusMode: vi.fn(),
+      isFocusMode: () => false,
+      setTypewriterMode: vi.fn(),
+      isTypewriterMode: () => false,
+      stepEditorFontSize: vi.fn(),
+      runCnTypography: vi.fn(),
+      toggleSidebar: vi.fn(),
+      toggleEditorFullWidth: vi.fn(),
+      openPublishDialog: vi.fn(),
+      openSettingsDialog: async () => {},
+      createTab: vi.fn(),
+      switchSidebarPane: vi.fn(),
+      openCmdPalette: vi.fn(),
+      openHistoryDialog: vi.fn(),
+      openUpdateDialog: async () => {},
+    });
+
+    unmount = mountReactIsland(root, <AppDialogs />);
+    openHelpDialog();
+
+    const filter = document.getElementById("help-filter") as HTMLInputElement;
+    flushReactUpdate(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(filter, "不存在的关键词xyz");
+      filter.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(document.getElementById("help-empty")?.classList.contains("hidden")).toBe(false);
+
+    flushReactUpdate(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(filter, "源码视图");
+      filter.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(document.getElementById("help-empty")?.classList.contains("hidden")).toBe(true);
+    const tryBtn = document.querySelector("#help-pane-write button") as HTMLButtonElement;
+    tryBtn.click();
+    expect(toggleSourceMode).toHaveBeenCalledOnce();
+    expect(document.getElementById("help-dialog")).toBeNull();
+  });
+
+  it("renders UpdateDialog and toggles autoCheckUpdate switch", async () => {
+    const setSettings = vi.fn((patch: { autoCheckUpdate?: boolean }) => {
+      settingsStore.setState((s) => ({ settings: { ...s.settings, ...patch } }));
+    });
+    initUpdateDialog({
+      withSavedDocuments: async (install) => install(),
+      getSettings: () => settingsStore.getState().settings,
+      setSettings,
+      showToast: vi.fn(),
+    });
+
+    await openUpdateDialog(false);
+    expect(document.getElementById("update-dialog")).not.toBeNull();
+    expect(document.getElementById("upd-primary")?.classList.contains("hidden")).toBe(true);
+
+    document.getElementById("upd-auto-check")!.click();
+    expect(setSettings).toHaveBeenCalledWith({ autoCheckUpdate: false });
+  });
+
+  it("renders ExternalChangeBanner states and triggers actions", () => {
+    const tab = appendTabRecord({
+      path: "/notes/a.md",
+      title: "a.md",
+      content: "hi",
+      dirty: true,
+    }).tab;
+    setActiveTabId(tab.id);
+
+    const onPrimary = vi.fn();
+    const onDiff = vi.fn();
+    const onIgnore = vi.fn();
+    unmount = mountReactIsland(
+      root,
+      <ExternalChangeBanner onPrimary={onPrimary} onDiff={onDiff} onIgnore={onIgnore} />,
+    );
+
+    const banner = document.getElementById("external-change-banner")!;
+    expect(banner.classList.contains("hidden")).toBe(true);
+
+    flushReactUpdate(() => {
+      tab.externalChange = "modified";
+      notifyTabsChanged();
+    });
+    expect(banner.classList.contains("hidden")).toBe(false);
+    expect(banner.dataset.kind).toBe("modified");
+    expect(document.getElementById("ext-btn-primary")?.textContent).toBe("加载磁盘版本");
+    expect(document.getElementById("ext-btn-diff")?.classList.contains("hidden")).toBe(false);
+
+    document.getElementById("ext-btn-diff")!.click();
+    expect(onDiff).toHaveBeenCalledOnce();
+
+    flushReactUpdate(() => {
+      tab.externalChange = "removed";
+      notifyTabsChanged();
+    });
+    expect(document.getElementById("ext-btn-primary")?.textContent).toBe("重新保存");
+    expect(document.getElementById("ext-btn-diff")?.classList.contains("hidden")).toBe(true);
+
+    document.getElementById("ext-btn-primary")!.click();
+    document.getElementById("ext-btn-ignore")!.click();
+    expect(onPrimary).toHaveBeenCalledOnce();
+    expect(onIgnore).toHaveBeenCalledOnce();
+  });
+});

@@ -1,895 +1,1716 @@
 <!doctype html>
 <html lang="zh-CN" data-skin="porcelain">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#fbfdff">
-  <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
-  <title>Blue Editor</title>
-</head>
-<body>
-  <div id="shell">
-    <!-- 一体化单层顶栏 -->
-    <header id="topbar">
-      <div class="topbar-left">
-        <button id="btn-sidebar" type="button" class="icon-btn" title="切换侧栏 (Ctrl+B)" aria-label="切换侧栏">
-          <svg class="ui-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
-        </button>
-        <button id="btn-peek-chapter" type="button" class="pill-btn" title="大纲目录 (Ctrl+J)" aria-label="大纲目录" aria-haspopup="menu" aria-keyshortcuts="Control+J Meta+J" aria-expanded="false" aria-controls="immersive-peek-host">
-          <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16M4 12h2m4 0h10M4 19h2m4 0h7"/></svg>
-          <span id="chapter-name">大纲目录</span><kbd>Ctrl+J</kbd>
-        </button>
-        <div id="tabbar" role="tablist" aria-label="打开的文档"></div>
-        <button id="btn-new-tab" type="button" class="icon-btn" title="新建标签页 (Alt+N / Ctrl+N)" aria-label="新建标签页">
-          <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
-        </button>
-        <div class="topbar-drag" aria-hidden="true"></div>
-      </div>
-      <div class="topbar-right">
-        <button id="btn-cmd" type="button" class="pill-btn" aria-label="命令面板" title="命令面板 (Ctrl+K 或 Ctrl+Shift+P)">
-          <svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>
-          <span>命令面板</span>
-          <kbd>Ctrl K</kbd>
-        </button>
-        <button id="btn-split" type="button" class="icon-btn" title="分屏对照：所见即所得配源码，源码模式配预览 (Ctrl+\)" aria-label="左右分屏" aria-pressed="false">
-          <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
-        </button>
-        <button id="btn-immersive" type="button" class="pill-btn" title="切换沉浸模式 (F11)" aria-keyshortcuts="F11" aria-label="沉浸">
-          <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></svg>
-          <span>沉浸</span>
-        </button>
-        <button id="btn-source" type="button" class="icon-btn" title="切换源码视图 (Ctrl+/)" aria-label="源码视图">
-          <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg>
-        </button>
-        <button id="btn-publish" type="button" class="pill-btn" aria-label="发布与导出" title="一稿多发与导出 (Ctrl+Shift+C)">
-          <svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/></svg>
-          <span>发布 / 导出</span>
-        </button>
-        <button id="btn-settings" type="button" class="icon-btn" title="设置中心 (Ctrl+,)" aria-label="设置中心">
-          <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        </button>
-        <button id="btn-help" type="button" class="icon-btn" title="功能说明与快捷键速查 (F1)" aria-label="功能说明">
-          <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.6-2.5 2.1-2.5 3.6"/><path d="M12 17.2h.01"/></svg>
-        </button>
-      </div>
-    </header>
-
-    <!-- 主工作区 -->
-    <div id="workspace">
-      <!-- 左侧栏：文件树 / 大纲 / 全文件夹搜索 -->
-      <aside id="sidebar">
-        <div class="workspace-head">
-          <span id="workspace-dir" title="">未打开文件夹</span>
-          <button id="btn-open-folder" type="button" class="icon-btn" title="打开文件夹" aria-label="打开文件夹">
-            <svg class="ui-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 19V5a1 1 0 0 1 1-1h6l2 3h7a1 1 0 0 1 1 1v3M3 19l3-8h16l-3 8z"/></svg>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fbfdff" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <title>Blue Editor</title>
+  </head>
+  <body>
+    <div id="shell">
+      <!-- 一体化单层顶栏 -->
+      <header id="topbar">
+        <div class="topbar-left">
+          <button
+            id="btn-sidebar"
+            type="button"
+            class="icon-btn"
+            title="切换侧栏 (Ctrl+B)"
+            aria-label="切换侧栏"
+          >
+            <svg
+              class="ui-ico"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M9 4v16" />
+            </svg>
+          </button>
+          <button
+            id="btn-peek-chapter"
+            type="button"
+            class="pill-btn"
+            title="大纲目录 (Ctrl+J)"
+            aria-label="大纲目录"
+            aria-haspopup="menu"
+            aria-keyshortcuts="Control+J Meta+J"
+            aria-expanded="false"
+            aria-controls="immersive-peek-host"
+          >
+            <svg
+              class="ui-ico"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M4 5h16M4 12h2m4 0h10M4 19h2m4 0h7" />
+            </svg>
+            <span id="chapter-name">大纲目录</span><kbd>Ctrl+J</kbd>
+          </button>
+          <div id="tabbar" role="tablist" aria-label="打开的文档"></div>
+          <button
+            id="btn-new-tab"
+            type="button"
+            class="icon-btn"
+            title="新建标签页 (Alt+N / Ctrl+N)"
+            aria-label="新建标签页"
+          >
+            <svg
+              class="ui-ico"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+          <div class="topbar-drag" aria-hidden="true"></div>
+        </div>
+        <div class="topbar-right">
+          <button
+            id="btn-cmd"
+            type="button"
+            class="pill-btn"
+            aria-label="命令面板"
+            title="命令面板 (Ctrl+K 或 Ctrl+Shift+P)"
+          >
+            <svg
+              class="ui-ico"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path
+                d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"
+              />
+            </svg>
+            <span>命令面板</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <button
+            id="btn-split"
+            type="button"
+            class="icon-btn"
+            title="分屏对照：所见即所得配源码，源码模式配预览 (Ctrl+\)"
+            aria-label="左右分屏"
+            aria-pressed="false"
+          >
+            <svg
+              class="ui-ico"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M12 4v16" />
+            </svg>
+          </button>
+          <button
+            id="btn-immersive"
+            type="button"
+            class="pill-btn"
+            title="切换沉浸模式 (F11)"
+            aria-keyshortcuts="F11"
+            aria-label="沉浸"
+          >
+            <svg
+              class="ui-ico"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5" />
+            </svg>
+            <span>沉浸</span>
+          </button>
+          <button
+            id="btn-source"
+            type="button"
+            class="icon-btn"
+            title="切换源码视图 (Ctrl+/)"
+            aria-label="源码视图"
+          >
+            <svg
+              class="ui-ico"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" />
+            </svg>
+          </button>
+          <button
+            id="btn-publish"
+            type="button"
+            class="pill-btn"
+            aria-label="发布与导出"
+            title="一稿多发与导出 (Ctrl+Shift+C)"
+          >
+            <svg
+              class="ui-ico"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <path d="M12 3v12" />
+              <path d="m7 8 5-5 5 5" />
+            </svg>
+            <span>发布 / 导出</span>
+          </button>
+          <button
+            id="btn-settings"
+            type="button"
+            class="icon-btn"
+            title="设置中心 (Ctrl+,)"
+            aria-label="设置中心"
+          >
+            <svg
+              class="ui-ico"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+              />
+            </svg>
+          </button>
+          <button
+            id="btn-help"
+            type="button"
+            class="icon-btn"
+            title="功能说明与快捷键速查 (F1)"
+            aria-label="功能说明"
+          >
+            <svg
+              class="ui-ico"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.6-2.5 2.1-2.5 3.6" />
+              <path d="M12 17.2h.01" />
+            </svg>
           </button>
         </div>
-        <div class="sidebar-tabs" role="tablist" aria-label="侧栏内容">
-          <button type="button" class="stab active" data-pane="files" role="tab" aria-selected="true">文件</button>
-          <button type="button" class="stab" data-pane="outline" role="tab" aria-selected="false">大纲</button>
-          <button type="button" class="stab" data-pane="search" role="tab" aria-selected="false">搜索</button>
-        </div>
+      </header>
 
-        <section id="pane-files" class="spane">
-          <div class="pane-actions">
-            <button id="btn-open-folder-pane" type="button" class="mini-btn" title="打开本地文件夹 (Ctrl+O / Alt+O)">打开目录</button>
-            <button id="btn-new-file" type="button" class="mini-btn" title="在当前目录新建文档">新建</button>
-            <button id="btn-new-folder" type="button" class="mini-btn icon-mini-btn" title="在当前目录新建文件夹" aria-label="新建文件夹">
-              <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 10v6M9 13h6"/><path d="M20 19a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-7l-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2z"/></svg>
+      <!-- 主工作区 -->
+      <div id="workspace">
+        <!-- 左侧栏：文件树 / 大纲 / 全文件夹搜索 -->
+        <aside id="sidebar">
+          <div class="workspace-head">
+            <span id="workspace-dir" title="">未打开文件夹</span>
+            <button
+              id="btn-open-folder"
+              type="button"
+              class="icon-btn"
+              title="打开文件夹"
+              aria-label="打开文件夹"
+            >
+              <svg
+                class="ui-ico"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 19V5a1 1 0 0 1 1-1h6l2 3h7a1 1 0 0 1 1 1v3M3 19l3-8h16l-3 8z" />
+              </svg>
             </button>
           </div>
-          <ul id="file-tree" class="tree-list"></ul>
-        </section>
-
-        <section id="pane-outline" class="spane hidden">
-          <ul id="outline-list" class="outline-list"></ul>
-        </section>
-
-        <section id="pane-search" class="spane hidden">
-          <div class="search-box">
-            <input id="ws-search-input" type="search" placeholder="搜索此文件夹，按回车确认" aria-label="全文件夹搜索">
-            <div id="ws-search-meta" class="search-meta">输入关键词检索整个目录</div>
+          <div class="sidebar-tabs" role="tablist" aria-label="侧栏内容">
+            <button
+              type="button"
+              class="stab active"
+              data-pane="files"
+              role="tab"
+              aria-selected="true"
+            >
+              文件
+            </button>
+            <button type="button" class="stab" data-pane="outline" role="tab" aria-selected="false">
+              大纲
+            </button>
+            <button type="button" class="stab" data-pane="search" role="tab" aria-selected="false">
+              搜索
+            </button>
           </div>
-          <ul id="ws-search-results" class="search-list"></ul>
-        </section>
-      </aside>
 
-      <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="拖拽调整侧栏宽度（双击重置）" title="拖动调整侧栏宽度 · 双击重置默认"></div>
+          <section id="pane-files" class="spane">
+            <div class="pane-actions">
+              <button
+                id="btn-open-folder-pane"
+                type="button"
+                class="mini-btn"
+                title="打开本地文件夹 (Ctrl+O / Alt+O)"
+              >
+                打开目录
+              </button>
+              <button id="btn-new-file" type="button" class="mini-btn" title="在当前目录新建文档">
+                新建
+              </button>
+              <button
+                id="btn-new-folder"
+                type="button"
+                class="mini-btn icon-mini-btn"
+                title="在当前目录新建文件夹"
+                aria-label="新建文件夹"
+              >
+                <svg
+                  class="ui-ico"
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M12 10v6M9 13h6" />
+                  <path
+                    d="M20 19a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-7l-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2z"
+                  />
+                </svg>
+              </button>
+            </div>
+            <ul id="file-tree" class="tree-list"></ul>
+          </section>
 
-      <!-- 中央编辑区 + 可选分屏 -->
-      <main id="editor-stage">
-        <div id="immersive-backdrop" aria-hidden="true"></div>
-        <div id="immersive-lamp" aria-hidden="true"></div>
-        <!-- 外部文件变更：非打扰横幅，不遮挡正文与顶栏 -->
-        <div id="external-change-banner" class="hidden" role="status" aria-live="polite">
-          <span id="external-change-text"></span>
-          <span class="ecb-actions">
-            <button id="ext-btn-primary" type="button" class="mini-btn">加载磁盘版本</button>
-            <button id="ext-btn-diff" type="button" class="mini-btn">对比差异</button>
-            <button id="ext-btn-ignore" type="button" class="mini-btn">忽略</button>
+          <section id="pane-outline" class="spane hidden">
+            <ul id="outline-list" class="outline-list"></ul>
+          </section>
+
+          <section id="pane-search" class="spane hidden">
+            <div class="search-box">
+              <input
+                id="ws-search-input"
+                type="search"
+                placeholder="搜索此文件夹，按回车确认"
+                aria-label="全文件夹搜索"
+              />
+              <div id="ws-search-meta" class="search-meta">输入关键词检索整个目录</div>
+            </div>
+            <ul id="ws-search-results" class="search-list"></ul>
+          </section>
+        </aside>
+
+        <div
+          id="sidebar-resizer"
+          class="sidebar-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="拖拽调整侧栏宽度（双击重置）"
+          title="拖动调整侧栏宽度 · 双击重置默认"
+        ></div>
+
+        <!-- 中央编辑区 + 可选分屏 -->
+        <main id="editor-stage">
+          <div id="immersive-backdrop" aria-hidden="true"></div>
+          <div id="immersive-lamp" aria-hidden="true"></div>
+          <!-- 外部文件变更：由 React ExternalChangeBanner 挂载 -->
+          <div id="external-banner-root"></div>
+
+          <!-- 非模态页内查找替换条 -->
+          <div id="findbar" class="hidden" role="region" aria-label="页内查找与替换">
+            <input id="find-input" type="search" placeholder="查找…" aria-label="查找关键词" />
+            <span id="find-count">0/0</span>
+            <button id="find-prev" type="button" title="上一个">↑</button>
+            <button id="find-next" type="button" title="下一个">↓</button>
+            <input id="replace-input" type="text" placeholder="替换为…" aria-label="替换文本" />
+            <button id="replace-one" type="button">替换</button>
+            <button id="replace-all" type="button">全部</button>
+            <button id="find-close" type="button" title="关闭 (Esc)" aria-label="关闭查找条">
+              <svg
+                class="ui-ico"
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div id="panes">
+            <div id="primary-pane" class="editor-pane">
+              <div id="wysiwyg-scroll" class="editor-scroll">
+                <div class="editor-sheet">
+                  <div id="editor-canvas" class="editor-canvas">
+                    <div id="editor-mount" class="editor-mount"></div>
+                  </div>
+                </div>
+              </div>
+              <textarea
+                id="source-editor"
+                class="source-editor hidden"
+                spellcheck="false"
+                aria-label="Markdown 源码编辑区"
+              ></textarea>
+            </div>
+
+            <div
+              id="split-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              tabindex="0"
+              aria-label="调整左右分屏宽度"
+              aria-controls="primary-pane split-pane"
+              title="拖动或按左右键调整，双击或按回车恢复等宽"
+              hidden
+            ></div>
+            <div id="split-pane" class="editor-pane split-pane hidden">
+              <textarea
+                id="split-source"
+                class="source-editor"
+                spellcheck="false"
+                aria-label="分屏源码"
+              ></textarea>
+              <div id="split-preview" class="split-preview hidden"></div>
+            </div>
+          </div>
+
+          <div id="immersive-peek-host"></div>
+
+          <!-- 浮动交互层：斜杠菜单、表格悬浮条、选中气泡条、公式原地编辑浮层 -->
+          <div
+            id="slash-menu"
+            class="floating-menu hidden"
+            role="listbox"
+            aria-label="插入块命令"
+          ></div>
+          <div
+            id="table-bar"
+            class="floating-bar hidden"
+            role="toolbar"
+            aria-label="表格操作"
+          ></div>
+          <div
+            id="bubble-bar"
+            class="floating-bar hidden"
+            role="toolbar"
+            aria-label="文本快捷操作"
+          ></div>
+          <div
+            id="math-popover"
+            class="floating-menu math-popover hidden"
+            role="dialog"
+            aria-label="编辑数学公式"
+          >
+            <div class="math-pop-head">
+              <span id="math-pop-title">LaTeX 公式</span>
+              <span class="math-pop-hint">Ctrl+Enter 保存 · Esc 取消</span>
+            </div>
+            <textarea
+              id="math-input"
+              rows="3"
+              spellcheck="false"
+              placeholder="输入 LaTeX 公式，例如 E = mc^2"
+              aria-label="LaTeX 公式源码"
+            ></textarea>
+            <div id="math-preview" class="math-preview" aria-live="polite"></div>
+            <div class="math-pop-foot">
+              <button id="math-cancel" type="button" class="mini-btn">取消</button>
+              <button id="math-save" type="button" class="primary-btn">保存公式</button>
+            </div>
+          </div>
+        </main>
+      </div>
+
+      <!-- 底部极简写作状态栏 -->
+      <footer id="statusbar">
+        <div class="status-left">
+          <span id="stat-words">0 字</span>
+          <span id="stat-read-sep" class="sep" aria-hidden="true">·</span>
+          <span id="stat-read"></span>
+          <span id="split-status-controls" class="split-status-controls hidden">
+            <button
+              id="btn-split-sync"
+              class="status-btn"
+              type="button"
+              aria-label="同步滚动"
+              aria-pressed="true"
+              title="关闭同步滚动"
+            >
+              <svg
+                class="ui-ico"
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M7 4v16m-4-4 4 4 4-4M17 20V4m-4 4 4-4 4 4" />
+              </svg>
+              <span>同步滚动</span>
+            </button>
           </span>
+          <span id="stat-perf" class="hidden" title="文档加载与渲染耗时">就绪</span>
         </div>
+        <div class="status-right">
+          <button
+            id="btn-history"
+            type="button"
+            class="status-btn"
+            title="版本时光机：写作时定期留档，手动保存和关闭时保留最新版本，可对比和恢复"
+          >
+            <svg
+              class="ui-ico"
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+            <span>时光机</span>
+          </button>
+          <div class="width-control">
+            <button
+              id="btn-width-popover"
+              type="button"
+              class="status-btn width-btn"
+              aria-haspopup="dialog"
+              aria-controls="width-popover"
+              aria-expanded="false"
+              aria-label="写作偏好"
+              title="写作偏好"
+            >
+              <svg
+                class="ui-ico"
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M8 4v16M16 4v16" />
+              </svg>
+              <span id="btn-width-label">写作偏好</span>
+            </button>
+            <div
+              id="width-popover"
+              class="width-popover hidden"
+              role="dialog"
+              aria-label="写作偏好"
+            >
+              <div class="width-pop-section">
+                <strong>写作偏好</strong>
+                <button
+                  id="btn-focus"
+                  type="button"
+                  class="writing-switch"
+                  role="switch"
+                  aria-checked="false"
+                >
+                  <span>专注模式<small>淡化当前段落以外的文字</small></span>
+                </button>
+                <button
+                  id="btn-typewriter"
+                  type="button"
+                  class="writing-switch"
+                  role="switch"
+                  aria-checked="false"
+                >
+                  <span>打字机模式<small>让输入行保持在屏幕中央</small></span>
+                </button>
+              </div>
+              <div class="width-pop-section wing-choice">
+                <span>沉浸两翼</span>
+                <div class="lh-presets" role="group" aria-label="沉浸两翼">
+                  <button type="button" data-wing="mist">晨雾</button
+                  ><button type="button" data-wing="desk">书案</button>
+                </div>
+              </div>
+              <div class="width-pop-section">
+                <div class="width-pop-head">
+                  <span>正文版心</span>
+                  <span id="pop-editor-width-val" class="font-val">适中</span>
+                </div>
+                <div class="width-presets">
+                  <button type="button" class="width-preset" data-width-preset="680">紧凑</button>
+                  <button type="button" class="width-preset" data-width-preset="780">适中</button>
+                  <button type="button" class="width-preset" data-width-preset="1080">宽敞</button>
+                </div>
+                <div class="width-pop-slider">
+                  <input
+                    id="pop-editor-width"
+                    type="range"
+                    min="560"
+                    max="1600"
+                    step="20"
+                    aria-label="自定义正文版心宽度"
+                  />
+                  <button id="pop-full-width" type="button" class="mini-btn" aria-pressed="false">
+                    铺满全宽
+                  </button>
+                </div>
+              </div>
 
-        <!-- 非模态页内查找替换条 -->
-        <div id="findbar" class="hidden" role="region" aria-label="页内查找与替换">
-          <input id="find-input" type="search" placeholder="查找…" aria-label="查找关键词">
-          <span id="find-count">0/0</span>
-          <button id="find-prev" type="button" title="上一个">↑</button>
-          <button id="find-next" type="button" title="下一个">↓</button>
-          <input id="replace-input" type="text" placeholder="替换为…" aria-label="替换文本">
-          <button id="replace-one" type="button">替换</button>
-          <button id="replace-all" type="button">全部</button>
-          <button id="find-close" type="button" title="关闭 (Esc)" aria-label="关闭查找条">
-            <svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              <div class="width-pop-section">
+                <div class="width-pop-head">
+                  <span>正文字号</span>
+                  <button id="pop-font-reset" type="button" class="mini-btn" title="恢复默认字号">
+                    重置
+                  </button>
+                </div>
+                <div class="font-stepper">
+                  <button
+                    id="pop-font-dec"
+                    type="button"
+                    class="mini-btn step-btn"
+                    title="减小字号 (Ctrl+-)"
+                    aria-label="减小字号"
+                  >
+                    A-
+                  </button>
+                  <span id="pop-font-val" class="font-val">15.5</span>
+                  <button
+                    id="pop-font-inc"
+                    type="button"
+                    class="mini-btn step-btn"
+                    title="增大字号 (Ctrl+=)"
+                    aria-label="增大字号"
+                  >
+                    A+
+                  </button>
+                </div>
+              </div>
+
+              <div class="width-pop-section">
+                <div class="width-pop-head">
+                  <span>正文行距</span>
+                </div>
+                <div class="lh-presets" role="group" aria-label="正文行距预设">
+                  <button type="button" class="width-preset lh-preset" data-line-height="1.65">
+                    紧凑
+                  </button>
+                  <button
+                    type="button"
+                    class="width-preset lh-preset active"
+                    data-line-height="1.82"
+                  >
+                    标准
+                  </button>
+                  <button type="button" class="width-preset lh-preset" data-line-height="2.0">
+                    宽松
+                  </button>
+                </div>
+              </div>
+              <span class="width-pop-tip">宽屏下按 F11 进入沉浸，单栏留白处可见两翼。</span>
+            </div>
+          </div>
+          <button
+            id="btn-version"
+            type="button"
+            class="status-btn version-badge"
+            title="当前版本 · 点击检查在线更新"
+          >
+            v—
+          </button>
+          <button
+            id="btn-theme-toggle"
+            type="button"
+            class="status-btn theme-toggle-btn"
+            title="一键切换浅色 / 深色模式"
+            aria-label="切换浅色或深色模式"
+          >
+            <svg
+              class="ui-ico"
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a6.8 6.8 0 0 0 11 11z" />
+            </svg>
+          </button>
+          <div class="skin-control">
+            <button
+              id="btn-skin-popover"
+              type="button"
+              class="status-btn skin-pill"
+              aria-haspopup="true"
+              aria-expanded="false"
+              title="切换界面皮肤与明暗模式"
+            >
+              <span id="skin-dot" class="skin-dot" aria-hidden="true"></span>
+              <span id="skin-label">青瓷</span>
+            </button>
+            <div
+              id="skin-popover"
+              class="skin-popover hidden"
+              role="dialog"
+              aria-label="界面皮肤调色盘"
+            >
+              <div class="skin-pop-head">
+                <span>界面皮肤</span>
+                <div class="theme-mode-group" role="group" aria-label="明暗模式">
+                  <button type="button" class="mode-btn" data-theme-mode="light" title="浅色模式">
+                    <svg
+                      class="ui-ico"
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <circle cx="12" cy="12" r="4" />
+                      <path
+                        d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+                      />
+                    </svg>
+                    <span>浅色</span>
+                  </button>
+                  <button type="button" class="mode-btn" data-theme-mode="dark" title="深色模式">
+                    <svg
+                      class="ui-ico"
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a6.8 6.8 0 0 0 11 11z" />
+                    </svg>
+                    <span>深色</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="mode-btn"
+                    data-theme-mode="system"
+                    title="跟随系统深浅色"
+                  >
+                    <svg
+                      class="ui-ico"
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <rect x="3" y="4" width="18" height="12" rx="2" />
+                      <path d="M8 20h8M12 16v4" />
+                    </svg>
+                    <span>跟随</span>
+                  </button>
+                </div>
+              </div>
+              <div id="skin-popover-grid" class="skin-popover-grid"></div>
+              <div id="skin-popover-custom" class="skin-popover-custom hidden"></div>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <!-- 侧栏文件树右键菜单 -->
+    <div
+      id="tree-context-menu"
+      class="floating-menu context-menu hidden"
+      role="menu"
+      aria-label="文件树操作"
+    >
+      <button type="button" class="ctx-item" role="menuitem" data-tree-act="new-file">
+        <svg
+          class="ui-ico"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z" />
+          <path d="M14 3v5h5" />
+          <path d="M12 12v6M9 15h6" />
+        </svg>
+        <span>新建文档</span>
+      </button>
+      <button type="button" class="ctx-item" role="menuitem" data-tree-act="new-dir">
+        <svg
+          class="ui-ico"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M12 10v6M9 13h6" />
+          <path
+            d="M20 19a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-7l-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2z"
+          />
+        </svg>
+        <span>新建文件夹</span>
+      </button>
+      <div class="ctx-sep" role="separator"></div>
+      <button type="button" class="ctx-item" role="menuitem" data-tree-act="rename">
+        <svg
+          class="ui-ico"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+        </svg>
+        <span>重命名</span>
+      </button>
+      <div class="ctx-sep" role="separator"></div>
+      <button type="button" class="ctx-item danger" role="menuitem" data-tree-act="delete">
+        <svg
+          class="ui-ico"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M4 7h16" />
+          <path d="M10 11v6M14 11v6" />
+          <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+          <path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" />
+        </svg>
+        <span>删除</span>
+      </button>
+    </div>
+
+    <!-- 原生 <dialog>：Ctrl+K 万能命令面板 -->
+    <dialog id="cmd-dialog" closedby="any" aria-label="万能命令面板">
+      <div class="cmd-wrap">
+        <input
+          id="cmd-input"
+          type="search"
+          aria-label="搜索命令、文件、标题或皮肤"
+          placeholder="输入命令、文件名、标题或皮肤名称…"
+          autocomplete="off"
+          autofocus
+        />
+        <ul id="cmd-list" class="cmd-list" role="listbox"></ul>
+        <div class="cmd-foot">
+          <span><kbd>↑</kbd> <kbd>↓</kbd> 选择　<kbd>Enter</kbd> 执行　<kbd>Esc</kbd> 关闭</span>
+          <button type="button" class="mini-btn" data-close-dialog="cmd-dialog">关闭</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- 原生 <dialog>：一稿多发 & 导出工作台 -->
+    <dialog id="publish-dialog" closedby="any" aria-labelledby="pub-title">
+      <div class="modal-box modal-lg">
+        <div class="modal-head">
+          <h1 id="pub-title">一稿多发与导出</h1>
+          <button
+            type="button"
+            class="icon-btn"
+            data-close-dialog="publish-dialog"
+            aria-label="关闭"
+          >
+            <svg
+              class="ui-ico"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="pub-tabs" role="tablist">
+          <button
+            type="button"
+            class="ptab active"
+            data-pub="wechat"
+            role="tab"
+            aria-selected="true"
+          >
+            公众号 / 知乎 / 掘金
+          </button>
+          <button type="button" class="ptab" data-pub="card" role="tab" aria-selected="false">
+            小红书 / 朋友圈金句卡片
+          </button>
+          <button type="button" class="ptab" data-pub="export" role="tab" aria-selected="false">
+            导出 Word / PDF / HTML
           </button>
         </div>
 
-        <div id="panes">
-          <div id="primary-pane" class="editor-pane">
-            <div id="wysiwyg-scroll" class="editor-scroll">
-              <div class="editor-sheet">
-                <div id="editor-canvas" class="editor-canvas">
-                  <div id="editor-mount" class="editor-mount"></div>
+        <!-- Tab 1：多平台富文本一键复制 -->
+        <div id="pub-pane-wechat" class="pub-pane">
+          <p class="pub-notice">
+            多平台复制与导出采用独立的白底成稿样式，不受编辑器当前写作皮肤影响。
+          </p>
+          <div class="pub-controls">
+            <label
+              >目标平台
+              <select id="pub-platform">
+                <option value="wechat">微信公众号（全内联样式 + 外链转脚注）</option>
+                <option value="zhihu">知乎专栏（干净语义 HTML + 代码保真）</option>
+                <option value="juejin">掘金 / CSDN（科技风格）</option>
+              </select>
+            </label>
+            <label
+              >排版主题
+              <select id="pub-theme">
+                <option value="blue">极简蓝调</option>
+                <option value="simple">素雅黑灰</option>
+                <option value="tech">极客青墨</option>
+              </select>
+            </label>
+            <div class="pub-width-switch" role="group" aria-label="预览宽度">
+              <button
+                type="button"
+                class="mini-btn active"
+                data-pub-width="desktop"
+                title="桌面宽屏预览"
+              >
+                <svg
+                  class="ui-ico"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect x="2" y="3" width="20" height="14" rx="2" />
+                  <path d="M8 21h8M12 17v4" />
+                </svg>
+                <span>桌面</span>
+              </button>
+              <button
+                type="button"
+                class="mini-btn"
+                data-pub-width="mobile"
+                title="预览手机阅读效果"
+              >
+                <svg
+                  class="ui-ico"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect x="7" y="2" width="10" height="20" rx="2" />
+                  <path d="M11 18h2" />
+                </svg>
+                <span>手机</span>
+              </button>
+            </div>
+            <button
+              id="btn-cn-fix"
+              type="button"
+              class="secondary-btn"
+              title="一键修正中英文空格与全角标点，支持 Ctrl+Z 整批撤回 (Ctrl+Shift+T)"
+            >
+              整理中文排版
+            </button>
+            <button id="btn-pub-copy" type="button" class="primary-btn">一键复制正文</button>
+          </div>
+          <div class="pub-preview-stage">
+            <div id="pub-preview" class="pub-preview"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2：金句分享卡片生成器 -->
+        <div id="pub-pane-card" class="pub-pane hidden">
+          <div class="card-studio">
+            <div class="card-controls">
+              <label
+                >卡片文案（默认取选中文字或首段）
+                <textarea
+                  id="card-text"
+                  rows="5"
+                  placeholder="输入或粘贴一段想分享的金句…"
+                ></textarea>
+              </label>
+              <label
+                >标题 / 署名
+                <input id="card-author" type="text" placeholder="例如：《Blue Editor 写作手记》" />
+              </label>
+              <div class="card-skin-field">
+                <span class="field-label">卡片风格</span>
+                <div
+                  id="card-skin-picker"
+                  class="card-skin-picker"
+                  role="radiogroup"
+                  aria-label="卡片风格"
+                ></div>
+                <input type="hidden" id="card-skin" value="porcelain" />
+              </div>
+              <div class="card-btns">
+                <button id="btn-card-copy" type="button" class="primary-btn">复制高清卡片图</button>
+                <button id="btn-card-save" type="button" class="secondary-btn">保存 PNG</button>
+              </div>
+            </div>
+            <div class="card-stage">
+              <canvas id="card-canvas" width="900" height="1200"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3：免 Pandoc 导出 -->
+        <div id="pub-pane-export" class="pub-pane hidden">
+          <div class="export-grid">
+            <div class="export-item">
+              <h2>Word 文档 (.docx)</h2>
+              <p>内置纯原生生成器，无需安装 Pandoc，直接保留标题层级、列表、代码块、引用与表格。</p>
+              <button id="btn-export-docx" type="button" class="primary-btn">
+                导出 Word (.docx)
+              </button>
+            </div>
+            <div class="export-item">
+              <h2>单文件网页 (.html)</h2>
+              <p>内联排版样式与本地图片，发给任何人双击浏览器即可完美阅读。</p>
+              <button id="btn-export-html" type="button" class="primary-btn">
+                导出单文件 HTML
+              </button>
+            </div>
+            <div class="export-item">
+              <h2>导出 PDF (.pdf)</h2>
+              <p>
+                调用浏览器打印面板生成白底 A4 分页 PDF，选择「另存为 PDF」并取消勾选页眉页脚即可。
+              </p>
+              <button id="btn-export-pdf" type="button" class="primary-btn">打印 / 导出 PDF</button>
+            </div>
+            <div class="export-item">
+              <h2>Markdown 副本 (.md)</h2>
+              <p>将当前文档单独下载为标准 UTF-8 Markdown 文件，方便备份或发送给他人。</p>
+              <button id="btn-export-md" type="button" class="primary-btn">
+                导出 Markdown (.md)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- 原生 <dialog>：版本时光机 -->
+    <dialog id="history-dialog" closedby="any" aria-labelledby="hist-title">
+      <div class="modal-box modal-lg">
+        <div class="modal-head">
+          <h1 id="hist-title">版本时光机</h1>
+          <button
+            type="button"
+            class="icon-btn"
+            data-close-dialog="history-dialog"
+            aria-label="关闭"
+          >
+            <svg
+              class="ui-ico"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <p class="muted-tip conflict-legend">红色 - 为所选历史快照，绿色 + 为当前文档内容</p>
+        <div class="hist-body">
+          <div id="hist-list" class="hist-list"></div>
+          <div
+            id="hist-diff"
+            class="hist-diff"
+            tabindex="0"
+            role="region"
+            aria-label="版本差异"
+          ></div>
+        </div>
+        <div class="modal-foot">
+          <button id="btn-hist-clear" type="button" class="secondary-btn" disabled>清空历史</button>
+          <button id="btn-hist-restore" type="button" class="primary-btn" disabled>
+            恢复此版本（可 Ctrl+Z）
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- 原生 <dialog>：外部文件冲突的红绿对比 -->
+    <dialog id="conflict-dialog" closedby="any" aria-labelledby="conflict-title">
+      <div class="modal-box modal-lg">
+        <div class="modal-head">
+          <h1 id="conflict-title">外部变更对比</h1>
+          <button
+            type="button"
+            class="icon-btn"
+            data-close-dialog="conflict-dialog"
+            aria-label="关闭"
+          >
+            <svg
+              class="ui-ico"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <p class="muted-tip conflict-legend">红色为磁盘最新版本，绿色为你当前未保存的内容</p>
+        <div id="conflict-diff" class="hist-diff conflict-diff"></div>
+        <div class="modal-foot">
+          <button type="button" class="secondary-btn" data-close-dialog="conflict-dialog">
+            保留当前
+          </button>
+          <button id="conflict-btn-load" type="button" class="primary-btn">加载磁盘版本</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- 原生 <dialog>：轻量设置中心（外观 / 写作 / 更新） -->
+    <dialog id="settings-dialog" closedby="any" aria-labelledby="settings-title">
+      <div class="modal-box modal-lg settings-box">
+        <div class="modal-head">
+          <h1 id="settings-title">设置中心</h1>
+          <button
+            type="button"
+            class="icon-btn"
+            data-close-dialog="settings-dialog"
+            aria-label="关闭"
+          >
+            <svg
+              class="ui-ico"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="settings-tabs" role="tablist">
+          <button
+            type="button"
+            class="settab active"
+            data-set="appearance"
+            role="tab"
+            aria-selected="true"
+          >
+            外观与主题
+          </button>
+          <button type="button" class="settab" data-set="writing" role="tab" aria-selected="false">
+            界面与写作
+          </button>
+          <button type="button" class="settab" data-set="about" role="tab" aria-selected="false">
+            更新与关于
+          </button>
+        </div>
+        <div class="settings-body">
+          <section id="set-pane-appearance" class="set-pane">
+            <div class="set-group">
+              <h2>精选皮肤（6 套原生质感主题）</h2>
+              <div class="skin-cards">
+                <button type="button" class="skin-card" data-skin-card="porcelain">
+                  <span class="skin-thumb" aria-hidden="true">
+                    <span class="st-top"></span>
+                    <span class="st-body">
+                      <span class="st-side"></span>
+                      <span class="st-page"
+                        ><span class="st-h"></span><span class="st-l"></span
+                        ><span class="st-l short"></span
+                      ></span>
+                    </span>
+                  </span>
+                  <span class="skin-card-info">
+                    <span class="skin-card-name"
+                      >青瓷 <small class="skin-card-en">Porcelain</small></span
+                    >
+                    <small>青釉衬白，钴蓝点墨</small>
+                  </span>
+                </button>
+                <button type="button" class="skin-card" data-skin-card="paper">
+                  <span class="skin-thumb" aria-hidden="true">
+                    <span class="st-top"></span>
+                    <span class="st-body">
+                      <span class="st-side"></span>
+                      <span class="st-page"
+                        ><span class="st-h"></span><span class="st-l"></span
+                        ><span class="st-l short"></span
+                      ></span>
+                    </span>
+                  </span>
+                  <span class="skin-card-info">
+                    <span class="skin-card-name"
+                      >笺纸 <small class="skin-card-en">Cinnabar</small></span
+                    >
+                    <small>麦色素笺，朱砂题字</small>
+                  </span>
+                </button>
+                <button type="button" class="skin-card" data-skin-card="editorial">
+                  <span class="skin-thumb" aria-hidden="true">
+                    <span class="st-top"></span>
+                    <span class="st-body">
+                      <span class="st-side"></span>
+                      <span class="st-page"
+                        ><span class="st-h"></span><span class="st-l"></span
+                        ><span class="st-l short"></span
+                      ></span>
+                    </span>
+                  </span>
+                  <span class="skin-card-info">
+                    <span class="skin-card-name"
+                      >刊物 <small class="skin-card-en">Gazette</small></span
+                    >
+                    <small>灰绿报纸，松墨刊头</small>
+                  </span>
+                </button>
+                <button type="button" class="skin-card" data-skin-card="midnight">
+                  <span class="skin-thumb" aria-hidden="true">
+                    <span class="st-top"></span>
+                    <span class="st-body">
+                      <span class="st-side"></span>
+                      <span class="st-page"
+                        ><span class="st-h"></span><span class="st-l"></span
+                        ><span class="st-l short"></span
+                      ></span>
+                    </span>
+                  </span>
+                  <span class="skin-card-info">
+                    <span class="skin-card-name"
+                      >深靛 <small class="skin-card-en">Midnight</small></span
+                    >
+                    <small>深海靛蓝，冰青微光</small>
+                  </span>
+                </button>
+                <button type="button" class="skin-card" data-skin-card="obsidian">
+                  <span class="skin-thumb" aria-hidden="true">
+                    <span class="st-top"></span>
+                    <span class="st-body">
+                      <span class="st-side"></span>
+                      <span class="st-page"
+                        ><span class="st-h"></span><span class="st-l"></span
+                        ><span class="st-l short"></span
+                      ></span>
+                    </span>
+                  </span>
+                  <span class="skin-card-info">
+                    <span class="skin-card-name"
+                      >玄石 <small class="skin-card-en">Basalt</small></span
+                    >
+                    <small>哑光炭黑，苔绿标记</small>
+                  </span>
+                </button>
+                <button type="button" class="skin-card" data-skin-card="dusk">
+                  <span class="skin-thumb" aria-hidden="true">
+                    <span class="st-top"></span>
+                    <span class="st-body">
+                      <span class="st-side"></span>
+                      <span class="st-page"
+                        ><span class="st-h"></span><span class="st-l"></span
+                        ><span class="st-l short"></span
+                      ></span>
+                    </span>
+                  </span>
+                  <span class="skin-card-info">
+                    <span class="skin-card-name"
+                      >松烟 <small class="skin-card-en">Pine Ink</small></span
+                    >
+                    <small>茶褐暖墨，松脂琥珀</small>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div class="set-group">
+              <h2>明暗模式与自动切换</h2>
+              <label class="set-toggle set-toggle-compact">
+                <input id="set-theme-follow-system" type="checkbox" />
+                <span>
+                  <strong>跟随系统深浅色自动切换</strong>
+                  <small>开启后会随操作系统外观在下方首选浅色与深色皮肤间切换</small>
+                </span>
+              </label>
+              <div class="theme-auto-picks">
+                <label class="theme-pick-field">
+                  <span>首选浅色皮肤</span>
+                  <select id="set-light-skin">
+                    <option value="porcelain">青瓷 · Porcelain</option>
+                    <option value="paper">笺纸 · Cinnabar</option>
+                    <option value="editorial">刊物 · Gazette</option>
+                  </select>
+                </label>
+                <label class="theme-pick-field">
+                  <span>首选深色皮肤</span>
+                  <select id="set-dark-skin">
+                    <option value="midnight">深靛 · Midnight</option>
+                    <option value="obsidian">玄石 · Basalt</option>
+                    <option value="dusk">松烟 · Pine Ink</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="set-group">
+              <h2>编辑区默认字号</h2>
+              <div class="font-row">
+                <input
+                  id="set-font-size"
+                  type="range"
+                  min="12"
+                  max="28"
+                  step="0.5"
+                  aria-label="编辑区字号"
+                />
+                <span id="set-font-size-val" class="font-val">15.5</span>
+                <button id="btn-font-size-reset" type="button" class="mini-btn">
+                  恢复默认字号
+                </button>
+              </div>
+            </div>
+
+            <div class="set-group">
+              <h2>正文默认行距</h2>
+              <div class="lh-presets set-lh-group" role="group" aria-label="正文默认行距">
+                <button type="button" class="width-preset set-lh-btn" data-set-lh="1.65">
+                  紧凑 1.65
+                </button>
+                <button type="button" class="width-preset set-lh-btn active" data-set-lh="1.82">
+                  标准 1.82
+                </button>
+                <button type="button" class="width-preset set-lh-btn" data-set-lh="2.0">
+                  宽松 2.0
+                </button>
+              </div>
+            </div>
+
+            <div class="set-group">
+              <h2>正文版心宽度</h2>
+              <div class="font-row">
+                <input
+                  id="set-editor-width"
+                  type="range"
+                  min="560"
+                  max="1600"
+                  step="20"
+                  aria-label="正文版心宽度"
+                />
+                <span id="set-editor-width-val" class="font-val">适中</span>
+                <button id="btn-editor-width-reset" type="button" class="mini-btn">恢复默认</button>
+              </div>
+              <label class="set-toggle set-toggle-compact">
+                <input id="set-editor-full-width" type="checkbox" />
+                <span>
+                  <strong>铺满全宽</strong>
+                  <small>看宽表格或大屏阅读时推荐</small>
+                </span>
+              </label>
+            </div>
+
+            <div class="set-group">
+              <h2>自定义 CSS 主题</h2>
+              <div class="theme-row">
+                <select id="set-theme-select" aria-label="已安装主题">
+                  <option value="">不使用外部主题</option>
+                </select>
+                <button id="btn-theme-import" type="button" class="mini-btn">导入 .css</button>
+                <button id="btn-theme-template" type="button" class="mini-btn">新建示例模板</button>
+                <button id="btn-theme-open" type="button" class="mini-btn">导出主题 .css</button>
+                <button id="btn-theme-refresh" type="button" class="mini-btn">刷新</button>
+              </div>
+              <p id="set-theme-hint" class="muted-tip">
+                主题叠加在当前基础皮肤之上，可随时切回内置皮肤。
+              </p>
+            </div>
+
+            <div class="set-group">
+              <h2>附加自定义 CSS</h2>
+              <div class="css-snippets" role="group" aria-label="插入常用 CSS 代码片段">
+                <button type="button" class="mini-btn css-snippet-btn" data-css-snippet="accent">
+                  + 改强调色
+                </button>
+                <button
+                  type="button"
+                  class="mini-btn css-snippet-btn"
+                  data-css-snippet="line-height"
+                >
+                  + 改行距字距
+                </button>
+                <button type="button" class="mini-btn css-snippet-btn" data-css-snippet="bg">
+                  + 改画布底色
+                </button>
+                <button
+                  type="button"
+                  class="mini-btn css-snippet-btn"
+                  data-css-snippet="minimal-chrome"
+                >
+                  + 隐藏顶栏多余按钮
+                </button>
+              </div>
+              <textarea
+                id="set-custom-css"
+                class="css-editor"
+                spellcheck="false"
+                placeholder="在这里输入自定义样式，或点击上方按钮插入示例。"
+              ></textarea>
+              <div class="set-actions">
+                <p
+                  id="set-custom-css-status"
+                  class="css-status muted-tip"
+                  role="status"
+                  aria-live="polite"
+                >
+                  停止输入后自动应用并保存。按 Ctrl+Alt+Shift+0 可重置自定义外观。
+                </p>
+                <div class="set-actions-btns">
+                  <button id="btn-custom-css-sample" type="button" class="mini-btn">
+                    填入示例
+                  </button>
+                  <button id="btn-custom-css-clear" type="button" class="mini-btn">清空 CSS</button>
                 </div>
               </div>
             </div>
-            <textarea id="source-editor" class="source-editor hidden" spellcheck="false" aria-label="Markdown 源码编辑区"></textarea>
-          </div>
+          </section>
 
-          <div id="split-resizer" role="separator" aria-orientation="vertical" tabindex="0" aria-label="调整左右分屏宽度" aria-controls="primary-pane split-pane" title="拖动或按左右键调整，双击或按回车恢复等宽" hidden></div>
-          <div id="split-pane" class="editor-pane split-pane hidden">
-            <textarea id="split-source" class="source-editor" spellcheck="false" aria-label="分屏源码"></textarea>
-            <div id="split-preview" class="split-preview hidden"></div>
-          </div>
-        </div>
-
-        <div id="immersive-peek-host"></div>
-
-        <!-- 浮动交互层：斜杠菜单、表格悬浮条、选中气泡条、公式原地编辑浮层 -->
-        <div id="slash-menu" class="floating-menu hidden" role="listbox" aria-label="插入块命令"></div>
-        <div id="table-bar" class="floating-bar hidden" role="toolbar" aria-label="表格操作"></div>
-        <div id="bubble-bar" class="floating-bar hidden" role="toolbar" aria-label="文本快捷操作"></div>
-        <div id="math-popover" class="floating-menu math-popover hidden" role="dialog" aria-label="编辑数学公式">
-          <div class="math-pop-head">
-            <span id="math-pop-title">LaTeX 公式</span>
-            <span class="math-pop-hint">Ctrl+Enter 保存 · Esc 取消</span>
-          </div>
-          <textarea id="math-input" rows="3" spellcheck="false" placeholder="输入 LaTeX 公式，例如 E = mc^2" aria-label="LaTeX 公式源码"></textarea>
-          <div id="math-preview" class="math-preview" aria-live="polite"></div>
-          <div class="math-pop-foot">
-            <button id="math-cancel" type="button" class="mini-btn">取消</button>
-            <button id="math-save" type="button" class="primary-btn">保存公式</button>
-          </div>
-        </div>
-      </main>
-    </div>
-
-    <!-- 底部极简写作状态栏 -->
-    <footer id="statusbar">
-      <div class="status-left">
-        <span id="stat-words">0 字</span>
-        <span id="stat-read-sep" class="sep" aria-hidden="true">·</span>
-        <span id="stat-read"></span>
-        <span id="split-status-controls" class="split-status-controls hidden">
-          <button id="btn-split-sync" class="status-btn" type="button" aria-label="同步滚动" aria-pressed="true" title="关闭同步滚动">
-            <svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16m-4-4 4 4 4-4M17 20V4m-4 4 4-4 4 4"/></svg>
-            <span>同步滚动</span>
-          </button>
-        </span>
-        <span id="stat-perf" class="hidden" title="文档加载与渲染耗时">就绪</span>
-      </div>
-      <div class="status-right">
-        <button id="btn-history" type="button" class="status-btn" title="版本时光机：写作时定期留档，手动保存和关闭时保留最新版本，可对比和恢复">
-          <svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
-          <span>时光机</span>
-        </button>
-        <div class="width-control">
-          <button id="btn-width-popover" type="button" class="status-btn width-btn" aria-haspopup="dialog" aria-controls="width-popover" aria-expanded="false" aria-label="写作偏好" title="写作偏好">
-            <svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M16 4v16"/></svg>
-            <span id="btn-width-label">写作偏好</span>
-          </button>
-          <div id="width-popover" class="width-popover hidden" role="dialog" aria-label="写作偏好">
-            <div class="width-pop-section">
-              <strong>写作偏好</strong>
-              <button id="btn-focus" type="button" class="writing-switch" role="switch" aria-checked="false"><span>专注模式<small>淡化当前段落以外的文字</small></span></button>
-              <button id="btn-typewriter" type="button" class="writing-switch" role="switch" aria-checked="false"><span>打字机模式<small>让输入行保持在屏幕中央</small></span></button>
-            </div>
-            <div class="width-pop-section wing-choice">
+          <section id="set-pane-writing" class="set-pane hidden">
+            <div class="set-group wing-choice">
               <span>沉浸两翼</span>
               <div class="lh-presets" role="group" aria-label="沉浸两翼">
-                <button type="button" data-wing="mist">晨雾</button><button type="button" data-wing="desk">书案</button>
+                <button type="button" data-wing="mist">晨雾</button
+                ><button type="button" data-wing="desk">书案</button>
               </div>
             </div>
-            <div class="width-pop-section">
-              <div class="width-pop-head">
-                <span>正文版心</span>
-                <span id="pop-editor-width-val" class="font-val">适中</span>
+            <label class="set-toggle">
+              <input id="set-show-publish" type="checkbox" />
+              <span>
+                <strong>在顶栏显示「发布 / 导出」按钮</strong>
+                <small>隐藏后仍可按 Ctrl+Shift+C 或 Ctrl+K 随时打开发布工作台</small>
+              </span>
+            </label>
+            <label class="set-toggle">
+              <input id="set-show-reading-time" type="checkbox" checked />
+              <span><strong>在底栏显示预计阅读时间</strong></span>
+            </label>
+            <label class="set-toggle">
+              <input id="set-focus-mode" type="checkbox" />
+              <span>
+                <strong>专注模式</strong>
+                <small>只高亮当前段落，其余内容柔化淡出，打字时工具栏自动调暗</small>
+              </span>
+            </label>
+            <label class="set-toggle">
+              <input id="set-typewriter-mode" type="checkbox" />
+              <span>
+                <strong>打字机模式</strong>
+                <small>当前输入行始终保持在屏幕中央</small>
+              </span>
+            </label>
+            <label class="set-toggle">
+              <input id="set-sidebar" type="checkbox" />
+              <span>
+                <strong>显示左侧边栏</strong>
+                <small>文件树 / 大纲 / 全文件夹搜索</small>
+              </span>
+            </label>
+            <label class="set-toggle">
+              <input id="set-auto-save" type="checkbox" checked />
+              <span
+                ><strong>自动保存</strong
+                ><small id="set-auto-save-hint"
+                  >停笔 2 秒后自动保存，未命名文档只保留草稿</small
+                ></span
+              >
+            </label>
+            <label class="set-toggle">
+              <input id="set-restore-session" type="checkbox" />
+              <span>
+                <strong>启动时恢复上次会话</strong>
+                <small>记住关闭前打开的文件夹与文档标签，下次启动自动回到上次位置</small>
+              </span>
+            </label>
+            <div class="set-group">
+              <h2 id="asset-dir-heading">图片保存目录</h2>
+              <div class="lh-presets" role="group" aria-labelledby="asset-dir-heading">
+                <button type="button" data-asset-mode="per-doc" aria-pressed="true">
+                  按文档分开
+                </button>
+                <button type="button" data-asset-mode="shared" aria-pressed="false">
+                  同目录共用
+                </button>
               </div>
-              <div class="width-presets">
-                <button type="button" class="width-preset" data-width-preset="680">紧凑</button>
-                <button type="button" class="width-preset" data-width-preset="780">适中</button>
-                <button type="button" class="width-preset" data-width-preset="1080">宽敞</button>
+              <div id="set-asset-shared" class="hidden">
+                <label for="set-asset-name">共用文件夹名</label>
+                <input
+                  id="set-asset-name"
+                  type="text"
+                  value="assets"
+                  placeholder="assets"
+                  aria-describedby="set-asset-error asset-hint"
+                />
+                <p id="set-asset-error" class="input-error" role="alert"></p>
               </div>
-              <div class="width-pop-slider">
-                <input id="pop-editor-width" type="range" min="560" max="1600" step="20" aria-label="自定义正文版心宽度">
-                <button id="pop-full-width" type="button" class="mini-btn" aria-pressed="false">铺满全宽</button>
-              </div>
+              <small id="asset-hint">仅对新插入的图片生效，不影响已有图片链接。</small>
             </div>
+          </section>
 
-            <div class="width-pop-section">
-              <div class="width-pop-head">
-                <span>正文字号</span>
-                <button id="pop-font-reset" type="button" class="mini-btn" title="恢复默认字号">重置</button>
-              </div>
-              <div class="font-stepper">
-                <button id="pop-font-dec" type="button" class="mini-btn step-btn" title="减小字号 (Ctrl+-)" aria-label="减小字号">A-</button>
-                <span id="pop-font-val" class="font-val">15.5</span>
-                <button id="pop-font-inc" type="button" class="mini-btn step-btn" title="增大字号 (Ctrl+=)" aria-label="增大字号">A+</button>
+          <section id="set-pane-about" class="set-pane hidden">
+            <label class="set-toggle">
+              <input id="set-auto-update" type="checkbox" />
+              <span>
+                <strong>启动后自动静默检查更新</strong>
+                <small>不会弹窗打断写作，只静默核验 GitHub Releases</small>
+              </span>
+            </label>
+            <div class="about-row">
+              <span>当前版本 <strong id="set-version">—</strong></span>
+              <button id="btn-check-update" type="button" class="secondary-btn">
+                立即检查更新
+              </button>
+            </div>
+            <div class="about-note">
+              <strong>本地数据与主题</strong>
+              <p>
+                完全离线、零遥测。文档直接保存在你授权的本地文件夹中，设置、草稿、历史版本与自定义主题保存在浏览器本地存储（IndexedDB
+                / localStorage），不上传到任何服务器。
+              </p>
+              <button id="btn-about-open-themes" type="button" class="mini-btn">
+                导出主题示例 .css
+              </button>
+            </div>
+            <div class="about-note">
+              <strong>开源与支持</strong>
+              <p>
+                Blue Editor 采用 MIT 开源协议、完全免费无广告。如果它帮你省下了写文档和读 AI
+                报告的时间，欢迎去 GitHub 点一颗 Star 支持作者持续迭代，或提交想法与 Issue。
+              </p>
+              <div class="about-actions">
+                <button id="btn-about-github-star" type="button" class="mini-btn">
+                  <svg
+                    class="ui-ico"
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path
+                      d="m12 3 2.85 5.77 6.37.93-4.61 4.49 1.09 6.35L12 17.54l-5.7 3 1.09-6.35L2.78 9.7l6.37-.93L12 3z"
+                    />
+                  </svg>
+                  <span>去 GitHub 点颗 Star</span>
+                </button>
+                <button id="btn-about-share" type="button" class="mini-btn">复制推荐给朋友</button>
+                <button id="btn-about-github-issue" type="button" class="mini-btn">
+                  提建议 / 反馈问题
+                </button>
               </div>
             </div>
-
-            <div class="width-pop-section">
-              <div class="width-pop-head">
-                <span>正文行距</span>
-              </div>
-              <div class="lh-presets" role="group" aria-label="正文行距预设">
-                <button type="button" class="width-preset lh-preset" data-line-height="1.65">紧凑</button>
-                <button type="button" class="width-preset lh-preset active" data-line-height="1.82">标准</button>
-                <button type="button" class="width-preset lh-preset" data-line-height="2.0">宽松</button>
-              </div>
-            </div>
-            <span class="width-pop-tip">宽屏下按 F11 进入沉浸，单栏留白处可见两翼。</span>
-          </div>
+          </section>
         </div>
-        <button id="btn-version" type="button" class="status-btn version-badge" title="当前版本 · 点击检查在线更新">v—</button>
-        <button id="btn-theme-toggle" type="button" class="status-btn theme-toggle-btn" title="一键切换浅色 / 深色模式" aria-label="切换浅色或深色模式">
-          <svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a6.8 6.8 0 0 0 11 11z"/></svg>
-        </button>
-        <div class="skin-control">
-          <button id="btn-skin-popover" type="button" class="status-btn skin-pill" aria-haspopup="true" aria-expanded="false" title="切换界面皮肤与明暗模式">
-            <span id="skin-dot" class="skin-dot" aria-hidden="true"></span>
-            <span id="skin-label">青瓷</span>
+        <div class="modal-foot settings-foot">
+          <span class="muted-tip"
+            >设置即时保存 · 随时 Ctrl+, 打开 · CSS 写坏可按 Ctrl+Alt+Shift+0 急救</span
+          >
+          <button type="button" class="secondary-btn" data-close-dialog="settings-dialog">
+            完成
           </button>
-          <div id="skin-popover" class="skin-popover hidden" role="dialog" aria-label="界面皮肤调色盘">
-            <div class="skin-pop-head">
-              <span>界面皮肤</span>
-              <div class="theme-mode-group" role="group" aria-label="明暗模式">
-                <button type="button" class="mode-btn" data-theme-mode="light" title="浅色模式">
-                  <svg class="ui-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
-                  <span>浅色</span>
-                </button>
-                <button type="button" class="mode-btn" data-theme-mode="dark" title="深色模式">
-                  <svg class="ui-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a6.8 6.8 0 0 0 11 11z"/></svg>
-                  <span>深色</span>
-                </button>
-                <button type="button" class="mode-btn" data-theme-mode="system" title="跟随系统深浅色">
-                  <svg class="ui-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
-                  <span>跟随</span>
-                </button>
-              </div>
-            </div>
-            <div id="skin-popover-grid" class="skin-popover-grid"></div>
-            <div id="skin-popover-custom" class="skin-popover-custom hidden"></div>
-          </div>
         </div>
       </div>
-    </footer>
-  </div>
+    </dialog>
 
-  <!-- 侧栏文件树右键菜单 -->
-  <div id="tree-context-menu" class="floating-menu context-menu hidden" role="menu" aria-label="文件树操作">
-    <button type="button" class="ctx-item" role="menuitem" data-tree-act="new-file">
-      <svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5"/><path d="M12 12v6M9 15h6"/></svg>
-      <span>新建文档</span>
-    </button>
-    <button type="button" class="ctx-item" role="menuitem" data-tree-act="new-dir">
-      <svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 10v6M9 13h6"/><path d="M20 19a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-7l-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2z"/></svg>
-      <span>新建文件夹</span>
-    </button>
-    <div class="ctx-sep" role="separator"></div>
-    <button type="button" class="ctx-item" role="menuitem" data-tree-act="rename">
-      <svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-      <span>重命名</span>
-    </button>
-    <div class="ctx-sep" role="separator"></div>
-    <button type="button" class="ctx-item danger" role="menuitem" data-tree-act="delete">
-      <svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg>
-      <span>删除</span>
-    </button>
-  </div>
+    <!-- 原生 <dialog>：导出进度框（跟随界面皮肤） -->
+    <dialog id="progress-dialog" closedby="none" aria-labelledby="prog-title">
+      <div class="modal-box progress-box">
+        <div class="prog-title" id="prog-title">正在导出 PDF</div>
+        <div class="prog-text" id="prog-text">正在准备排版…</div>
+        <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
+        <div class="prog-pct" id="prog-pct">0%</div>
+      </div>
+    </dialog>
 
-  <!-- 原生 <dialog>：Ctrl+K 万能命令面板 -->
-  <dialog id="cmd-dialog" closedby="any" aria-label="万能命令面板">
-    <div class="cmd-wrap">
-      <input id="cmd-input" type="search" aria-label="搜索命令、文件、标题或皮肤" placeholder="输入命令、文件名、标题或皮肤名称…" autocomplete="off" autofocus>
-      <ul id="cmd-list" class="cmd-list" role="listbox"></ul>
-      <div class="cmd-foot">
-        <span><kbd>↑</kbd> <kbd>↓</kbd> 选择　<kbd>Enter</kbd> 执行　<kbd>Esc</kbd> 关闭</span>
-        <button type="button" class="mini-btn" data-close-dialog="cmd-dialog">关闭</button>
-      </div>
-    </div>
-  </dialog>
+    <!-- 轻提示 Toast -->
+    <div id="toast" class="toast hidden" popover="manual" role="status" aria-live="polite"></div>
 
-  <!-- 原生 <dialog>：一稿多发 & 导出工作台 -->
-  <dialog id="publish-dialog" closedby="any" aria-labelledby="pub-title">
-    <div class="modal-box modal-lg">
-      <div class="modal-head">
-        <h1 id="pub-title">一稿多发与导出</h1>
-        <button type="button" class="icon-btn" data-close-dialog="publish-dialog" aria-label="关闭">
-          <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div class="pub-tabs" role="tablist">
-        <button type="button" class="ptab active" data-pub="wechat" role="tab" aria-selected="true">公众号 / 知乎 / 掘金</button>
-        <button type="button" class="ptab" data-pub="card" role="tab" aria-selected="false">小红书 / 朋友圈金句卡片</button>
-        <button type="button" class="ptab" data-pub="export" role="tab" aria-selected="false">导出 Word / PDF / HTML</button>
-      </div>
-
-      <!-- Tab 1：多平台富文本一键复制 -->
-      <div id="pub-pane-wechat" class="pub-pane">
-        <p class="pub-notice">多平台复制与导出采用独立的白底成稿样式，不受编辑器当前写作皮肤影响。</p>
-        <div class="pub-controls">
-          <label>目标平台
-            <select id="pub-platform">
-              <option value="wechat">微信公众号（全内联样式 + 外链转脚注）</option>
-              <option value="zhihu">知乎专栏（干净语义 HTML + 代码保真）</option>
-              <option value="juejin">掘金 / CSDN（科技风格）</option>
-            </select>
-          </label>
-          <label>排版主题
-            <select id="pub-theme">
-              <option value="blue">极简蓝调</option>
-              <option value="simple">素雅黑灰</option>
-              <option value="tech">极客青墨</option>
-            </select>
-          </label>
-          <div class="pub-width-switch" role="group" aria-label="预览宽度">
-            <button type="button" class="mini-btn active" data-pub-width="desktop" title="桌面宽屏预览">
-              <svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-              <span>桌面</span>
-            </button>
-            <button type="button" class="mini-btn" data-pub-width="mobile" title="预览手机阅读效果">
-              <svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
-              <span>手机</span>
-            </button>
-          </div>
-          <button id="btn-cn-fix" type="button" class="secondary-btn" title="一键修正中英文空格与全角标点，支持 Ctrl+Z 整批撤回 (Ctrl+Shift+T)">整理中文排版</button>
-          <button id="btn-pub-copy" type="button" class="primary-btn">一键复制正文</button>
-        </div>
-        <div class="pub-preview-stage">
-          <div id="pub-preview" class="pub-preview"></div>
-        </div>
-      </div>
-
-      <!-- Tab 2：金句分享卡片生成器 -->
-      <div id="pub-pane-card" class="pub-pane hidden">
-        <div class="card-studio">
-          <div class="card-controls">
-            <label>卡片文案（默认取选中文字或首段）
-              <textarea id="card-text" rows="5" placeholder="输入或粘贴一段想分享的金句…"></textarea>
-            </label>
-            <label>标题 / 署名
-              <input id="card-author" type="text" placeholder="例如：《Blue Editor 写作手记》">
-            </label>
-            <div class="card-skin-field">
-              <span class="field-label">卡片风格</span>
-              <div id="card-skin-picker" class="card-skin-picker" role="radiogroup" aria-label="卡片风格"></div>
-              <input type="hidden" id="card-skin" value="porcelain">
-            </div>
-            <div class="card-btns">
-              <button id="btn-card-copy" type="button" class="primary-btn">复制高清卡片图</button>
-              <button id="btn-card-save" type="button" class="secondary-btn">保存 PNG</button>
-            </div>
-          </div>
-          <div class="card-stage">
-            <canvas id="card-canvas" width="900" height="1200"></canvas>
-          </div>
-        </div>
-      </div>
-
-      <!-- Tab 3：免 Pandoc 导出 -->
-      <div id="pub-pane-export" class="pub-pane hidden">
-        <div class="export-grid">
-          <div class="export-item">
-            <h2>Word 文档 (.docx)</h2>
-            <p>内置纯原生生成器，无需安装 Pandoc，直接保留标题层级、列表、代码块、引用与表格。</p>
-            <button id="btn-export-docx" type="button" class="primary-btn">导出 Word (.docx)</button>
-          </div>
-          <div class="export-item">
-            <h2>单文件网页 (.html)</h2>
-            <p>内联排版样式与本地图片，发给任何人双击浏览器即可完美阅读。</p>
-            <button id="btn-export-html" type="button" class="primary-btn">导出单文件 HTML</button>
-          </div>
-          <div class="export-item">
-            <h2>导出 PDF (.pdf)</h2>
-            <p>调用浏览器打印面板生成白底 A4 分页 PDF，选择「另存为 PDF」并取消勾选页眉页脚即可。</p>
-            <button id="btn-export-pdf" type="button" class="primary-btn">打印 / 导出 PDF</button>
-          </div>
-          <div class="export-item">
-            <h2>Markdown 副本 (.md)</h2>
-            <p>将当前文档单独下载为标准 UTF-8 Markdown 文件，方便备份或发送给他人。</p>
-            <button id="btn-export-md" type="button" class="primary-btn">导出 Markdown (.md)</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- 原生 <dialog>：版本时光机 -->
-  <dialog id="history-dialog" closedby="any" aria-labelledby="hist-title">
-    <div class="modal-box modal-lg">
-      <div class="modal-head">
-        <h1 id="hist-title">版本时光机</h1>
-        <button type="button" class="icon-btn" data-close-dialog="history-dialog" aria-label="关闭">
-          <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <p class="muted-tip conflict-legend">红色 - 为所选历史快照，绿色 + 为当前文档内容</p>
-      <div class="hist-body">
-        <div id="hist-list" class="hist-list"></div>
-        <div id="hist-diff" class="hist-diff" tabindex="0" role="region" aria-label="版本差异"></div>
-      </div>
-      <div class="modal-foot">
-        <button id="btn-hist-clear" type="button" class="secondary-btn" disabled>清空历史</button>
-        <button id="btn-hist-restore" type="button" class="primary-btn" disabled>恢复此版本（可 Ctrl+Z）</button>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- 原生 <dialog>：外部文件冲突的红绿对比 -->
-  <dialog id="conflict-dialog" closedby="any" aria-labelledby="conflict-title">
-    <div class="modal-box modal-lg">
-      <div class="modal-head">
-        <h1 id="conflict-title">外部变更对比</h1>
-        <button type="button" class="icon-btn" data-close-dialog="conflict-dialog" aria-label="关闭">
-          <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <p class="muted-tip conflict-legend">红色为磁盘最新版本，绿色为你当前未保存的内容</p>
-      <div id="conflict-diff" class="hist-diff conflict-diff"></div>
-      <div class="modal-foot">
-        <button type="button" class="secondary-btn" data-close-dialog="conflict-dialog">保留当前</button>
-        <button id="conflict-btn-load" type="button" class="primary-btn">加载磁盘版本</button>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- 原生 <dialog>：PWA 离线版本更新 -->
-  <dialog id="update-dialog" closedby="any" aria-labelledby="upd-title">
-    <div class="modal-box upd-box">
-      <button type="button" class="icon-btn upd-close" data-close-dialog="update-dialog" aria-label="关闭更新窗口">
-        <svg class="ui-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-      <div class="upd-body">
-        <header class="upd-hero">
-          <div class="upd-icon" aria-hidden="true">
-            <svg width="34" height="34" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
-              <path d="M7 25c.6-7.8 3-13.6 8.7-17.8C20.1 4 25.2 3.5 29 3c-.3 3.3-1.1 6.5-2.6 9.4l-6.2 1.9 4.2.7C20 21.4 14 23.6 7 25Z" fill="currentColor" fill-opacity=".12"/>
-              <path d="M4 28c5-6.7 10.3-12.3 16.7-17.2"/>
-            </svg>
-            <svg class="upd-badge" width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-              <path class="upd-check" d="m5 10 3.2 3.2L15 6.6"/>
-              <path class="upd-up" d="M10 15V5m-4.5 4.5L10 5l4.5 4.5"/>
-              <path class="upd-alert" d="M10 5v5.5m0 4v.1"/>
-              <path class="upd-spinner" d="M10 3.5A6.5 6.5 0 1 1 3.5 10"/>
-            </svg>
-          </div>
-          <div class="upd-summary" aria-live="polite" aria-atomic="true">
-            <h1 id="upd-title">正在检查更新</h1>
-            <div id="upd-status" class="upd-status"></div>
-            <div class="upd-versions">
-              <span class="upd-transition">当前版本 <strong id="upd-current">—</strong></span>
-              <span class="upd-channel">离线 PWA</span>
-            </div>
-          </div>
-        </header>
-        <div class="upd-meta-row">
-          <label class="upd-auto-row" for="upd-auto-check"><input id="upd-auto-check" type="checkbox" checked> 启动时自动检查更新</label>
-          <div class="upd-meta-links">
-            <button id="upd-star" type="button" class="upd-link-btn" title="到 GitHub 为项目点个 Star"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 3.1 6.4 7 1-5 5 1.2 7-6.3-3.3-6.3 3.3 1.2-7-5-5 7-1Z"/></svg>GitHub Star</button>
-          </div>
-        </div>
-      </div>
-      <div class="upd-foot">
-        <div class="upd-foot-actions">
-          <button id="upd-recheck" type="button" class="secondary-btn hidden">重新检查</button>
-          <button id="upd-later" type="button" class="secondary-btn" data-close-dialog="update-dialog" autofocus>关闭</button>
-          <button id="upd-primary" type="button" class="primary-btn hidden">刷新并更新</button>
-        </div>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- 原生 <dialog>：轻量设置中心（外观 / 写作 / 更新） -->
-  <dialog id="settings-dialog" closedby="any" aria-labelledby="settings-title">
-    <div class="modal-box modal-lg settings-box">
-      <div class="modal-head">
-        <h1 id="settings-title">设置中心</h1>
-        <button type="button" class="icon-btn" data-close-dialog="settings-dialog" aria-label="关闭">
-          <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div class="settings-tabs" role="tablist">
-        <button type="button" class="settab active" data-set="appearance" role="tab" aria-selected="true">外观与主题</button>
-        <button type="button" class="settab" data-set="writing" role="tab" aria-selected="false">界面与写作</button>
-        <button type="button" class="settab" data-set="about" role="tab" aria-selected="false">更新与关于</button>
-      </div>
-      <div class="settings-body">
-        <section id="set-pane-appearance" class="set-pane">
-          <div class="set-group">
-            <h2>精选皮肤（6 套原生质感主题）</h2>
-            <div class="skin-cards">
-              <button type="button" class="skin-card" data-skin-card="porcelain">
-                <span class="skin-thumb" aria-hidden="true">
-                  <span class="st-top"></span>
-                  <span class="st-body">
-                    <span class="st-side"></span>
-                    <span class="st-page"><span class="st-h"></span><span class="st-l"></span><span class="st-l short"></span></span>
-                  </span>
-                </span>
-                <span class="skin-card-info">
-                  <span class="skin-card-name">青瓷 <small class="skin-card-en">Porcelain</small></span>
-                  <small>青釉衬白，钴蓝点墨</small>
-                </span>
-              </button>
-              <button type="button" class="skin-card" data-skin-card="paper">
-                <span class="skin-thumb" aria-hidden="true">
-                  <span class="st-top"></span>
-                  <span class="st-body">
-                    <span class="st-side"></span>
-                    <span class="st-page"><span class="st-h"></span><span class="st-l"></span><span class="st-l short"></span></span>
-                  </span>
-                </span>
-                <span class="skin-card-info">
-                  <span class="skin-card-name">笺纸 <small class="skin-card-en">Cinnabar</small></span>
-                  <small>麦色素笺，朱砂题字</small>
-                </span>
-              </button>
-              <button type="button" class="skin-card" data-skin-card="editorial">
-                <span class="skin-thumb" aria-hidden="true">
-                  <span class="st-top"></span>
-                  <span class="st-body">
-                    <span class="st-side"></span>
-                    <span class="st-page"><span class="st-h"></span><span class="st-l"></span><span class="st-l short"></span></span>
-                  </span>
-                </span>
-                <span class="skin-card-info">
-                  <span class="skin-card-name">刊物 <small class="skin-card-en">Gazette</small></span>
-                  <small>灰绿报纸，松墨刊头</small>
-                </span>
-              </button>
-              <button type="button" class="skin-card" data-skin-card="midnight">
-                <span class="skin-thumb" aria-hidden="true">
-                  <span class="st-top"></span>
-                  <span class="st-body">
-                    <span class="st-side"></span>
-                    <span class="st-page"><span class="st-h"></span><span class="st-l"></span><span class="st-l short"></span></span>
-                  </span>
-                </span>
-                <span class="skin-card-info">
-                  <span class="skin-card-name">深靛 <small class="skin-card-en">Midnight</small></span>
-                  <small>深海靛蓝，冰青微光</small>
-                </span>
-              </button>
-              <button type="button" class="skin-card" data-skin-card="obsidian">
-                <span class="skin-thumb" aria-hidden="true">
-                  <span class="st-top"></span>
-                  <span class="st-body">
-                    <span class="st-side"></span>
-                    <span class="st-page"><span class="st-h"></span><span class="st-l"></span><span class="st-l short"></span></span>
-                  </span>
-                </span>
-                <span class="skin-card-info">
-                  <span class="skin-card-name">玄石 <small class="skin-card-en">Basalt</small></span>
-                  <small>哑光炭黑，苔绿标记</small>
-                </span>
-              </button>
-              <button type="button" class="skin-card" data-skin-card="dusk">
-                <span class="skin-thumb" aria-hidden="true">
-                  <span class="st-top"></span>
-                  <span class="st-body">
-                    <span class="st-side"></span>
-                    <span class="st-page"><span class="st-h"></span><span class="st-l"></span><span class="st-l short"></span></span>
-                  </span>
-                </span>
-                <span class="skin-card-info">
-                  <span class="skin-card-name">松烟 <small class="skin-card-en">Pine Ink</small></span>
-                  <small>茶褐暖墨，松脂琥珀</small>
-                </span>
-              </button>
-            </div>
-          </div>
-
-          <div class="set-group">
-            <h2>明暗模式与自动切换</h2>
-            <label class="set-toggle set-toggle-compact">
-              <input id="set-theme-follow-system" type="checkbox">
-              <span>
-                <strong>跟随系统深浅色自动切换</strong>
-                <small>开启后会随操作系统外观在下方首选浅色与深色皮肤间切换</small>
-              </span>
-            </label>
-            <div class="theme-auto-picks">
-              <label class="theme-pick-field">
-                <span>首选浅色皮肤</span>
-                <select id="set-light-skin">
-                  <option value="porcelain">青瓷 · Porcelain</option>
-                  <option value="paper">笺纸 · Cinnabar</option>
-                  <option value="editorial">刊物 · Gazette</option>
-                </select>
-              </label>
-              <label class="theme-pick-field">
-                <span>首选深色皮肤</span>
-                <select id="set-dark-skin">
-                  <option value="midnight">深靛 · Midnight</option>
-                  <option value="obsidian">玄石 · Basalt</option>
-                  <option value="dusk">松烟 · Pine Ink</option>
-                </select>
-              </label>
-            </div>
-          </div>
-
-          <div class="set-group">
-            <h2>编辑区默认字号</h2>
-            <div class="font-row">
-              <input id="set-font-size" type="range" min="12" max="28" step="0.5" aria-label="编辑区字号">
-              <span id="set-font-size-val" class="font-val">15.5</span>
-              <button id="btn-font-size-reset" type="button" class="mini-btn">恢复默认字号</button>
-            </div>
-          </div>
-
-          <div class="set-group">
-            <h2>正文默认行距</h2>
-            <div class="lh-presets set-lh-group" role="group" aria-label="正文默认行距">
-              <button type="button" class="width-preset set-lh-btn" data-set-lh="1.65">紧凑 1.65</button>
-              <button type="button" class="width-preset set-lh-btn active" data-set-lh="1.82">标准 1.82</button>
-              <button type="button" class="width-preset set-lh-btn" data-set-lh="2.0">宽松 2.0</button>
-            </div>
-          </div>
-
-          <div class="set-group">
-            <h2>正文版心宽度</h2>
-            <div class="font-row">
-              <input id="set-editor-width" type="range" min="560" max="1600" step="20" aria-label="正文版心宽度">
-              <span id="set-editor-width-val" class="font-val">适中</span>
-              <button id="btn-editor-width-reset" type="button" class="mini-btn">恢复默认</button>
-            </div>
-            <label class="set-toggle set-toggle-compact">
-              <input id="set-editor-full-width" type="checkbox">
-              <span>
-                <strong>铺满全宽</strong>
-                <small>看宽表格或大屏阅读时推荐</small>
-              </span>
-            </label>
-          </div>
-
-          <div class="set-group">
-            <h2>自定义 CSS 主题</h2>
-            <div class="theme-row">
-              <select id="set-theme-select" aria-label="已安装主题">
-                <option value="">不使用外部主题</option>
-              </select>
-              <button id="btn-theme-import" type="button" class="mini-btn">导入 .css</button>
-              <button id="btn-theme-template" type="button" class="mini-btn">新建示例模板</button>
-              <button id="btn-theme-open" type="button" class="mini-btn">导出主题 .css</button>
-              <button id="btn-theme-refresh" type="button" class="mini-btn">刷新</button>
-            </div>
-            <p id="set-theme-hint" class="muted-tip">主题叠加在当前基础皮肤之上，可随时切回内置皮肤。</p>
-          </div>
-
-          <div class="set-group">
-            <h2>附加自定义 CSS</h2>
-            <div class="css-snippets" role="group" aria-label="插入常用 CSS 代码片段">
-              <button type="button" class="mini-btn css-snippet-btn" data-css-snippet="accent">+ 改强调色</button>
-              <button type="button" class="mini-btn css-snippet-btn" data-css-snippet="line-height">+ 改行距字距</button>
-              <button type="button" class="mini-btn css-snippet-btn" data-css-snippet="bg">+ 改画布底色</button>
-              <button type="button" class="mini-btn css-snippet-btn" data-css-snippet="minimal-chrome">+ 隐藏顶栏多余按钮</button>
-            </div>
-            <textarea id="set-custom-css" class="css-editor" spellcheck="false"
-              placeholder="在这里输入自定义样式，或点击上方按钮插入示例。"></textarea>
-            <div class="set-actions">
-              <p id="set-custom-css-status" class="css-status muted-tip" role="status" aria-live="polite">停止输入后自动应用并保存。按 Ctrl+Alt+Shift+0 可重置自定义外观。</p>
-              <div class="set-actions-btns">
-                <button id="btn-custom-css-sample" type="button" class="mini-btn">填入示例</button>
-                <button id="btn-custom-css-clear" type="button" class="mini-btn">清空 CSS</button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="set-pane-writing" class="set-pane hidden">
-          <div class="set-group wing-choice">
-            <span>沉浸两翼</span>
-            <div class="lh-presets" role="group" aria-label="沉浸两翼">
-              <button type="button" data-wing="mist">晨雾</button><button type="button" data-wing="desk">书案</button>
-            </div>
-          </div>
-          <label class="set-toggle">
-            <input id="set-show-publish" type="checkbox">
-            <span>
-              <strong>在顶栏显示「发布 / 导出」按钮</strong>
-              <small>隐藏后仍可按 Ctrl+Shift+C 或 Ctrl+K 随时打开发布工作台</small>
-            </span>
-          </label>
-          <label class="set-toggle">
-            <input id="set-show-reading-time" type="checkbox" checked>
-            <span><strong>在底栏显示预计阅读时间</strong></span>
-          </label>
-          <label class="set-toggle">
-            <input id="set-focus-mode" type="checkbox">
-            <span>
-              <strong>专注模式</strong>
-              <small>只高亮当前段落，其余内容柔化淡出，打字时工具栏自动调暗</small>
-            </span>
-          </label>
-          <label class="set-toggle">
-            <input id="set-typewriter-mode" type="checkbox">
-            <span>
-              <strong>打字机模式</strong>
-              <small>当前输入行始终保持在屏幕中央</small>
-            </span>
-          </label>
-          <label class="set-toggle">
-            <input id="set-sidebar" type="checkbox">
-            <span>
-              <strong>显示左侧边栏</strong>
-              <small>文件树 / 大纲 / 全文件夹搜索</small>
-            </span>
-          </label>
-          <label class="set-toggle">
-            <input id="set-auto-save" type="checkbox" checked>
-            <span><strong>自动保存</strong><small id="set-auto-save-hint">停笔 2 秒后自动保存，未命名文档只保留草稿</small></span>
-          </label>
-          <label class="set-toggle">
-            <input id="set-restore-session" type="checkbox">
-            <span>
-              <strong>启动时恢复上次会话</strong>
-              <small>记住关闭前打开的文件夹与文档标签，下次启动自动回到上次位置</small>
-            </span>
-          </label>
-          <div class="set-group">
-            <h2 id="asset-dir-heading">图片保存目录</h2>
-            <div class="lh-presets" role="group" aria-labelledby="asset-dir-heading">
-              <button type="button" data-asset-mode="per-doc" aria-pressed="true">按文档分开</button>
-              <button type="button" data-asset-mode="shared" aria-pressed="false">同目录共用</button>
-            </div>
-            <div id="set-asset-shared" class="hidden">
-              <label for="set-asset-name">共用文件夹名</label>
-              <input id="set-asset-name" type="text" value="assets" placeholder="assets" aria-describedby="set-asset-error asset-hint">
-              <p id="set-asset-error" class="input-error" role="alert"></p>
-            </div>
-            <small id="asset-hint">仅对新插入的图片生效，不影响已有图片链接。</small>
-          </div>
-        </section>
-
-        <section id="set-pane-about" class="set-pane hidden">
-          <label class="set-toggle">
-            <input id="set-auto-update" type="checkbox">
-            <span>
-              <strong>启动后自动静默检查更新</strong>
-              <small>不会弹窗打断写作，只静默核验 GitHub Releases</small>
-            </span>
-          </label>
-          <div class="about-row">
-            <span>当前版本 <strong id="set-version">—</strong></span>
-            <button id="btn-check-update" type="button" class="secondary-btn">立即检查更新</button>
-          </div>
-          <div class="about-note">
-            <strong>本地数据与主题</strong>
-            <p>完全离线、零遥测。文档直接保存在你授权的本地文件夹中，设置、草稿、历史版本与自定义主题保存在浏览器本地存储（IndexedDB / localStorage），不上传到任何服务器。</p>
-            <button id="btn-about-open-themes" type="button" class="mini-btn">导出主题示例 .css</button>
-          </div>
-          <div class="about-note">
-            <strong>开源与支持</strong>
-            <p>Blue Editor 采用 MIT 开源协议、完全免费无广告。如果它帮你省下了写文档和读 AI 报告的时间，欢迎去 GitHub 点一颗 Star 支持作者持续迭代，或提交想法与 Issue。</p>
-            <div class="about-actions">
-              <button id="btn-about-github-star" type="button" class="mini-btn">
-                <svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.85 5.77 6.37.93-4.61 4.49 1.09 6.35L12 17.54l-5.7 3 1.09-6.35L2.78 9.7l6.37-.93L12 3z"/></svg>
-                <span>去 GitHub 点颗 Star</span>
-              </button>
-              <button id="btn-about-share" type="button" class="mini-btn">复制推荐给朋友</button>
-              <button id="btn-about-github-issue" type="button" class="mini-btn">提建议 / 反馈问题</button>
-            </div>
-          </div>
-        </section>
-      </div>
-      <div class="modal-foot settings-foot">
-        <span class="muted-tip">设置即时保存 · 随时 Ctrl+, 打开 · CSS 写坏可按 Ctrl+Alt+Shift+0 急救</span>
-        <button type="button" class="secondary-btn" data-close-dialog="settings-dialog">完成</button>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- 原生 <dialog>：简易使用说明 / 快捷键速查（跟随界面皮肤） -->
-  <dialog id="help-dialog" closedby="any" aria-labelledby="help-title">
-    <div class="modal-box modal-lg help-box">
-      <div class="modal-head">
-        <h1 id="help-title">功能说明与快捷键速查</h1>
-        <button type="button" class="icon-btn" data-close-dialog="help-dialog" aria-label="关闭">
-          <svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div class="help-toolbar">
-        <input id="help-filter" type="search" placeholder="输入关键词秒查：打字机 / PDF / 更新 / 专注…" autocomplete="off">
-        <div class="help-tabs" role="tablist">
-          <button type="button" class="htab active" data-help="write" role="tab" aria-selected="true">写作与编辑</button>
-          <button type="button" class="htab" data-help="focus" role="tab" aria-selected="false">专注与排版</button>
-          <button type="button" class="htab" data-help="publish" role="tab" aria-selected="false">发布与导出</button>
-          <button type="button" class="htab" data-help="efficiency" role="tab" aria-selected="false">效率与更新</button>
-        </div>
-      </div>
-      <div class="help-body">
-        <div id="help-pane-write" class="help-pane"></div>
-        <div id="help-pane-focus" class="help-pane hidden"></div>
-        <div id="help-pane-publish" class="help-pane hidden"></div>
-        <div id="help-pane-efficiency" class="help-pane hidden"></div>
-        <div id="help-empty" class="empty-tip hidden">没有匹配的说明，换个关键词试试</div>
-      </div>
-      <div class="help-support-bar">
-        <span>觉得 Blue Editor 顺手？欢迎到 GitHub 点个 Star，或推荐给身边写 Markdown 的朋友和同事</span>
-        <button id="help-star" type="button" class="mini-btn">给个 Star</button>
-        <button id="help-share" type="button" class="mini-btn">复制推荐文案</button>
-      </div>
-      <div class="modal-foot help-foot">
-        <span class="muted-tip">每项右侧可点「试一下 / 打开」直达功能 · F1 随时唤起</span>
-        <button type="button" class="mini-btn" data-close-dialog="help-dialog">关闭</button>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- 原生 <dialog>：导出进度框（跟随界面皮肤） -->
-  <dialog id="progress-dialog" closedby="none" aria-labelledby="prog-title">
-    <div class="modal-box progress-box">
-      <div class="prog-title" id="prog-title">正在导出 PDF</div>
-      <div class="prog-text" id="prog-text">正在准备排版…</div>
-      <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
-      <div class="prog-pct" id="prog-pct">0%</div>
-    </div>
-  </dialog>
-
-  <!-- 原生 <dialog>：通用皮肤化确认弹窗（替代 window.confirm / 三态保存确认） -->
-  <dialog id="confirm-dialog" closedby="any" aria-labelledby="confirm-title">
-    <div class="modal-box modal-sm confirm-box">
-      <div class="modal-head">
-        <h1 id="confirm-title">确认操作</h1>
-      </div>
-      <div class="confirm-body">
-        <p id="confirm-message" class="confirm-msg"></p>
-      </div>
-      <div class="modal-foot">
-        <button id="confirm-btn-cancel" type="button" class="secondary-btn" autofocus>取消</button>
-        <button id="confirm-btn-compare" type="button" class="secondary-btn hidden">查看对比</button>
-        <button id="confirm-btn-secondary" type="button" class="secondary-btn hidden">不保存</button>
-        <button id="confirm-btn-primary" type="button" class="primary-btn">确定</button>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- 原生 <dialog>：通用皮肤化输入弹窗（替代 window.prompt） -->
-  <dialog id="input-dialog" closedby="any" aria-labelledby="input-title">
-    <div class="modal-box modal-sm input-box">
-      <div class="modal-head">
-        <h1 id="input-title">输入名称</h1>
-      </div>
-      <div class="input-body">
-        <div class="field">
-          <label id="input-label" for="input-field">名称</label>
-          <input id="input-field" type="text" autocomplete="off" autofocus>
-        </div>
-        <p id="input-error" class="input-error hidden" role="alert"></p>
-      </div>
-      <div class="modal-foot">
-        <button id="input-btn-cancel" type="button" class="secondary-btn">取消</button>
-        <button id="input-btn-ok" type="button" class="primary-btn">确定</button>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- 轻提示 Toast -->
-  <div id="toast" class="toast hidden" popover="manual" role="status" aria-live="polite"></div>
-
-  <script type="module" src="/src/main.ts"></script>
-</body>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>

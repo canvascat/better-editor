@@ -1,10 +1,12 @@
 // 外部文件变更：监听引用计数、冲突决策、横幅刷新与红绿对比
 
-import { bridge, type ExternalFileChangeEvent, type ReadFileResp } from '../services/bridge';
-import { $ } from './dom';
-import { renderDiffHtml } from './historyDialog';
-import { normPath } from './paths';
-import type { DocTab } from './types';
+import { bridge, type ExternalFileChangeEvent, type ReadFileResp } from "../services/bridge";
+import { notifyTabsChanged } from "../store/tabsStore";
+import { $ } from "./dom";
+import { renderDiffHtml } from "./historyDialog";
+import { normPath } from "./paths";
+import { flushReactUpdate } from "./reactMount";
+import type { DocTab } from "./types";
 
 export type SyncTab = DocTab & {
   editRevision?: number;
@@ -36,7 +38,7 @@ export interface ExternalSyncDeps {
 let deps: ExternalSyncDeps | null = null;
 
 function d(): ExternalSyncDeps {
-  if (!deps) throw new Error('外部文件同步尚未初始化');
+  if (!deps) throw new Error("外部文件同步尚未初始化");
   return deps;
 }
 
@@ -70,37 +72,49 @@ export async function releaseWatch(path: string | null): Promise<void> {
   await bridge.unwatchFile(cur.path);
 }
 
-export type ExternalChangeAction = 'reload' | 'conflict' | 'mark-removed';
+export type ExternalChangeAction = "reload" | "conflict" | "mark-removed";
 
 /**
  * 纯决策：只有用户主动编辑过（dirty）才进入冲突态；
  * 仅磁盘文件消失只标记 externalChange，绝不冒充未保存改动。
  */
 export function decideExternalChangeAction(
-  tab: Pick<DocTab, 'dirty' | 'externalChange'>,
-  kind: ExternalFileChangeEvent['kind']
+  tab: Pick<DocTab, "dirty" | "externalChange">,
+  kind: ExternalFileChangeEvent["kind"],
 ): ExternalChangeAction {
-  if (kind === 'removed') return 'mark-removed';
-  return tab.dirty ? 'conflict' : 'reload';
+  if (kind === "removed") return "mark-removed";
+  return tab.dirty ? "conflict" : "reload";
+}
+
+let reactBannerActive = false;
+
+export function setExternalBannerReactMode(active: boolean): void {
+  reactBannerActive = active;
 }
 
 export function refreshExternalBanner(): void {
-  const banner = document.getElementById('external-change-banner');
+  if (reactBannerActive) {
+    flushReactUpdate(() => {
+      notifyTabsChanged();
+    });
+    return;
+  }
+  const banner = document.getElementById("external-change-banner");
   if (!banner) return;
   const tab = d().getActiveTab();
   const kind = tab?.externalChange;
   if (!kind) {
-    banner.classList.add('hidden');
+    banner.classList.add("hidden");
     return;
   }
-  banner.classList.remove('hidden');
+  banner.classList.remove("hidden");
   banner.dataset.kind = kind;
-  $('external-change-text').textContent =
-    kind === 'removed'
+  $("external-change-text").textContent =
+    kind === "removed"
       ? `「${tab.title}」在磁盘上已被外部移动或删除`
-      : `「${tab.title}」在外部被修改${tab.dirty ? '，当前文档有未保存改动' : '，尚未刷新'}`;
-  $('ext-btn-primary').textContent = kind === 'removed' ? '重新保存' : '加载磁盘版本';
-  $('ext-btn-diff').classList.toggle('hidden', kind === 'removed');
+      : `「${tab.title}」在外部被修改${tab.dirty ? "，当前文档有未保存改动" : "，尚未刷新"}`;
+  $("ext-btn-primary").textContent = kind === "removed" ? "重新保存" : "加载磁盘版本";
+  $("ext-btn-diff").classList.toggle("hidden", kind === "removed");
 }
 
 /** 用磁盘内容静默替换标签内容；激活标签保留当前滚动位置 */
@@ -116,8 +130,12 @@ function applyDiskContent(tab: SyncTab, file: ReadFileResp, toast: boolean): voi
   const { content } = file;
   const isActive = tab.id === d().getActiveTabId();
   const sourceMode = d().isSourceMode();
-  const srcEl = $<HTMLTextAreaElement>('source-editor');
-  const scroll = isActive ? (sourceMode ? srcEl.scrollTop : $('wysiwyg-scroll').scrollTop) : tab.scrollTop ?? 0;
+  const srcEl = $<HTMLTextAreaElement>("source-editor");
+  const scroll = isActive
+    ? sourceMode
+      ? srcEl.scrollTop
+      : $("wysiwyg-scroll").scrollTop
+    : (tab.scrollTop ?? 0);
 
   tab.content = content;
   tab.editRevision = (tab.editRevision ?? 0) + 1;
@@ -131,10 +149,10 @@ function applyDiskContent(tab: SyncTab, file: ReadFileResp, toast: boolean): voi
     if (sourceMode) {
       srcEl.value = content;
       srcEl.scrollTop = scroll;
-      $('stat-perf').textContent = '源码模式';
+      $("stat-perf").textContent = "源码模式";
     } else {
       const ms = d().setEditorMarkdown(content, scroll);
-      $('stat-perf').textContent = `渲染 ${ms} ms`;
+      $("stat-perf").textContent = `渲染 ${ms} ms`;
     }
     d().refreshWordsAndOutline();
     d().syncSplitPane();
@@ -156,8 +174,12 @@ function startRequest(tab: SyncTab) {
   const seq = reloadSeq.get(tab);
   const { path, editRevision } = tab;
   const activeId = d().getActiveTabId();
-  return () => reloadSeq.get(tab) === seq && d().getTabs().includes(tab) && tab.path === path
-    && tab.editRevision === editRevision && d().getActiveTabId() === activeId;
+  return () =>
+    reloadSeq.get(tab) === seq &&
+    d().getTabs().includes(tab) &&
+    tab.path === path &&
+    tab.editRevision === editRevision &&
+    d().getActiveTabId() === activeId;
 }
 
 async function reload(tab: SyncTab, manual: boolean): Promise<void> {
@@ -165,10 +187,10 @@ async function reload(tab: SyncTab, manual: boolean): Promise<void> {
   if (!path) return;
   const valid = startRequest(tab);
   const active = tab.id === d().getActiveTabId();
-  const markdown = () => active ? d().getCurrentMarkdown() : tab.content;
+  const markdown = () => (active ? d().getCurrentMarkdown() : tab.content);
   const before = markdown();
   const unchanged = () => valid() && (manual || !tab.dirty) && before === markdown();
-  let failure = '读取磁盘版本失败';
+  let failure = "读取磁盘版本失败";
   try {
     const res = await bridge.readTextFile(path);
     if (!unchanged()) return;
@@ -181,13 +203,13 @@ async function reload(tab: SyncTab, manual: boolean): Promise<void> {
       return;
     }
     if (res.content !== before) {
-      failure = '备份当前稿失败，已停止加载磁盘版本，正文未改动';
-      await bridge.historySnap(path, before, 'backup');
+      failure = "备份当前稿失败，已停止加载磁盘版本，正文未改动";
+      await bridge.historySnap(path, before, "backup");
       if (!unchanged()) return;
     }
-    failure = '加载磁盘版本失败';
+    failure = "加载磁盘版本失败";
     applyDiskContent(tab, res, !manual && active);
-    if (manual) d().showToast('已加载磁盘最新版本');
+    if (manual) d().showToast("已加载磁盘最新版本");
   } catch (err) {
     if (valid()) d().showToast(`「${tab.title}」${failure}：${err}`);
   }
@@ -204,9 +226,9 @@ export async function handleExternalFileChange(ev: ExternalFileChangeEvent): Pro
     tab.externalEventSeq = (tab.externalEventSeq ?? 0) + 1;
     tab.externalBlocked = true;
     const action = decideExternalChangeAction(tab, ev.kind);
-    if (action === 'mark-removed') {
+    if (action === "mark-removed") {
       // 文件已不在磁盘：只提示，绝不把用户没改过的文档标成 dirty
-      tab.externalChange = 'removed';
+      tab.externalChange = "removed";
       tab.missingOnDisk = true;
       d().renderTabBar();
       if (tab.id === d().getActiveTabId()) refreshExternalBanner();
@@ -214,15 +236,15 @@ export async function handleExternalFileChange(ev: ExternalFileChangeEvent): Pro
     }
     // 请求被打字、切页或备份失败打断时仍保留加载入口。
     tab.missingOnDisk = false;
-    tab.externalChange = 'modified';
+    tab.externalChange = "modified";
     if (tab.id === d().getActiveTabId()) refreshExternalBanner();
-    if (action === 'reload' && !tab.saveQueue) await reload(tab, false);
+    if (action === "reload" && !tab.saveQueue) await reload(tab, false);
   }
 }
 
 export async function loadDiskVersion(): Promise<void> {
   const tab = d().getActiveTab();
-  if (tab?.saveQueue) return d().showToast('正在保存，请稍后再加载');
+  if (tab?.saveQueue) return d().showToast("正在保存，请稍后再加载");
   if (tab?.path) await reload(tab, true);
 }
 
@@ -233,35 +255,40 @@ export async function showExternalConflictDiff(): Promise<void> {
   try {
     const disk = await bridge.readTextFile(tab.path);
     if (!valid()) return;
-    $('conflict-title').textContent = `「${tab.title}」外部变更对比`;
+    $("conflict-title").textContent = `「${tab.title}」外部变更对比`;
     // 红色为磁盘版本，绿色为当前未保存内容
-    renderDiffHtml($('conflict-diff'), disk.content, d().getCurrentMarkdown());
-    const dlg = $<HTMLDialogElement>('conflict-dialog');
+    renderDiffHtml($("conflict-diff"), disk.content, d().getCurrentMarkdown());
+    const dlg = $<HTMLDialogElement>("conflict-dialog");
     dlg.showModal();
-    $('conflict-btn-load').onclick = () => {
+    $("conflict-btn-load").onclick = () => {
       dlg.close();
       if (valid()) void loadDiskVersion();
-      else d().showToast('文档已变化，请重新对比');
+      else d().showToast("文档已变化，请重新对比");
     };
   } catch (err) {
     if (valid()) d().showToast(`读取磁盘版本失败：${err}`);
   }
 }
 
+export function handleExternalPrimaryAction(): void {
+  const tab = d().getActiveTab();
+  if (tab?.externalChange === "removed") void d().saveActiveTab();
+  else void loadDiskVersion();
+}
+
+export function ignoreExternalChange(): void {
+  const tab = d().getActiveTab();
+  if (!tab) return;
+  // 收起横幅不代表用户允许覆盖外部改动。
+  tab.externalBlocked = true;
+  invalidateExternalReload(tab);
+  tab.externalChange = null;
+  refreshExternalBanner();
+}
+
 export function bindExternalChangeBanner(): void {
-  $('ext-btn-primary').addEventListener('click', () => {
-    const tab = d().getActiveTab();
-    if (tab?.externalChange === 'removed') void d().saveActiveTab();
-    else void loadDiskVersion();
-  });
-  $('ext-btn-diff').addEventListener('click', () => void showExternalConflictDiff());
-  $('ext-btn-ignore').addEventListener('click', () => {
-    const tab = d().getActiveTab();
-    if (!tab) return;
-    // 收起横幅不代表用户允许覆盖外部改动。
-    tab.externalBlocked = true;
-    invalidateExternalReload(tab);
-    tab.externalChange = null;
-    refreshExternalBanner();
-  });
+  if (reactBannerActive) return;
+  $("ext-btn-primary").addEventListener("click", handleExternalPrimaryAction);
+  $("ext-btn-diff").addEventListener("click", () => void showExternalConflictDiff());
+  $("ext-btn-ignore").addEventListener("click", ignoreExternalChange);
 }

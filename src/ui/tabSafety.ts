@@ -1,20 +1,26 @@
-import type { DocTab } from './types';
-import { markdownToCleanHtml } from '../services/markdown';
+import type { DocTab } from "./types";
+import { markdownToCleanHtml } from "../services/markdown";
 
 export function sourceSelectionText(): string {
-  const id = document.activeElement?.id === 'split-source' ? 'split-source' : 'source-editor';
+  const id = document.activeElement?.id === "split-source" ? "split-source" : "source-editor";
   const field = document.getElementById(id) as HTMLTextAreaElement;
   return field.value.slice(field.selectionStart, field.selectionEnd);
 }
 
 export function sourcePlainText(markdown: string): string {
-  const tpl = document.createElement('template');
+  const tpl = document.createElement("template");
   tpl.innerHTML = markdownToCleanHtml(markdown);
-  tpl.content.querySelectorAll('br,p,h1,h2,h3,h4,h5,h6,li,pre,blockquote,div,tr').forEach(el => el.after('\n'));
-  return (tpl.content.textContent ?? '').trim();
+  tpl.content
+    .querySelectorAll("br,p,h1,h2,h3,h4,h5,h6,li,pre,blockquote,div,tr")
+    .forEach((el) => el.after("\n"));
+  return (tpl.content.textContent ?? "").trim();
 }
 
-export function syncTabSnapshot(tabs: DocTab[], activeTabId: string, read: () => { content: string; scrollTop: number }): void {
+export function syncTabSnapshot(
+  tabs: DocTab[],
+  activeTabId: string,
+  read: () => { content: string; scrollTop: number },
+): void {
   if (!activeTabId) return;
   const tab = tabs.find((t) => t.id === activeTabId);
   if (tab) Object.assign(tab, read());
@@ -28,8 +34,10 @@ export function matchesTerm(text: string, term: string, caseSensitive = false): 
 export function hitIndexForLine(markdown: string, term: string, line: number): number {
   if (!term) return 0;
   const q = term.toLowerCase();
-  let best = 0, distance = Infinity, index = 0;
-  for (const [i, text] of markdown.toLowerCase().split('\n').entries()) {
+  let best = 0,
+    distance = Infinity,
+    index = 0;
+  for (const [i, text] of markdown.toLowerCase().split("\n").entries()) {
     const delta = Math.abs(i + 1 - line);
     for (let pos = text.indexOf(q); pos >= 0; pos = text.indexOf(q, pos + q.length)) {
       if (delta < distance) {
@@ -43,10 +51,22 @@ export function hitIndexForLine(markdown: string, term: string, line: number): n
 }
 
 export function deferToDialog(e: KeyboardEvent): boolean {
-  if (!document.querySelector('dialog[open]')) return false;
-  if (!e.isComposing && e.keyCode !== 229 && (e.ctrlKey || e.metaKey) && e.altKey && e.shiftKey &&
-      (e.code === 'Digit0' || e.key === '0') && document.querySelector('#settings-dialog[open]')) return false;
-  if (e.key === 'F1' || ((e.ctrlKey || e.metaKey) && ['s', 'w', 'o', 'n', 'f', 'k', '/', '\\'].includes(e.key.toLowerCase()))) {
+  if (!document.querySelector('dialog[open], [role="dialog"][data-state="open"]')) return false;
+  if (
+    !e.isComposing &&
+    e.keyCode !== 229 &&
+    (e.ctrlKey || e.metaKey) &&
+    e.altKey &&
+    e.shiftKey &&
+    (e.code === "Digit0" || e.key === "0") &&
+    document.querySelector("#settings-dialog[open]")
+  )
+    return false;
+  if (
+    e.key === "F1" ||
+    ((e.ctrlKey || e.metaKey) &&
+      ["s", "w", "o", "n", "f", "k", "/", "\\"].includes(e.key.toLowerCase()))
+  ) {
     e.preventDefault();
   }
   return true;
