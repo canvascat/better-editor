@@ -98,6 +98,13 @@ export interface CmdPaletteState {
   openSeq: number;
 }
 
+export interface TreeContextMenuState {
+  open: boolean;
+  targetDir: string;
+  itemPath: string | null;
+  itemKind: "file" | "dir" | null;
+}
+
 export interface DialogState {
   confirm: {
     options: ConfirmDialogOptions;
@@ -115,6 +122,7 @@ export interface DialogState {
   cmd: CmdPaletteState;
   publish: PublishDialogState;
   settings: SettingsDialogState;
+  treeMenu: TreeContextMenuState;
 }
 
 function createInitialDialogState(): DialogState {
@@ -178,6 +186,12 @@ function createInitialDialogState(): DialogState {
       themeHintMessage: "主题叠加在当前基础皮肤之上，可随时切回内置皮肤。",
       openSeq: 0,
       customCssResetSeq: 0,
+    },
+    treeMenu: {
+      open: false,
+      targetDir: "",
+      itemPath: null,
+      itemKind: null,
     },
   };
 }
@@ -302,6 +316,18 @@ export function closeSettingsDialogState(): void {
   dialogStore.setState((state) => ({
     settings: { ...state.settings, open: false },
   }));
+}
+
+export function setTreeContextMenuState(patch: Partial<TreeContextMenuState>): void {
+  dialogStore.setState((state) => ({
+    treeMenu: { ...state.treeMenu, ...patch },
+  }));
+}
+
+export function resetTreeContextMenuState(): void {
+  dialogStore.setState({
+    treeMenu: { open: false, targetDir: "", itemPath: null, itemKind: null },
+  });
 }
 
 export function isConfirmOrInputDialogOpen(): boolean {

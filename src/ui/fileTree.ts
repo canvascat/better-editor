@@ -14,6 +14,12 @@ import {
   replacePathPrefix,
 } from "./paths";
 import { readWithTimeout } from "./session";
+import { flushReactUpdate } from "./reactMount";
+import {
+  dialogStore,
+  resetTreeContextMenuState,
+  setTreeContextMenuState,
+} from "../store/dialogStore";
 import {
   clearDirCache,
   deleteDirCacheEntry,
@@ -71,10 +77,6 @@ export function initFileTree(next: FileTreeDeps): void {
 let pendingResumeHandler: (() => Promise<void>) | null = null;
 let treeRequest = 0;
 let searchRequest = 0;
-
-let treeMenuTargetDir = "";
-let treeMenuItemPath: string | null = null;
-let treeMenuItemKind: "file" | "dir" | null = null;
 
 export function invalidateAssetParent(docPath: string): void {
   invalidateDirCacheBySamePath(dirname(docPath));
@@ -283,11 +285,10 @@ async function appendTreeNodes(tree: TreeRefresh, dir: string, depth: number): P
       toggleDirExpanded(item.path);
       void refreshFileTree();
     });
-    li.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    li.addEventListener("contextmenu", () => {
+      // 不拦截冒泡，交给 Radix ContextMenuTrigger 在光标位置打开右键菜单
       setTreeSelection(item.path, "dir");
-      openTreeContextMenu(e.clientX, e.clientY, item.path, item.path, "dir");
+      prepareTreeContextMenu(item.path, item.path, "dir");
     });
     ul.appendChild(li);
     if (expanded) {
@@ -319,11 +320,10 @@ async function appendTreeNodes(tree: TreeRefresh, dir: string, depth: number): P
       li.focus({ preventScroll: true });
       void d().openFileByPath(f.path);
     });
-    li.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    li.addEventListener("contextmenu", () => {
+      // 不拦截冒泡，交给 Radix ContextMenuTrigger 在光标位置打开右键菜单
       setTreeSelection(f.path, "file");
-      openTreeContextMenu(e.clientX, e.clientY, dirname(f.path), f.path, "file");
+      prepareTreeContextMenu(dirname(f.path), f.path, "file");
     });
     ul.appendChild(li);
   }
@@ -342,42 +342,51 @@ export function highlightCurrentInTree(): void {
     });
 }
 
-export function closeTreeContextMenu(): void {
-  treeMenuTargetDir = "";
-  treeMenuItemPath = null;
-  treeMenuItemKind = null;
-  $("tree-context-menu").classList.add("hidden");
-}
-
-export function openTreeContextMenu(
-  x: number,
-  y: number,
+export function prepareTreeContextMenu(
   targetDir: string,
   itemPath: string | null,
   itemKind: "file" | "dir" | null,
 ): void {
-  treeMenuTargetDir = targetDir;
-  treeMenuItemPath = itemPath;
-  treeMenuItemKind = itemKind;
+  flushReactUpdate(() => {
+    setTreeContextMenuState({ targetDir, itemPath, itemKind });
+  });
+}
 
-  const menu = $("tree-context-menu");
-  const hasItem = Boolean(itemPath && itemKind);
-  menu
-    .querySelectorAll<HTMLElement>('[data-tree-act="rename"], [data-tree-act="delete"]')
-    .forEach((btn) => {
-      btn.classList.toggle("hidden", !hasItem);
-    });
-  const seps = menu.querySelectorAll<HTMLElement>(".ctx-sep");
-  if (seps[1]) seps[1].classList.toggle("hidden", !hasItem);
+export function closeTreeContextMenu(): void {
+  const wasOpen = dialogStore.getState().treeMenu.open;
+  flushReactUpdate(() => {
+    resetTreeContextMenuState();
+    if (wasOpen) {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: false }));
+    }
+  });
+}
 
-  menu.style.visibility = "hidden";
-  menu.classList.remove("hidden");
-  const rect = menu.getBoundingClientRect();
-  const left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8));
-  const top = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8));
-  menu.style.left = `${left}px`;
-  menu.style.top = `${top}px`;
-  menu.style.visibility = "";
+export function openTreeContextMenu(
+  _x: number,
+  _y: number,
+  targetDir: string,
+  itemPath: string | null,
+  itemKind: "file" | "dir" | null,
+): void {
+  prepareTreeContextMenu(targetDir, itemPath, itemKind);
+}
+
+export async function runTreeContextMenuAction(
+  act: "new-file" | "new-dir" | "rename" | "delete",
+): Promise<void> {
+  const { targetDir: rawDir, itemPath, itemKind } = dialogStore.getState().treeMenu;
+  const targetDir = rawDir || workspaceStore.getState().workspaceDir || "";
+  closeTreeContextMenu();
+  if (act === "new-file") {
+    if (targetDir) await startInlineTreeCreate("file", targetDir);
+  } else if (act === "new-dir") {
+    if (targetDir) await startInlineTreeCreate("dir", targetDir);
+  } else if (act === "rename") {
+    if (itemPath && itemKind) startInlineTreeRename(itemPath, itemKind);
+  } else if (act === "delete") {
+    if (itemPath && itemKind) await deleteTreeItem(itemPath, itemKind);
+  }
 }
 
 export async function startInlineTreeCreate(
@@ -797,39 +806,7 @@ export function bindFileTreeEvents(): void {
 
   const fileTreeEl = $("file-tree");
   const paneFilesEl = $("pane-files");
-  paneFilesEl.addEventListener("contextmenu", (e) => {
-    if ((e.target as HTMLElement | null)?.closest("#file-tree li[data-path], .pane-head")) return;
-    const root = workspaceStore.getState().workspaceDir;
-    if (!root) return;
-    e.preventDefault();
-    openTreeContextMenu(e.clientX, e.clientY, root, null, null);
-  });
   paneFilesEl.addEventListener("scroll", closeTreeContextMenu);
-
-  const treeCtxMenu = $("tree-context-menu");
-  treeCtxMenu.querySelectorAll<HTMLElement>("[data-tree-act]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const act = btn.dataset.treeAct;
-      const targetDir = treeMenuTargetDir || workspaceStore.getState().workspaceDir || "";
-      const itemPath = treeMenuItemPath;
-      const itemKind = treeMenuItemKind;
-      closeTreeContextMenu();
-      if (act === "new-file") {
-        if (targetDir) await startInlineTreeCreate("file", targetDir);
-      } else if (act === "new-dir") {
-        if (targetDir) await startInlineTreeCreate("dir", targetDir);
-      } else if (act === "rename") {
-        if (itemPath && itemKind) startInlineTreeRename(itemPath, itemKind);
-      } else if (act === "delete") {
-        if (itemPath && itemKind) await deleteTreeItem(itemPath, itemKind);
-      }
-    });
-  });
-
-  document.addEventListener("click", (e) => {
-    if (treeCtxMenu.classList.contains("hidden")) return;
-    if (!treeCtxMenu.contains(e.target as Node)) closeTreeContextMenu();
-  });
   window.addEventListener("blur", closeTreeContextMenu);
   fileTreeEl.addEventListener("keydown", (e) => {
     if ((e.target as HTMLElement | null)?.closest(".tree-inline-input")) return;

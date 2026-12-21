@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { appendTabRecord, dialogStore, setActiveTabId, tabsStore } from "@/store";
+import {
+  appendTabRecord,
+  dialogStore,
+  setActiveTabId,
+  setWorkspaceRoot,
+  tabsStore,
+  workspaceStore,
+} from "@/store";
+import { closeTreeContextMenu, prepareTreeContextMenu } from "@/ui/fileTree";
 import { flushReactUpdate } from "@/ui/reactMount";
 import { setAppShellHandlers } from "../appShellHandlers";
 import { isAppMounted, mountApp, unmountApp } from "../mountApp";
@@ -8,10 +16,12 @@ import { ensureAppDialogsMounted, unmountAppDialogs } from "../mountAppDialogs";
 beforeEach(() => {
   tabsStore.reset();
   dialogStore.reset();
+  workspaceStore.reset();
   document.body.replaceChildren();
 });
 
 afterEach(() => {
+  closeTreeContextMenu();
   unmountAppDialogs();
   unmountApp();
   document.body.replaceChildren();
@@ -36,7 +46,6 @@ describe("App single-root shell", () => {
       "editor-mount",
       "source-editor",
       "statusbar",
-      "tree-context-menu",
       "toast",
     ]) {
       expect(document.getElementById(id), `#${id}`).not.toBeNull();
@@ -88,5 +97,42 @@ describe("App single-root shell", () => {
     expect(onExternalPrimary).toHaveBeenCalledOnce();
     expect(onExternalDiff).toHaveBeenCalledOnce();
     expect(onExternalIgnore).toHaveBeenCalledOnce();
+  });
+
+  it("opens shadcn ContextMenu on right-click and toggles item actions", () => {
+    mountApp();
+    flushReactUpdate(() => {
+      setWorkspaceRoot("/notes");
+    });
+
+    const paneFiles = document.getElementById("pane-files")!;
+    flushReactUpdate(() => {
+      paneFiles.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    const emptyMenu = document.getElementById("tree-context-menu");
+    expect(emptyMenu).not.toBeNull();
+    expect(emptyMenu!.querySelector('[data-tree-act="new-file"]')).not.toBeNull();
+    expect(emptyMenu!.querySelector('[data-tree-act="rename"]')).toBeNull();
+    expect(emptyMenu!.querySelector('[data-tree-act="delete"]')).toBeNull();
+
+    closeTreeContextMenu();
+    expect(document.getElementById("tree-context-menu")).toBeNull();
+
+    // 右键文件节点时显示重命名与删除
+    const fileItem = document.createElement("li");
+    fileItem.dataset.path = "/notes/a.md";
+    fileItem.dataset.kind = "file";
+    document.getElementById("file-tree")!.appendChild(fileItem);
+    prepareTreeContextMenu("/notes", "/notes/a.md", "file");
+    flushReactUpdate(() => {
+      fileItem.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    const itemMenu = document.getElementById("tree-context-menu");
+    expect(itemMenu).not.toBeNull();
+    expect(itemMenu!.querySelector('[data-tree-act="rename"]')).not.toBeNull();
+    expect(itemMenu!.querySelector('[data-tree-act="delete"]')).not.toBeNull();
+
+    closeTreeContextMenu();
+    expect(document.getElementById("tree-context-menu")).toBeNull();
   });
 });

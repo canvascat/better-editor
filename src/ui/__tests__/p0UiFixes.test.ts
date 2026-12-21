@@ -28,6 +28,7 @@ import {
   initPublishDialog,
   openPublishDialog,
 } from "../publishDialog";
+import { flushReactUpdate } from "../reactMount";
 import { normalizeSession } from "../session";
 import type { DocTab } from "../types";
 
@@ -241,12 +242,14 @@ describe("H3 工作区切换和删除", () => {
     $("file-tree").querySelector<HTMLElement>('[data-kind="dir"]')!.click();
     expect(list).toHaveBeenLastCalledWith("/A/sub");
     expectFiles("/A/same.md");
-    $("file-tree")
-      .querySelector('[data-kind="file"]')!
-      .dispatchEvent(new MouseEvent("contextmenu"));
-    expect($("tree-context-menu").classList.contains("hidden")).toBe(false);
+    flushReactUpdate(() => {
+      $("file-tree")
+        .querySelector('[data-kind="file"]')!
+        .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    expect(document.getElementById("tree-context-menu")).not.toBeNull();
     const next = setWorkspaceDir("/B");
-    expect($("tree-context-menu").classList.contains("hidden")).toBe(true);
+    expect(document.getElementById("tree-context-menu")).toBeNull();
     expectFiles();
     await next;
     sub.resolve(entries("/A/sub", ["stale.md"]));
