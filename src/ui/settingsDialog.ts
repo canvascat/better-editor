@@ -29,6 +29,7 @@ export interface SettingsDialogDeps {
   getSettings: () => AppSettings;
   patchSettings?: (patch: Partial<AppSettings>) => void;
   onAutoSaveChange: () => void;
+  onSoftLineBreaksChange?: (on: boolean) => void;
   onRestoreSessionChange: (on: boolean) => void;
   showToast: (msg: string) => void;
   // 字号 / 行距 / 版心仍由 main 持有
@@ -82,6 +83,16 @@ function flushIfOpen(fn: () => void): void {
   } else {
     fn();
   }
+}
+
+export function syncSoftLineBreaksControls(on: boolean): void {
+  const inp = document.getElementById("set-soft-line-breaks") as HTMLInputElement | null;
+  if (inp) inp.checked = on;
+  document.getElementById("btn-soft-line-breaks")?.setAttribute("aria-checked", String(on));
+}
+
+export function setSoftLineBreaks(on: boolean): void {
+  d().onSoftLineBreaksChange?.(on);
 }
 
 export function setReadingTime(show: boolean) {

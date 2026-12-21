@@ -49,6 +49,9 @@ function setup(text = md) {
   });
   host.setMarkdown(text);
   const { editor } = host;
+  // jsdom 没有文字布局，记录 ProseMirror 的滚动请求，实际位置在浏览器里验证。
+  const scrollToCaret = vi.fn(() => true);
+  editor.view.setProps({ handleScrollToSelection: scrollToCaret });
   const dom = editor.view.dom;
   const pre = dom.querySelector("pre")!;
   const toggle = dom.querySelector<HTMLButtonElement>(".blue-diagram-toggle");

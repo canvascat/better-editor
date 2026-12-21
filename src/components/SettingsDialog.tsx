@@ -48,6 +48,7 @@ import {
   handleTypewriterModeChange,
   setAutoSave,
   setReadingTime,
+  setSoftLineBreaks,
   switchSettingsTab,
 } from "@/ui/settingsDialog";
 import {
@@ -181,6 +182,7 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
   const customCssRef = useRef<HTMLTextAreaElement | null>(null);
   const showPublishRef = useRef<HTMLInputElement | null>(null);
   const showReadingRef = useRef<HTMLInputElement | null>(null);
+  const softBreaksRef = useRef<HTMLInputElement | null>(null);
   const focusRef = useRef<HTMLInputElement | null>(null);
   const typewriterRef = useRef<HTMLInputElement | null>(null);
   const sidebarRef = useRef<HTMLInputElement | null>(null);
@@ -216,6 +218,7 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
     if (showPublishRef.current)
       showPublishRef.current.checked = settings.showPublishButton !== false;
     if (showReadingRef.current) showReadingRef.current.checked = settings.showReadingTime !== false;
+    if (softBreaksRef.current) softBreaksRef.current.checked = settings.softLineBreaks !== false;
     if (focusRef.current) focusRef.current.checked = focusMode;
     if (typewriterRef.current) typewriterRef.current.checked = typewriterMode;
     if (sidebarRef.current) sidebarRef.current.checked = sidebarOpen;
@@ -306,6 +309,9 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
     );
     listen(showReadingRef.current, "change", () =>
       setReadingTime(Boolean(showReadingRef.current?.checked)),
+    );
+    listen(softBreaksRef.current, "change", () =>
+      setSoftLineBreaks(Boolean(softBreaksRef.current?.checked)),
     );
     listen(focusRef.current, "change", () =>
       handleFocusModeChange(Boolean(focusRef.current?.checked)),
@@ -710,6 +716,13 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
             inputRef={showReadingRef}
             defaultChecked={settings.showReadingTime !== false}
             title="在底栏显示预计阅读时间"
+          />
+          <SettingsToggle
+            id="set-soft-line-breaks"
+            inputRef={softBreaksRef}
+            defaultChecked={settings.softLineBreaks !== false}
+            title="单回车直接换行"
+            description="和 Typora 一样，段落里按一次回车就换行显示。关闭后按标准 Markdown 合并成一段。富文本里按 Shift+Enter 始终换行。"
           />
           <SettingsToggle
             id="set-focus-mode"

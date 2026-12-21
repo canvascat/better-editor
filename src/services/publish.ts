@@ -26,8 +26,19 @@ import CellExtension from "@tiptap/extension-table-cell";
 import HeaderExtension from "@tiptap/extension-table-header";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
-import { MathInline, MathBlock, Callout, RawHtmlBlock } from "../editor/extensions";
-import { isAllowedImage, markdownToCleanHtml, markdownToEditorHtml } from "./markdown";
+import {
+  MathInline,
+  MathBlock,
+  Callout,
+  RawHtmlBlock,
+  LineBreakDisplay,
+} from "../editor/extensions";
+import {
+  isAllowedImage,
+  markdownToCleanHtml,
+  markdownToEditorHtml,
+  renderRawHtmlPreview,
+} from "./markdown";
 import { isMermaidLanguage } from "./mermaid";
 import { findMermaidBlocks } from "./mermaidDom";
 import {
@@ -50,6 +61,17 @@ interface StyleRule {
 
 const TEXT_LAYOUT = "box-sizing:border-box;max-width:100%;overflow-wrap:break-word";
 const PUBLISH_LAYOUT: StyleRule[] = [
+  { s: "blockquote", c: "padding:10px 14px;margin:14px 0;border-radius:0 6px 6px 0" },
+  { s: "blockquote > p", c: "color:inherit;margin:.35em 0" },
+  {
+    s: "blockquote blockquote",
+    c: "background:transparent;border-left-width:2px;padding:.25em 0 .25em .75em;margin:.55em 0;border-radius:0",
+  },
+  { s: ".callout-box", c: "background:#f4f7fa;padding:10px 14px;margin:14px 0;border-radius:6px" },
+  { s: ".callout-head", c: "font-weight:600;color:#405a75;font-size:13px;margin-bottom:6px" },
+  { s: '.callout-box[data-kind="tip"] > .callout-head', c: "color:#3c7361" },
+  { s: '.callout-box[data-kind="warning"] > .callout-head', c: "color:#89581b" },
+  { s: '.callout-box[data-kind="important"] > .callout-head', c: "color:#74568c" },
   { s: "p,li,blockquote,a", c: TEXT_LAYOUT },
   { s: "table", c: "border-collapse:collapse;width:100%;margin:0;font-size:14px" },
   { s: "th,td", c: "box-sizing:content-box;min-width:8em;overflow-wrap:anywhere" },
@@ -74,7 +96,7 @@ const PUBLISH_THEMES: Record<PublishThemeKey, { name: string; rules: StyleRule[]
       { s: "p", c: "font-size:15px;line-height:1.85;color:#27272a;margin:12px 0" },
       {
         s: "blockquote",
-        c: "border-left:4px solid #3b82f6;background:#eff6ff;color:#475569;padding:10px 14px;margin:14px 0;border-radius:0 6px 6px 0",
+        c: "border-left:3px solid #3b82f6;background:#eff6ff;color:#475569",
       },
       {
         s: "pre",
@@ -109,7 +131,7 @@ const PUBLISH_THEMES: Record<PublishThemeKey, { name: string; rules: StyleRule[]
       { s: "p", c: "font-size:15px;line-height:1.88;color:#1f2937;margin:12px 0" },
       {
         s: "blockquote",
-        c: "border-left:3px solid #6b7280;background:#f9fafb;color:#4b5563;padding:10px 14px;margin:14px 0",
+        c: "border-left:3px solid #6b7280;background:#f9fafb;color:#4b5563",
       },
       {
         s: "pre",
@@ -143,7 +165,7 @@ const PUBLISH_THEMES: Record<PublishThemeKey, { name: string; rules: StyleRule[]
       { s: "p", c: "font-size:15px;line-height:1.85;color:#1e293b;margin:12px 0" },
       {
         s: "blockquote",
-        c: "border-left:4px solid #14b8a6;background:#f0fdfa;color:#334155;padding:10px 14px;margin:14px 0",
+        c: "border-left:3px solid #14b8a6;background:#f0fdfa;color:#334155",
       },
       {
         s: "pre",
@@ -168,9 +190,10 @@ export function buildPlatformHtml(
   markdown: string,
   platform: PublishPlatform,
   themeKey: PublishThemeKey,
+  softLineBreaks?: boolean,
 ): { html: string; plain: string; localImgCount: number; refCount: number } {
   const host = document.createElement("div");
-  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true });
+  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true, softLineBreaks });
 
   return formatPlatformHost(host, platform, themeKey);
 }
@@ -184,9 +207,10 @@ export function buildPlatformArticle(
   platform: PublishPlatform,
   themeKey: PublishThemeKey,
   signal?: AbortSignal,
+  softLineBreaks?: boolean,
 ): PlatformArticle | Promise<PlatformArticle> {
   const host = document.createElement("div");
-  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true });
+  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true, softLineBreaks });
   const blocks = findMermaidBlocks(host);
   if (!blocks.length) return formatPlatformHost(host, platform, themeKey);
   return platformDiagramImages(blocks, signal).then((generated) => {
@@ -266,7 +290,12 @@ function formatPlatformHost(
   if (platform === "wechat") {
     host.querySelectorAll("a").forEach((a) => {
       const href = a.getAttribute("href") || "";
-      const txt = document.createTextNode(a.textContent || "");
+      const txt = document.createDocumentFragment();
+      const walker = document.createTreeWalker(a, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeType === Node.TEXT_NODE) txt.append(node.textContent || "");
+        else if (node.nodeName === "BR") txt.append(document.createElement("br"));
+      }
       if (!/^https?:/i.test(href)) {
         a.replaceWith(txt);
         return;
@@ -279,20 +308,8 @@ function formatPlatformHost(
     });
   }
 
-  // 公众号代码块保留空白换行，避免后台剥离 white-space
-  const fallbackCode: Element[] = [];
-  const formatCode = (c: Element) => {
-    c.innerHTML = c.innerHTML.replace(/\n/g, "<br>").replace(/ {2}/g, " &nbsp;");
-  };
-  if (platform === "wechat") {
-    const diagrams = new Set(generated ? findMermaidBlocks(host).map((block) => block.pre) : []);
-    host.querySelectorAll("pre code").forEach((c) => {
-      const pre = c.parentElement as HTMLPreElement;
-      if (generated?.has(pre)) return;
-      if (diagrams.has(pre)) fallbackCode.push(c);
-      else formatCode(c);
-    });
-  }
+  // 先保留源码中的空格和换行，生成纯文本后再为公众号转换代码块。
+  const wechatCode = platform === "wechat" ? [...host.querySelectorAll("pre code")] : [];
 
   if (refs.length) {
     const sec = document.createElement("section");
@@ -308,19 +325,30 @@ function formatPlatformHost(
   }
 
   // 用户图片已过滤，纯文本仍需保留图表源码。
-  const plain = host.textContent || "";
-  fallbackCode.forEach(formatCode);
+  const plainCopy = host.cloneNode(true) as HTMLElement;
+  plainCopy.querySelectorAll("br").forEach((br) => {
+    const next = br.nextSibling;
+    if (next?.nodeType === Node.TEXT_NODE && next.nodeValue?.startsWith("\n"))
+      next.nodeValue = next.nodeValue.slice(1);
+    br.replaceWith("\n");
+  });
+  const plain = plainCopy.textContent || "";
+  wechatCode.forEach((code) => {
+    if (generated?.has(code.parentElement as HTMLPreElement)) return;
+    code.innerHTML = code.innerHTML.replace(/\n/g, "<br>").replace(/ {2}/g, " &nbsp;");
+  });
   generated?.forEach((img, pre) => pre.replaceWith(img));
   const theme = PUBLISH_THEMES[themeKey] || PUBLISH_THEMES.blue;
   for (const rule of [...theme.rules, ...PUBLISH_LAYOUT]) {
     host.querySelectorAll(rule.s).forEach((el) => {
-      (el as HTMLElement).style.cssText += ";" + rule.c;
+      (el as HTMLElement).style.cssText += " " + rule.c;
     });
   }
 
   host.querySelectorAll("*").forEach((el) => {
     el.removeAttribute("class");
     el.removeAttribute("id");
+    el.removeAttribute("data-kind");
   });
 
   const html =
@@ -727,7 +755,11 @@ async function wordImage(n: JSONContent, path: string | null): Promise<ImageRun 
   }
 }
 
-function runsFromInline(images: Map<JSONContent, ImageRun | TextRun>, nodes?: JSONContent[]) {
+function runsFromInline(
+  images: Map<JSONContent, ImageRun | TextRun>,
+  nodes?: JSONContent[],
+  softLineBreaks?: boolean,
+) {
   const runs: (TextRun | ImageRun)[] = [];
   for (const n of nodes || []) {
     if (n.type === "image") {
@@ -735,7 +767,9 @@ function runsFromInline(images: Map<JSONContent, ImageRun | TextRun>, nodes?: JS
       continue;
     }
     if (n.type === "hardBreak") {
-      runs.push(new TextRun({ break: 1 }));
+      runs.push(
+        n.attrs?.soft === true && !softLineBreaks ? new TextRun(" ") : new TextRun({ break: 1 }),
+      );
       continue;
     }
     if (n.type === "mathInline") {
@@ -774,11 +808,13 @@ const HEADING_LEVELS: Record<number, (typeof HeadingLevel)[keyof typeof HeadingL
 export async function exportDocxBytes(
   input: JSONContent | string,
   path: string | null = null,
+  softLineBreaks?: boolean,
 ): Promise<Uint8Array> {
   const docJson =
     typeof input === "string"
       ? generateJSON(markdownToEditorHtml(input), [
           StarterKit,
+          LineBreakDisplay,
           ImageExtension.configure({ inline: true, allowBase64: true }),
           TableExtension,
           RowExtension,
@@ -804,7 +840,7 @@ export async function exportDocxBytes(
     for (const child of node.content || []) await loadImages(child);
   }
   await loadImages(docJson);
-  const children = wordBlocks(docJson, images, diagrams);
+  const children = wordBlocks(docJson, images, diagrams, softLineBreaks);
   const doc = new Document({ sections: [{ children }] });
   const blob = await Packer.toBlob(doc);
   return new Uint8Array(await blob.arrayBuffer());
@@ -856,10 +892,18 @@ function wordBlocks(
   parent: JSONContent,
   images: Map<JSONContent, ImageRun | TextRun>,
   diagrams: Map<JSONContent, WordDiagram>,
+  softLineBreaks?: boolean,
   depth = 0,
   prefix = "",
   containerWidth = wordWidth,
+  inQuote = false,
 ) {
+  const quoteStyle = inQuote
+    ? {
+        shading: { type: ShadingType.CLEAR, fill: "F4F6F9" },
+        border: { left: { style: BorderStyle.SINGLE, size: 18, color: "71839A" } },
+      }
+    : {};
   const children: Array<Paragraph | Table> = [];
   const indent = depth ? { left: depth * 360 } : undefined;
   for (const n of parent.content || []) {
@@ -872,7 +916,8 @@ function wordBlocks(
         new Paragraph({
           heading: HEADING_LEVELS[lv],
           indent,
-          children: [...marker, ...runsFromInline(images, n.content)],
+          ...quoteStyle,
+          children: [...marker, ...runsFromInline(images, n.content, softLineBreaks)],
           spacing: { before: 240, after: 120 },
         }),
       );
@@ -880,15 +925,24 @@ function wordBlocks(
       children.push(
         new Paragraph({
           indent,
-          children: [...marker, ...runsFromInline(images, n.type === "image" ? [n] : n.content)],
+          ...(n.type === "paragraph" ? quoteStyle : {}),
+          children: [
+            ...marker,
+            ...runsFromInline(images, n.type === "image" ? [n] : n.content, softLineBreaks),
+          ],
           spacing: { after: 140, line: 340 },
         }),
       );
     } else if (n.type === "rawHtmlBlock") {
       const raw = n.attrs?.raw || n.attrs?.rawHtml || "";
-      for (const [index, paragraph] of wordHtmlParagraphs(raw).entries()) {
+      const html =
+        softLineBreaks !== undefined && /^\s*<details\b/i.test(raw)
+          ? renderRawHtmlPreview(raw, undefined, softLineBreaks)
+          : raw;
+      for (const [index, paragraph] of wordHtmlParagraphs(html).entries()) {
         children.push(
           new Paragraph({
+            ...quoteStyle,
             indent,
             children: [...(index === 0 ? marker : []), new TextRun(paragraph)],
             spacing: { after: 140, line: 340 },
@@ -935,7 +989,18 @@ function wordBlocks(
         }),
       );
     } else if (n.type === "blockquote" || n.type === "callout") {
-      children.push(...wordBlocks(n, images, diagrams, depth + 1, "", containerWidth));
+      children.push(
+        ...wordBlocks(
+          n,
+          images,
+          diagrams,
+          softLineBreaks,
+          depth + 1,
+          "",
+          containerWidth,
+          n.type === "blockquote",
+        ),
+      );
     } else if (n.type === "bulletList" || n.type === "orderedList" || n.type === "taskList") {
       (n.content || []).forEach((li, idx) => {
         const prefix =
@@ -946,7 +1011,18 @@ function wordBlocks(
                 ? "☑ "
                 : "☐ "
               : "• ";
-        children.push(...wordBlocks(li, images, diagrams, depth + 1, prefix, containerWidth));
+        children.push(
+          ...wordBlocks(
+            li,
+            images,
+            diagrams,
+            softLineBreaks,
+            depth + 1,
+            prefix,
+            containerWidth,
+            inQuote,
+          ),
+        );
       });
     } else if (n.type === "table") {
       const rows = (n.content || []).map(
@@ -954,7 +1030,7 @@ function wordBlocks(
           new TableRow({
             children: (row.content || []).map((cell) => {
               const cellWidth = Math.floor(available / row.content!.length) - 16;
-              const blocks = wordBlocks(cell, images, diagrams, 0, "", cellWidth);
+              const blocks = wordBlocks(cell, images, diagrams, softLineBreaks, 0, "", cellWidth);
               return new TableCell({
                 shading: rIdx === 0 ? { type: ShadingType.CLEAR, fill: "EFF6FF" } : undefined,
                 children: blocks.length ? blocks : [new Paragraph("")],
@@ -988,13 +1064,21 @@ function wordBlocks(
 
 // ---------- 单文件自包含 HTML 导出 ----------
 
+const quoteCss = `
+  blockquote { margin: 1.15em 0; padding: .7em 1em; border-left: 3px solid #71839A; background: #F4F6F9; color: #344054; border-radius: 0 6px 6px 0; overflow-wrap: anywhere; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  blockquote blockquote { margin: .55em 0; padding: .25em 0 .25em .75em; border-left-width: 2px; border-radius: 0; background: transparent; }
+  blockquote > p { margin: .35em 0; }
+  blockquote > :first-child { margin-top: 0; }
+  blockquote > :last-child { margin-bottom: 0; }`;
+
 export async function buildStandaloneHtml(
   title: string,
   markdown: string,
   docPath: string | null,
+  softLineBreaks?: boolean,
 ): Promise<string> {
   const host = document.createElement("div");
-  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true });
+  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true, softLineBreaks });
   await embedDiagramSvgs(host, "html", Date.now());
   const mathStyle = host.querySelector(".katex")
     ? `${await collectInlineKatexCss()}\n.katex { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }`
@@ -1033,8 +1117,7 @@ export async function buildStandaloneHtml(
   pre { background: #f6f8fb; border: 1px solid #e5e9f0; border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: Consolas, Menlo, monospace; font-size: 13.5px; }
   code { overflow-wrap: anywhere; background: #f3f5fa; padding: 2px 5px; border-radius: 4px; font-family: Consolas, Menlo, monospace; font-size: 0.9em; }
   pre code { white-space: pre; overflow-wrap: normal; background: transparent; padding: 0; }
-  /* 普通引用：书刊式灰线 + 透明底，与编辑器一致 */
-  blockquote { border-left: 2.5px solid #d4dbe4; background: transparent; margin: 14px 0; padding: 0.45em 1.05em; color: #535862; }
+  ${quoteCss}
   /* Callout：与编辑器一致的细框柔底 + 圆点标签 */
   .callout-box { --callout-tone: #4a6485; margin: 14px 0; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--callout-tone) 20%, #e8ecf1); border-radius: 8px; background: color-mix(in srgb, var(--callout-tone) 5%, #f7f8fa); }
   .callout-box[data-kind="note"] { --callout-tone: #4a6485; }
@@ -1111,11 +1194,19 @@ export async function buildPrintHtml(
   markdown: string,
   docPath: string | null,
   editorDom?: HTMLElement | null,
+  softLineBreaks?: boolean,
 ): Promise<string> {
   const host = document.createElement("div");
   let useMarkdown = !editorDom;
   if (editorDom) {
     host.innerHTML = editorDom.innerHTML;
+    host
+      .querySelectorAll(".ProseMirror-trailingBreak, .ProseMirror-separator")
+      .forEach((el) => el.remove());
+    host.querySelectorAll('br[data-blue-soft="1"],span[data-blue-soft="1"]').forEach((el) => {
+      const show = softLineBreaks ?? el.tagName === "BR";
+      el.replaceWith(show ? document.createElement("br") : " ");
+    });
     for (const shell of host.querySelectorAll('.code-block-wrap[data-blue-diagram="mermaid"]')) {
       const original = shell.querySelector(":scope > pre > code");
       if (!original) {
@@ -1139,7 +1230,8 @@ export async function buildPrintHtml(
       .querySelectorAll("[contenteditable]")
       .forEach((el) => el.removeAttribute("contenteditable"));
   }
-  if (useMarkdown) host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true });
+  if (useMarkdown)
+    host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true, softLineBreaks });
   await embedDiagramSvgs(host, "print", Date.now());
   host.querySelectorAll("table, col, th, td").forEach((el) => {
     el.removeAttribute("width");
@@ -1222,9 +1314,7 @@ export async function buildPrintHtml(
   .code-block-wrap { margin: 0.9em 0; border: 1px solid #e2e8f0; border-radius: 6px; background: #f8fafc; overflow: hidden; break-inside: avoid; page-break-inside: avoid; }
   pre { margin: 0; padding: 12px 14px; font-family: "JetBrains Mono", Consolas, Menlo, monospace; font-size: 12.5px; line-height: 1.62; white-space: pre-wrap; word-break: break-word; background: #f8fafc; }
   pre code { background: transparent; padding: 0; font-size: inherit; }
-  /* 普通引用：书刊式灰线 + 透明底，与编辑器一致 */
-  blockquote { margin: 0.9em 0; padding: 0.45em 1.05em; border-left: 2.5px solid #d4dbe4; background: transparent; color: #535862; border-radius: 0; break-inside: avoid; }
-  blockquote p { margin: 0.2em 0; }
+  ${quoteCss}
   /* Callout：四边等宽细框 + 低饱和柔底 + 柔和圆点标签，与编辑器审美统一 */
   .callout-box { --callout-tone: #4a6485; margin: 0.9em 0; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--callout-tone) 20%, #e8ecf1); border-radius: 6px; background: color-mix(in srgb, var(--callout-tone) 5%, #f7f8fa); break-inside: avoid; }
   .callout-box[data-kind="note"] { --callout-tone: #4a6485; }

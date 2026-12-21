@@ -6,6 +6,7 @@ import "./styles/shadcn.css";
 import "./styles/app.css";
 
 import { createBlueEditor } from "./editor/createEditor";
+import { refreshLineBreakDisplay } from "./editor/extensions";
 import {
   bridge,
   isMac,
@@ -98,6 +99,7 @@ import {
   initSettingsDialog,
   openSettingsDialog,
   setCachedAppVersion,
+  syncSoftLineBreaksControls,
   type SettingsDialogDeps,
 } from "./ui/settingsDialog";
 import {
@@ -240,7 +242,27 @@ function showToast(msg: string): void {
 
 // ---------- 挂载单一 React 根组件并初始化编辑器 ----------
 mountApp();
+function getSoftLineBreaks(): boolean {
+  return getSettings().softLineBreaks !== false;
+}
+let pendingLineBreakRefresh = false;
+function applyLineBreakDisplay(): void {
+  const on = getSoftLineBreaks();
+  syncSoftLineBreaksControls(on);
+  pendingLineBreakRefresh = composing;
+  if (composing) return;
+  refreshLineBreakDisplay(blueEd.editor, on);
+  if (getViewState().splitOpen && getViewState().sourceMode) syncSplitPane();
+}
+function setSoftLineBreaks(on: boolean): void {
+  if (on === getSoftLineBreaks()) return;
+  patchSettings({ softLineBreaks: on });
+  applyLineBreakDisplay();
+  void bridge.settingsSet({ softLineBreaks: on }).catch(() => showToast("没能保存设置，请重试"));
+}
+
 const blueEd = createBlueEditor({
+  getSoftLineBreaks,
   element: $("editor-mount"),
   scrollContainer: $("wysiwyg-scroll"),
   slashMenuEl: $("slash-menu"),
@@ -560,6 +582,7 @@ function bindStage() {
 
 // 弹窗模块只拿到 getter / 动作，不反向依赖本文件
 initPublishDialog({
+  getSoftLineBreaks,
   getMarkdown: committedMarkdown,
   getActiveTab: () => getActiveTab() ?? { title: "未命名.md", path: null },
   getSelectionText: () => {
@@ -760,6 +783,7 @@ initFindAndCmd({
 
 initSettingsDialog({
   onAutoSaveChange: () => getTabs().forEach(scheduleAuto),
+  onSoftLineBreaksChange: setSoftLineBreaks,
   setImmersiveWing,
   onRestoreSessionChange,
   getSettings,
@@ -2048,7 +2072,11 @@ function syncSplitPane(): void {
     if (src.value !== md) src.value = md;
   } else {
     const path = getActiveTab()?.path ?? null;
-    const rendered = renderSplitPreview(md, (raw) => resolveImageDisplaySrc(raw, path));
+    const rendered = renderSplitPreview(
+      md,
+      (raw) => resolveImageDisplaySrc(raw, path),
+      getSoftLineBreaks(),
+    );
     anchors = rendered.anchors;
     const tabId = getActiveTabId();
     const next: SplitDiagrams = prepareSplitDiagrams(rendered.fragment, anchors, splitDiagrams, {
@@ -2285,6 +2313,10 @@ function bindEvents(): void {
     $(id).addEventListener("compositionend", () => {
       if (!composing) return;
       composing = false;
+      if (pendingLineBreakRefresh)
+        queueMicrotask(() => {
+          if (pendingLineBreakRefresh) applyLineBreakDisplay();
+        });
       splitInput(id === "split-source" ? 1 : 0);
       const tab = getActiveTab();
       if (tab) scheduleAuto(tab);
@@ -2337,6 +2369,9 @@ function bindEvents(): void {
   });
 
   $("btn-focus").addEventListener("click", () => setFocusMode(!getViewState().focusMode));
+  $("btn-soft-line-breaks").addEventListener("click", () =>
+    setSoftLineBreaks(!getSoftLineBreaks()),
+  );
   $("btn-typewriter").addEventListener("click", () =>
     setTypewriterMode(!getViewState().typewriterMode),
   );
@@ -2716,6 +2751,7 @@ async function bootstrap(): Promise<void> {
     showToast("设置读取失败，本次已暂停自动保存");
   }
   hydrateSettings(loaded);
+  applyLineBreakDisplay();
   const settings = getSettings();
   applyShowReadingTime(settings.showReadingTime !== false);
   setImmersiveWing(settings.immersiveWing === "desk" ? "desk" : "mist", false);

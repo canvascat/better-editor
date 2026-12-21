@@ -88,6 +88,17 @@ export const StatusBar = memo(function StatusBar() {
                   打字机模式<small>让输入行保持在屏幕中央</small>
                 </span>
               </button>
+              <button
+                id="btn-soft-line-breaks"
+                type="button"
+                className="writing-switch"
+                role="switch"
+                aria-checked="true"
+              >
+                <span>
+                  单回车直接换行<small>按原文逐行显示</small>
+                </span>
+              </button>
             </div>
             <Separator className="my-1" />
             <div className="width-pop-section wing-choice">

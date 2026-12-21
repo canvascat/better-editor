@@ -17,6 +17,7 @@ import TaskItem from "@tiptap/extension-task-item";
 import {
   Callout,
   EnhancedCodeBlock,
+  LineBreakDisplay,
   MathBlock,
   MathInline,
   type RawHtmlEdit,
@@ -75,6 +76,7 @@ export interface HeadingItem {
 }
 
 export interface EditorHostOptions {
+  getSoftLineBreaks?: () => boolean;
   element: HTMLElement;
   scrollContainer: HTMLElement;
   slashMenuEl: HTMLElement;
@@ -230,6 +232,13 @@ export function createBlueEditor(opts: EditorHostOptions) {
   let loading = false,
     paused = false;
   let found: DiagramBlock | undefined;
+  let diagramSwitched = false;
+  function syncDiagramSelection(blocks: Iterable<DiagramBlock> = diagrams) {
+    let target: HTMLElement | undefined;
+    for (const block of blocks) target = block.selection(true) ?? target;
+    // 旧图折叠会改变新图的位置，等所有源码完成展开和折叠再滚动。
+    target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }
   function blockAt(pos: number) {
     const $pos = editor.state.doc.resolve(pos);
     if ($pos.parent.type.name !== "codeBlock") return;
@@ -343,7 +352,8 @@ export function createBlueEditor(opts: EditorHostOptions) {
         getTabId: opts.getTabId,
         getGeneration: () => documentGeneration,
         diagramsPaused: () => loading || paused,
-        registerDiagram(dom, block) {
+        registerDiagram(dom, block, switched) {
+          if (switched && !loading && !paused) diagramSwitched = true;
           diagramViews.set(dom, block);
           diagrams.add(block);
           return () => {
@@ -406,7 +416,9 @@ export function createBlueEditor(opts: EditorHostOptions) {
       }),
       MathInline,
       MathBlock,
+      LineBreakDisplay.configure({ getSoftLineBreaks: opts.getSoftLineBreaks }),
       RawHtmlBlock.configure({
+        getSoftLineBreaks: opts.getSoftLineBreaks,
         getDocPath: opts.getDocPath,
         getTabId: opts.getTabId,
         getGeneration: () => documentGeneration,
@@ -498,6 +510,8 @@ export function createBlueEditor(opts: EditorHostOptions) {
       syncTypewriterScroll(ed);
     },
     onTransaction({ transaction }) {
+      const switched = diagramSwitched;
+      diagramSwitched = false;
       if (loading || paused || !diagrams.size || !transaction.docChanged) return;
       if (
         isHistoryTransaction(transaction) &&
@@ -510,17 +524,15 @@ export function createBlueEditor(opts: EditorHostOptions) {
       ) {
         found = undefined;
         const theme = readDiagramTheme();
-        for (const block of diagrams) {
-          block.resume(true, theme);
-          block.selection(true);
-        }
-      } else if (transaction.selectionSet) {
-        // 空段替换后光标可能仍在原坐标，此时不会收到 selectionUpdate。
-        blockAt(transaction.selection.from)?.selection(true);
+        for (const block of diagrams) block.resume(true, theme);
+        syncDiagramSelection();
+      } else if (transaction.selectionSet || switched) {
+        // 空段插图或切换语言后光标可能仍在原坐标，此时不会收到 selectionUpdate。
+        syncDiagramSelection();
       }
     },
     onSelectionUpdate({ editor: ed }) {
-      if (!loading && !paused) for (const block of diagrams) block.selection(true);
+      if (!loading && !paused) syncDiagramSelection();
       if (!suppressChange) {
         slashCtrl?.update();
         tableCtrl?.update();
@@ -562,7 +574,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
     )
       return;
     const block = blockAt(editor.state.selection.from);
-    block?.selection(true);
+    if (block) syncDiagramSelection([block]);
     if (event.type === "compositionstart") block?.composition(true);
   };
   const compositionEnd = () => {
@@ -734,7 +746,12 @@ export function createBlueEditor(opts: EditorHostOptions) {
       const out: HeadingItem[] = [];
       editor.state.doc.descendants((node, pos) => {
         if (node.type.name === "heading") {
-          const text = node.textContent.trim();
+          const text = node
+            .textBetween(0, node.content.size, " ", (leaf) =>
+              leaf.type.name === "hardBreak" ? " " : "",
+            )
+            .replace(/\s+/g, " ")
+            .trim();
           if (text) out.push({ level: Number(node.attrs.level || 1), text, pos });
         }
       });

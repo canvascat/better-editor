@@ -21,7 +21,12 @@ import {
   handleExportPdf,
   openPublishDialog,
 } from "./publishDialog";
-import { openSettingsDialog, setAutoSave, setReadingTime } from "./settingsDialog";
+import {
+  openSettingsDialog,
+  setAutoSave,
+  setReadingTime,
+  setSoftLineBreaks,
+} from "./settingsDialog";
 import {
   activateCustomTheme,
   applyShowPublishButton,
@@ -410,6 +415,14 @@ export function collectCommands(): CmdEntry[] {
       title: "在底栏显示预计阅读时间",
       sub: settings.showReadingTime === false ? "点击显示" : "点击隐藏",
       run: () => setReadingTime(settings.showReadingTime === false),
+    },
+    {
+      title: "单回车直接换行",
+      sub:
+        settings.softLineBreaks === false
+          ? "标准 Markdown · 软换行 · 点击开启"
+          : "Typora · 软换行 · 点击关闭",
+      run: () => setSoftLineBreaks(d().getSettings().softLineBreaks === false),
     },
     {
       title: "自动保存",

@@ -28,6 +28,7 @@ import { flushReactUpdate } from "./reactMount";
 export type { PublishTab };
 
 export interface PublishDialogDeps {
+  getSoftLineBreaks?: () => boolean;
   getMarkdown: () => string;
   getActiveTab: () => { id?: string; title: string; path: string | null };
   getSelectionText: () => string;
@@ -63,7 +64,18 @@ function captureDocument(includeDom = false) {
   // 富文本打印需要保留公式和代码高亮，不能在选择保存位置后再读编辑器。
   const editorDom =
     includeDom && !d().isSourceMode() ? (d().getEditorDom()?.cloneNode(true) as HTMLElement) : null;
-  return { tabId: id, title, filePath: path, markdown, editorDom };
+  return {
+    tabId: id,
+    title,
+    filePath: path,
+    markdown,
+    editorDom,
+    softLineBreaks: d().getSoftLineBreaks?.(),
+  };
+}
+
+function breakArgs(doc: { softLineBreaks?: boolean }): [] | [boolean] {
+  return doc.softLineBreaks === undefined ? [] : [doc.softLineBreaks];
 }
 
 type PublishDocument = ReturnType<typeof captureDocument>;
@@ -145,7 +157,13 @@ function refreshPublishPreview(
     }
   };
 
-  const result = buildPlatformArticle(snapshot.markdown, platform, themeKey, signal);
+  const result = buildPlatformArticle(
+    snapshot.markdown,
+    platform,
+    themeKey,
+    signal,
+    ...breakArgs(snapshot),
+  );
   if (!(result instanceof Promise)) {
     display(result, false);
     return;
@@ -163,7 +181,11 @@ function refreshPublishPreview(
 
   void result.then(
     (article) => display(article, true),
-    () => display(buildPlatformHtml(snapshot.markdown, platform, themeKey), true),
+    () =>
+      display(
+        buildPlatformHtml(snapshot.markdown, platform, themeKey, ...breakArgs(snapshot)),
+        true,
+      ),
   );
 }
 
@@ -280,7 +302,7 @@ export async function handleExportDocx(): Promise<void> {
   const tab = exportDocument();
   const defName = tab.title.replace(/\.[^.]+$/, "") + ".docx";
   try {
-    const bytes = await exportDocxBytes(tab.markdown, tab.filePath);
+    const bytes = await exportDocxBytes(tab.markdown, tab.filePath, ...breakArgs(tab));
     const saved = await bridge.exportBinaryFile(defName, bytes, {
       description: "Word 文档",
       mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -310,7 +332,13 @@ let cleanupPrint: (() => void) | null = null;
 
 // 系统打印读取整个页面。打印期间只显示快照，编辑器仍可正常切换标签。
 async function printSnapshot(tab: PublishDocument): Promise<void> {
-  const html = await buildPrintHtml(tab.title, tab.markdown, tab.filePath, tab.editorDom);
+  const html = await buildPrintHtml(
+    tab.title,
+    tab.markdown,
+    tab.filePath,
+    tab.editorDom,
+    ...breakArgs(tab),
+  );
   const page = new DOMParser().parseFromString(html, "text/html");
   const sheet = document.createElement("section");
   sheet.id = "publish-print";
@@ -359,7 +387,12 @@ export async function handleExportHtml(): Promise<void> {
   const tab = exportDocument();
   const defName = tab.title.replace(/\.[^.]+$/, "") + ".html";
   try {
-    const html = await buildStandaloneHtml(tab.title, tab.markdown, tab.filePath);
+    const html = await buildStandaloneHtml(
+      tab.title,
+      tab.markdown,
+      tab.filePath,
+      ...breakArgs(tab),
+    );
     const saved = await bridge.exportBinaryFile(defName, new TextEncoder().encode(html), {
       description: "HTML 网页",
       mime: "text/html",
