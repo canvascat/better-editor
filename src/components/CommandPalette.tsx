@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 import { closeCmdPaletteModal, useDialogStore } from "@/store";
 import { collectCommands, type CmdEntry } from "@/ui/findAndCmd";
@@ -157,14 +158,7 @@ function CommandPaletteBody({
                   {entry.sub}
                 </span>
               </span>
-              {entry.kbd && (
-                <Badge
-                  variant="secondary"
-                  className="cmd-item-kbd shrink-0 font-mono text-[10px] font-normal"
-                >
-                  {entry.kbd}
-                </Badge>
-              )}
+              {entry.kbd && <Kbd className="cmd-item-kbd shrink-0">{entry.kbd}</Kbd>}
             </li>
           ))
         )}
@@ -172,9 +166,9 @@ function CommandPaletteBody({
 
       <div className="flex items-center justify-between border-t border-border bg-secondary/40 px-3.5 py-1.5 text-[11px] text-muted-foreground">
         <span>↑↓ 选择 · Enter 执行 · Esc 取消并还原预览</span>
-        <button type="button" className="hover:text-foreground" onClick={onClose}>
+        <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={onClose}>
           关闭
-        </button>
+        </Button>
       </div>
     </DialogContent>
   );

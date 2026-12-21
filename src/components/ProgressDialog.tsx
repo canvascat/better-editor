@@ -1,4 +1,5 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Progress } from "@/components/ui/progress";
 import { useDialogStore } from "@/store";
 
 export function ProgressDialog() {
@@ -24,13 +25,7 @@ export function ProgressDialog() {
         <div id="prog-text" className="text-xs text-muted-foreground">
           {progress.text}
         </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-          <div
-            id="prog-fill"
-            className="h-full rounded-full bg-primary transition-[width] duration-150"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
+        <Progress value={pct} indicatorId="prog-fill" />
         <div id="prog-pct" className="text-right font-mono text-xs text-muted-foreground">
           {pct}%
         </div>

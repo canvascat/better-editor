@@ -11,7 +11,14 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { renderQuoteCard, type PublishPlatform, type PublishThemeKey } from "@/services/publish";
 import {
@@ -149,69 +156,79 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
         <DialogTitle id="pub-title">一稿多发与导出</DialogTitle>
       </DialogHeader>
 
-      <div className="pub-tabs" role="tablist">
-        {PUBLISH_TABS.map((tab) => {
-          const active = publish.tab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              className={cn("ptab", active && "active")}
-              data-pub={tab.id}
-              role="tab"
-              aria-selected={active}
-              onClick={() => switchPublishTab(tab.id)}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <Tabs
+        value={publish.tab}
+        onValueChange={(value) => switchPublishTab(value as PublishTab)}
+        className="px-5 pt-3"
+      >
+        <TabsList className="w-fit overflow-x-auto">
+          {PUBLISH_TABS.map((tab) => {
+            const active = publish.tab === tab.id;
+            return (
+              <TabsTrigger
+                key={tab.id}
+                value={tab.id}
+                data-pub={tab.id}
+                className={cn("ptab", active && "active")}
+                onClick={() => switchPublishTab(tab.id)}
+              >
+                {tab.label}
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+      </Tabs>
 
       {/* 三个面板在弹窗打开期间保持挂载，确保金句画布与输入节点可随时读取 */}
       <div id="pub-pane-wechat" className={cn("pub-pane", publish.tab !== "wechat" && "hidden")}>
         <p className="pub-notice">
           多平台复制与导出采用独立的白底成稿样式，不受编辑器当前写作皮肤影响。
         </p>
-        <div className="pub-controls">
-          <label>
-            目标平台
-            <select id="pub-platform" ref={platformRef} defaultValue={publish.platform}>
-              <option value="wechat">微信公众号（全内联样式 + 外链转脚注）</option>
-              <option value="zhihu">知乎专栏（干净语义 HTML + 代码保真）</option>
-              <option value="juejin">掘金 / CSDN（科技风格）</option>
-            </select>
-          </label>
-          <label>
-            排版主题
-            <select id="pub-theme" ref={themeRef} defaultValue={publish.themeKey}>
-              <option value="blue">极简蓝调</option>
-              <option value="simple">素雅黑灰</option>
-              <option value="tech">极客青墨</option>
-            </select>
-          </label>
-          <div className="pub-width-switch" role="group" aria-label="预览宽度">
-            <button
-              type="button"
-              className={cn("mini-btn", publish.previewWidth === "desktop" && "active")}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center gap-1.5">
+            <Label htmlFor="pub-platform" className="text-muted-foreground">
+              目标平台
+            </Label>
+            <NativeSelect id="pub-platform" ref={platformRef} defaultValue={publish.platform}>
+              <NativeSelectOption value="wechat">
+                微信公众号（全内联样式 + 外链转脚注）
+              </NativeSelectOption>
+              <NativeSelectOption value="zhihu">
+                知乎专栏（干净语义 HTML + 代码保真）
+              </NativeSelectOption>
+              <NativeSelectOption value="juejin">掘金 / CSDN（科技风格）</NativeSelectOption>
+            </NativeSelect>
+          </div>
+          <div className="inline-flex items-center gap-1.5">
+            <Label htmlFor="pub-theme" className="text-muted-foreground">
+              排版主题
+            </Label>
+            <NativeSelect id="pub-theme" ref={themeRef} defaultValue={publish.themeKey}>
+              <NativeSelectOption value="blue">极简蓝调</NativeSelectOption>
+              <NativeSelectOption value="simple">素雅黑灰</NativeSelectOption>
+              <NativeSelectOption value="tech">极客青墨</NativeSelectOption>
+            </NativeSelect>
+          </div>
+          <ToggleGroup aria-label="预览宽度" className="shrink-0">
+            <ToggleGroupItem
               data-pub-width="desktop"
+              active={publish.previewWidth === "desktop"}
               title="桌面宽屏预览"
               onClick={() => handlePublishPreviewWidthChange("desktop")}
             >
               <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
               <span>桌面</span>
-            </button>
-            <button
-              type="button"
-              className={cn("mini-btn", publish.previewWidth === "mobile" && "active")}
+            </ToggleGroupItem>
+            <ToggleGroupItem
               data-pub-width="mobile"
+              active={publish.previewWidth === "mobile"}
               title="预览手机阅读效果"
               onClick={() => handlePublishPreviewWidthChange("mobile")}
             >
               <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
               <span>手机</span>
-            </button>
-          </div>
+            </ToggleGroupItem>
+          </ToggleGroup>
           <Button
             id="btn-cn-fix"
             ref={btnCnFixRef}
@@ -246,27 +263,37 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
       <div id="pub-pane-card" className={cn("pub-pane", publish.tab !== "card" && "hidden")}>
         <div className="card-studio">
           <div className="card-controls">
-            <label>
-              卡片文案（默认取选中文字或首段）
-              <textarea
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="card-text" className="text-muted-foreground">
+                卡片文案（默认取选中文字或首段）
+              </Label>
+              <Textarea
                 id="card-text"
                 ref={cardTextRef}
                 rows={5}
                 defaultValue={publish.cardText}
                 placeholder="输入或粘贴一段想分享的金句…"
               />
-              <small id="card-length-hint" ref={cardHintRef} role="status" hidden />
-            </label>
-            <label>
-              标题 / 署名
-              <input
+              <small
+                id="card-length-hint"
+                ref={cardHintRef}
+                role="status"
+                className="text-[11px] text-amber-600 dark:text-amber-400"
+                hidden
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="card-author" className="text-muted-foreground">
+                标题 / 署名
+              </Label>
+              <Input
                 id="card-author"
                 ref={cardAuthorRef}
                 type="text"
                 defaultValue={publish.cardAuthor}
                 placeholder="例如：《Blue Editor 写作手记》"
               />
-            </label>
+            </div>
             <div className="card-skin-field">
               <span className="field-label">卡片风格</span>
               <div
@@ -339,75 +366,79 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
 
       <div id="pub-pane-export" className={cn("pub-pane", publish.tab !== "export" && "hidden")}>
         <div className="grid grid-cols-1 gap-3.5 overflow-y-auto sm:grid-cols-2">
-          <div className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4 shadow-xs">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Card className="flex flex-col justify-between">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-                <h2>Word 文档 (.docx)</h2>
-              </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">
+                Word 文档 (.docx)
+              </CardTitle>
+              <CardDescription>
                 内置纯原生生成器，无需安装 Pandoc，直接保留标题层级、列表、代码块、引用与表格。
-              </p>
-            </div>
-            <Button id="btn-export-docx" className="w-fit" onClick={() => void handleExportDocx()}>
-              导出 Word (.docx)
-            </Button>
-          </div>
+              </CardDescription>
+            </CardHeader>
+            <CardFooter>
+              <Button id="btn-export-docx" onClick={() => void handleExportDocx()}>
+                导出 Word (.docx)
+              </Button>
+            </CardFooter>
+          </Card>
 
-          <div className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4 shadow-xs">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Card className="flex flex-col justify-between">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
                 <Globe
                   className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
                   aria-hidden="true"
                 />
-                <h2>单文件网页 (.html)</h2>
-              </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">
+                单文件网页 (.html)
+              </CardTitle>
+              <CardDescription>
                 内联排版样式与本地图片，发给任何人双击浏览器即可完美阅读。
-              </p>
-            </div>
-            <Button id="btn-export-html" className="w-fit" onClick={() => void handleExportHtml()}>
-              导出单文件 HTML
-            </Button>
-          </div>
+              </CardDescription>
+            </CardHeader>
+            <CardFooter>
+              <Button id="btn-export-html" onClick={() => void handleExportHtml()}>
+                导出单文件 HTML
+              </Button>
+            </CardFooter>
+          </Card>
 
-          <div className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4 shadow-xs">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Card className="flex flex-col justify-between">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
                 <Printer
                   className="h-4 w-4 text-amber-600 dark:text-amber-400"
                   aria-hidden="true"
                 />
-                <h2>导出 PDF (.pdf)</h2>
-              </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">
+                导出 PDF (.pdf)
+              </CardTitle>
+              <CardDescription>
                 调用浏览器打印面板生成白底 A4 分页 PDF，选择「另存为 PDF」并取消勾选页眉页脚即可。
-              </p>
-            </div>
-            <Button id="btn-export-pdf" className="w-fit" onClick={() => void handleExportPdf()}>
-              打印 / 导出 PDF
-            </Button>
-          </div>
+              </CardDescription>
+            </CardHeader>
+            <CardFooter>
+              <Button id="btn-export-pdf" onClick={() => void handleExportPdf()}>
+                打印 / 导出 PDF
+              </Button>
+            </CardFooter>
+          </Card>
 
-          <div className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4 shadow-xs">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Card className="flex flex-col justify-between">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
                 <FileCode className="h-4 w-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />
-                <h2>Markdown 副本 (.md)</h2>
-              </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">
+                Markdown 副本 (.md)
+              </CardTitle>
+              <CardDescription>
                 将当前文档单独下载为标准 UTF-8 Markdown 文件，方便备份或发送给他人。
-              </p>
-            </div>
-            <Button
-              id="btn-export-md"
-              className="w-fit"
-              onClick={() => void handleExportMarkdown()}
-            >
-              导出 Markdown (.md)
-            </Button>
-          </div>
+              </CardDescription>
+            </CardHeader>
+            <CardFooter>
+              <Button id="btn-export-md" onClick={() => void handleExportMarkdown()}>
+                导出 Markdown (.md)
+              </Button>
+            </CardFooter>
+          </Card>
         </div>
       </div>
     </>

@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import {
   Dialog,
   DialogContent,
@@ -108,6 +109,8 @@ export function HistoryDialog() {
             statusMessage={statusMessage}
           />
         </div>
+
+        <Separator />
 
         <DialogFooter className="flex-row items-center justify-between gap-2 sm:justify-between">
           <span className="text-xs text-muted-foreground">

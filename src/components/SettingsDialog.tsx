@@ -1,7 +1,15 @@
 import { type RefObject, useCallback, useLayoutEffect, useRef } from "react";
 import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Slider } from "@/components/ui/slider";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { wasSettingsLoadFailed } from "@/services/bridge";
 import type { SettingsDialogState } from "@/store/dialogStore";
@@ -85,6 +93,7 @@ function widthLabel(width: number, fullWidth: boolean): string {
   return WIDTH_LABELS[width] ?? "自定义";
 }
 
+// 视觉与 shadcn Switch 一致，同时保留真实 checkbox 以兼容 .checked / .disabled / 原生 change 事件
 function SettingsToggle({
   id,
   inputRef,
@@ -132,11 +141,11 @@ function SettingsToggle({
         />
         <span
           aria-hidden="true"
-          className="h-5 w-9 rounded-full bg-input transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring/40 peer-disabled:opacity-50"
+          className="h-5 w-9 rounded-full border border-border bg-secondary transition-colors peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring/40 peer-disabled:opacity-50"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute left-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-transform peer-checked:translate-x-4"
+          className="pointer-events-none absolute left-0.5 h-4 w-4 rounded-full bg-card shadow-xs transition-transform peer-checked:translate-x-4"
         />
       </span>
     </label>
@@ -347,24 +356,28 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
         <DialogTitle id="settings-title">设置中心</DialogTitle>
       </DialogHeader>
 
-      <div className="settings-tabs" role="tablist">
-        {SETTINGS_TABS.map((tab) => {
-          const active = dialog.tab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              className={cn("settab", active && "active")}
-              data-set={tab.id}
-              role="tab"
-              aria-selected={active}
-              onClick={() => switchSettingsTab(tab.id)}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <Tabs
+        value={dialog.tab}
+        onValueChange={(value) => switchSettingsTab(value as SettingsTab)}
+        className="px-5 pt-3"
+      >
+        <TabsList className="w-fit overflow-x-auto">
+          {SETTINGS_TABS.map((tab) => {
+            const active = dialog.tab === tab.id;
+            return (
+              <TabsTrigger
+                key={tab.id}
+                value={tab.id}
+                data-set={tab.id}
+                className={cn("settab", active && "active")}
+                onClick={() => switchSettingsTab(tab.id)}
+              >
+                {tab.label}
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+      </Tabs>
 
       {/* 三个面板在弹窗打开期间保持挂载，便于任意入口直接访问控件 */}
       <div className="settings-body">
@@ -419,36 +432,49 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
               description="开启后会随操作系统外观在下方首选浅色与深色皮肤间切换"
             />
             <div className="theme-auto-picks">
-              <label className="theme-pick-field">
-                <span>首选浅色皮肤</span>
-                <select id="set-light-skin" ref={lightSelRef} defaultValue={lightSkin}>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="set-light-skin" className="text-muted-foreground">
+                  首选浅色皮肤
+                </Label>
+                <NativeSelect
+                  id="set-light-skin"
+                  ref={lightSelRef}
+                  defaultValue={lightSkin}
+                  wrapperClassName="w-full"
+                >
                   {lightSkins.map((s) => (
-                    <option key={s.id} value={s.id}>
+                    <NativeSelectOption key={s.id} value={s.id}>
                       {s.name} · {s.enName}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
-              </label>
-              <label className="theme-pick-field">
-                <span>首选深色皮肤</span>
-                <select id="set-dark-skin" ref={darkSelRef} defaultValue={darkSkin}>
+                </NativeSelect>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="set-dark-skin" className="text-muted-foreground">
+                  首选深色皮肤
+                </Label>
+                <NativeSelect
+                  id="set-dark-skin"
+                  ref={darkSelRef}
+                  defaultValue={darkSkin}
+                  wrapperClassName="w-full"
+                >
                   {darkSkins.map((s) => (
-                    <option key={s.id} value={s.id}>
+                    <NativeSelectOption key={s.id} value={s.id}>
                       {s.name} · {s.enName}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
-              </label>
+                </NativeSelect>
+              </div>
             </div>
           </div>
 
           <div className="set-group">
             <h2>编辑区默认字号</h2>
             <div className="font-row">
-              <input
+              <Slider
                 id="set-font-size"
                 ref={fontRangeRef}
-                type="range"
                 min={12}
                 max={28}
                 step={0.5}
@@ -458,44 +484,42 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
               <span id="set-font-size-val" className="font-val">
                 {formatSettingsFontSize(editorFontSize)}
               </span>
-              <button
+              <Button
                 id="btn-font-size-reset"
-                type="button"
-                className="mini-btn"
+                variant="outline"
+                size="sm"
                 onClick={handleEditorFontSizeReset}
               >
                 恢复默认字号
-              </button>
+              </Button>
             </div>
           </div>
 
           <div className="set-group">
             <h2>正文默认行距</h2>
-            <div className="lh-presets set-lh-group" role="group" aria-label="正文默认行距">
+            <ToggleGroup aria-label="正文默认行距" className="w-fit">
               {LINE_HEIGHT_PRESETS.map((preset) => {
                 const active = Math.abs(preset.value - editorLineHeight) < 0.005;
                 return (
-                  <button
+                  <ToggleGroupItem
                     key={preset.value}
-                    type="button"
-                    className={cn("width-preset set-lh-btn", active && "active")}
                     data-set-lh={String(preset.value)}
+                    active={active}
                     onClick={() => handleEditorLineHeightSelect(preset.value)}
                   >
                     {preset.label}
-                  </button>
+                  </ToggleGroupItem>
                 );
               })}
-            </div>
+            </ToggleGroup>
           </div>
 
           <div className="set-group">
             <h2>正文版心宽度</h2>
             <div className="font-row">
-              <input
+              <Slider
                 id="set-editor-width"
                 ref={widthRangeRef}
-                type="range"
                 min={560}
                 max={1600}
                 step={20}
@@ -506,14 +530,14 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
               <span id="set-editor-width-val" className="font-val">
                 {widthLabel(editorWidth, editorFullWidth)}
               </span>
-              <button
+              <Button
                 id="btn-editor-width-reset"
-                type="button"
-                className="mini-btn"
+                variant="outline"
+                size="sm"
                 onClick={handleEditorWidthReset}
               >
                 恢复默认
-              </button>
+              </Button>
             </div>
             <SettingsToggle
               id="set-editor-full-width"
@@ -527,52 +551,53 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
 
           <div className="set-group">
             <h2>自定义 CSS 主题</h2>
-            <div className="theme-row">
-              <select
+            <div className="flex flex-wrap items-center gap-2">
+              <NativeSelect
                 id="set-theme-select"
                 ref={themeSelRef}
                 defaultValue={settings.customThemeId || ""}
                 aria-label="已安装主题"
+                wrapperClassName="min-w-[160px]"
               >
-                <option value="">不使用外部主题</option>
+                <NativeSelectOption value="">不使用外部主题</NativeSelectOption>
                 {dialog.customThemes.map((theme) => (
-                  <option key={theme.id} value={theme.id}>
+                  <NativeSelectOption key={theme.id} value={theme.id}>
                     {theme.name}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
-              <button
+              </NativeSelect>
+              <Button
                 id="btn-theme-import"
-                type="button"
-                className="mini-btn"
+                variant="outline"
+                size="sm"
                 onClick={() => void handleThemeImport()}
               >
                 导入 .css
-              </button>
-              <button
+              </Button>
+              <Button
                 id="btn-theme-template"
-                type="button"
-                className="mini-btn"
+                variant="outline"
+                size="sm"
                 onClick={() => void handleThemeCreateTemplate()}
               >
                 新建示例模板
-              </button>
-              <button
+              </Button>
+              <Button
                 id="btn-theme-open"
-                type="button"
-                className="mini-btn"
+                variant="outline"
+                size="sm"
                 onClick={() => void handleThemeExport(themeSelRef.current?.value)}
               >
                 导出主题 .css
-              </button>
-              <button
+              </Button>
+              <Button
                 id="btn-theme-refresh"
-                type="button"
-                className="mini-btn"
+                variant="outline"
+                size="sm"
                 onClick={() => void handleThemeRefresh()}
               >
                 刷新
-              </button>
+              </Button>
             </div>
             <p id="set-theme-hint" className={cn("muted-tip", dialog.themeHintLevel)}>
               {dialog.themeHintMessage}
@@ -581,12 +606,13 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
 
           <div className="set-group">
             <h2>附加自定义 CSS</h2>
-            <div className="css-snippets" role="group" aria-label="插入常用 CSS 代码片段">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="插入常用 CSS 代码片段">
               {CSS_SNIPPET_BUTTONS.map((btn) => (
-                <button
+                <Button
                   key={btn.key}
-                  type="button"
-                  className="mini-btn css-snippet-btn"
+                  variant="outline"
+                  size="sm"
+                  className="css-snippet-btn h-6 px-2 text-[11px]"
                   data-css-snippet={btn.key}
                   onClick={() => {
                     const ta = customCssRef.current;
@@ -599,13 +625,13 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
                   }}
                 >
                   {btn.label}
-                </button>
+                </Button>
               ))}
             </div>
-            <textarea
+            <Textarea
               id="set-custom-css"
               ref={customCssRef}
-              className="css-editor"
+              className="css-editor font-mono text-xs"
               spellCheck={false}
               defaultValue={settings.customCss || ""}
               placeholder="在这里输入自定义样式，或点击上方按钮插入示例。"
@@ -620,10 +646,10 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
                 {dialog.cssStatusMessage}
               </p>
               <div className="set-actions-btns">
-                <button
+                <Button
                   id="btn-custom-css-sample"
-                  type="button"
-                  className="mini-btn"
+                  variant="outline"
+                  size="sm"
                   onClick={() => {
                     const ta = customCssRef.current;
                     if (!ta) return;
@@ -632,18 +658,18 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
                   }}
                 >
                   填入示例
-                </button>
-                <button
+                </Button>
+                <Button
                   id="btn-custom-css-clear"
-                  type="button"
-                  className="mini-btn"
+                  variant="outline"
+                  size="sm"
                   onClick={() => {
                     if (customCssRef.current) customCssRef.current.value = "";
                     clearCustomCss();
                   }}
                 >
                   清空 CSS
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -655,26 +681,22 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
         >
           <div className="set-group wing-choice">
             <span>沉浸两翼</span>
-            <div className="lh-presets" role="group" aria-label="沉浸两翼">
-              <button
-                type="button"
+            <ToggleGroup aria-label="沉浸两翼" className="w-fit">
+              <ToggleGroupItem
                 data-wing="mist"
-                className={cn(wing === "mist" && "active")}
-                aria-pressed={wing === "mist"}
+                active={wing === "mist"}
                 onClick={() => handleImmersiveWingChange("mist")}
               >
                 晨雾
-              </button>
-              <button
-                type="button"
+              </ToggleGroupItem>
+              <ToggleGroupItem
                 data-wing="desk"
-                className={cn(wing === "desk" && "active")}
-                aria-pressed={wing === "desk"}
+                active={wing === "desk"}
                 onClick={() => handleImmersiveWingChange("desk")}
               >
                 书案
-              </button>
-            </div>
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
           <SettingsToggle
             id="set-show-publish"
@@ -732,39 +754,43 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
           />
           <div className="set-group">
             <h2 id="asset-dir-heading">图片保存目录</h2>
-            <div className="lh-presets" role="group" aria-labelledby="asset-dir-heading">
-              <button
-                type="button"
+            <ToggleGroup aria-labelledby="asset-dir-heading" className="w-fit">
+              <ToggleGroupItem
                 data-asset-mode="per-doc"
-                className={cn(assetMode === "per-doc" && "active")}
-                aria-pressed={assetMode === "per-doc"}
+                active={assetMode === "per-doc"}
                 onClick={() => handleAssetModeChange("per-doc")}
               >
                 按文档分开
-              </button>
-              <button
-                type="button"
+              </ToggleGroupItem>
+              <ToggleGroupItem
                 data-asset-mode="shared"
-                className={cn(assetMode === "shared" && "active")}
-                aria-pressed={assetMode === "shared"}
+                active={assetMode === "shared"}
                 onClick={() => handleAssetModeChange("shared")}
               >
                 同目录共用
-              </button>
-            </div>
-            <div id="set-asset-shared" className={cn(assetMode !== "shared" && "hidden")}>
-              <label htmlFor="set-asset-name">共用文件夹名</label>
-              <input
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <div
+              id="set-asset-shared"
+              className={cn("mt-2 flex flex-col gap-1.5", assetMode !== "shared" && "hidden")}
+            >
+              <Label htmlFor="set-asset-name" className="text-muted-foreground">
+                共用文件夹名
+              </Label>
+              <Input
                 id="set-asset-name"
                 ref={assetNameRef}
                 type="text"
                 defaultValue={settings.assetDirName || "assets"}
                 placeholder="assets"
                 aria-describedby="set-asset-error asset-hint"
+                className="max-w-xs"
               />
               <p id="set-asset-error" ref={assetErrorRef} className="input-error" role="alert" />
             </div>
-            <small id="asset-hint">仅对新插入的图片生效，不影响已有图片链接。</small>
+            <small id="asset-hint" className="text-muted-foreground">
+              仅对新插入的图片生效，不影响已有图片链接。
+            </small>
           </div>
         </section>
 
@@ -792,55 +818,58 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
               立即检查更新
             </Button>
           </div>
-          <div className="about-note">
-            <strong>本地数据与主题</strong>
-            <p>
-              完全离线、零遥测。文档直接保存在你授权的本地文件夹中，设置、草稿、历史版本与自定义主题保存在浏览器本地存储（IndexedDB
-              / localStorage），不上传到任何服务器。
-            </p>
-            <button
-              id="btn-about-open-themes"
-              type="button"
-              className="mini-btn"
-              onClick={() => void handleAboutExportTemplate()}
-            >
-              导出主题示例 .css
-            </button>
-          </div>
-          <div className="about-note">
-            <strong>开源与支持</strong>
-            <p>
-              Blue Editor 采用 MIT 开源协议、完全免费无广告。如果它帮你省下了写文档和读 AI
-              报告的时间，欢迎去 GitHub 点一颗 Star 支持作者持续迭代，或提交想法与 Issue。
-            </p>
-            <div className="about-actions">
-              <button
-                id="btn-about-github-star"
-                type="button"
-                className="mini-btn"
-                onClick={handleAboutOpenRepo}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-[13px]">本地数据与主题</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs leading-relaxed text-muted-foreground">
+              <p>
+                完全离线、零遥测。文档直接保存在你授权的本地文件夹中，设置、草稿、历史版本与自定义主题保存在浏览器本地存储（IndexedDB
+                / localStorage），不上传到任何服务器。
+              </p>
+              <Button
+                id="btn-about-open-themes"
+                variant="outline"
+                size="sm"
+                onClick={() => void handleAboutExportTemplate()}
               >
-                <Star className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>去 GitHub 点颗 Star</span>
-              </button>
-              <button
-                id="btn-about-share"
-                type="button"
-                className="mini-btn"
-                onClick={handleAboutShare}
-              >
-                复制推荐给朋友
-              </button>
-              <button
-                id="btn-about-github-issue"
-                type="button"
-                className="mini-btn"
-                onClick={handleAboutOpenIssues}
-              >
-                提建议 / 反馈问题
-              </button>
-            </div>
-          </div>
+                导出主题示例 .css
+              </Button>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-[13px]">开源与支持</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs leading-relaxed text-muted-foreground">
+              <p>
+                Blue Editor 采用 MIT 开源协议、完全免费无广告。如果它帮你省下了写文档和读 AI
+                报告的时间，欢迎去 GitHub 点一颗 Star 支持作者持续迭代，或提交想法与 Issue。
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  id="btn-about-github-star"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAboutOpenRepo}
+                >
+                  <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>去 GitHub 点颗 Star</span>
+                </Button>
+                <Button id="btn-about-share" variant="outline" size="sm" onClick={handleAboutShare}>
+                  复制推荐给朋友
+                </Button>
+                <Button
+                  id="btn-about-github-issue"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAboutOpenIssues}
+                >
+                  提建议 / 反馈问题
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         </section>
       </div>
 
