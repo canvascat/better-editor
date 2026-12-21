@@ -24,7 +24,6 @@ import {
   activateCustomTheme,
   applyShowPublishButton,
   applySkin,
-  captureAppearanceSnapshot,
   closeSkinPopover,
   getCustomThemes,
   getDarkSkin,
@@ -33,10 +32,8 @@ import {
   previewBuiltInSkin,
   previewCustomTheme,
   resetCustomAppearance,
-  restoreAppearanceSnapshot,
   setThemeMode,
   toggleLightDarkSkin,
-  type AppearanceSnapshot,
 } from "./skinEngine";
 import { openUpdateDialog } from "./updateDialog";
 import { flushReactUpdate } from "./reactMount";
@@ -274,7 +271,6 @@ export interface CmdEntry {
 export function collectCommands(): CmdEntry[] {
   const settings = d().getSettings();
   const host = d().getEditorHost();
-  const editor = host.editor;
   const themeMode = getThemeMode();
   const base: CmdEntry[] = [
     {

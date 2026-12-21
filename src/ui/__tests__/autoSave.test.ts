@@ -440,7 +440,7 @@ it("写入 B 途中撤回 A，后续以 B 为基准再写 A", async () => {
   await tick();
   expect(document.querySelector(".tab-dirty")).not.toBeNull();
   await tick(2000);
-  expect(write.mock.calls.map(([_, text, , opts]) => [text, opts?.expectedFingerprint])).toEqual([
+  expect(write.mock.calls.map(([, text, , opts]) => [text, opts?.expectedFingerprint])).toEqual([
     ["B", "a"],
     [disk.content, "b"],
   ]);

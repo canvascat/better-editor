@@ -14,87 +14,141 @@ import {
   TableRow,
   TextRun,
   WidthType,
-} from 'docx';
-import { generateJSON, type JSONContent } from '@tiptap/core';
-import StarterKit from '@tiptap/starter-kit';
-import ImageExtension from '@tiptap/extension-image';
-import TableExtension from '@tiptap/extension-table';
-import RowExtension from '@tiptap/extension-table-row';
-import CellExtension from '@tiptap/extension-table-cell';
-import HeaderExtension from '@tiptap/extension-table-header';
-import TaskList from '@tiptap/extension-task-list';
-import TaskItem from '@tiptap/extension-task-item';
-import { MathInline, MathBlock, Callout, RawHtmlBlock } from '../editor/extensions';
-import { isAllowedImage, markdownToCleanHtml, markdownToEditorHtml } from './markdown';
-import { bridge, resolveLocalFilePath } from './bridge';
-import { migrateSkinId, type SkinId } from '../styles/skins';
+} from "docx";
+import { generateJSON, type JSONContent } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import ImageExtension from "@tiptap/extension-image";
+import TableExtension from "@tiptap/extension-table";
+import RowExtension from "@tiptap/extension-table-row";
+import CellExtension from "@tiptap/extension-table-cell";
+import HeaderExtension from "@tiptap/extension-table-header";
+import TaskList from "@tiptap/extension-task-list";
+import TaskItem from "@tiptap/extension-task-item";
+import { MathInline, MathBlock, Callout, RawHtmlBlock } from "../editor/extensions";
+import { isAllowedImage, markdownToCleanHtml, markdownToEditorHtml } from "./markdown";
+import { bridge, resolveLocalFilePath } from "./bridge";
+import { migrateSkinId, type SkinId } from "../styles/skins";
 
-export type PublishPlatform = 'wechat' | 'zhihu' | 'juejin';
-export type PublishThemeKey = 'blue' | 'simple' | 'tech';
+export type PublishPlatform = "wechat" | "zhihu" | "juejin";
+export type PublishThemeKey = "blue" | "simple" | "tech";
 
 interface StyleRule {
   s: string;
   c: string;
 }
 
-const TEXT_LAYOUT = 'box-sizing:border-box;max-width:100%;overflow-wrap:break-word';
+const TEXT_LAYOUT = "box-sizing:border-box;max-width:100%;overflow-wrap:break-word";
 const PUBLISH_LAYOUT: StyleRule[] = [
-  { s: 'p,li,blockquote,a', c: TEXT_LAYOUT },
-  { s: 'table', c: 'border-collapse:collapse;width:100%;margin:0;font-size:14px' },
-  { s: 'th,td', c: 'box-sizing:content-box;min-width:8em;overflow-wrap:anywhere' },
-  { s: 'code', c: 'overflow-wrap:anywhere;word-break:break-word;white-space:normal' },
-  { s: 'pre', c: 'box-sizing:border-box;max-width:100%;overflow-x:auto' },
-  { s: 'pre code', c: 'word-break:normal;overflow-wrap:normal;white-space:pre' },
+  { s: "p,li,blockquote,a", c: TEXT_LAYOUT },
+  { s: "table", c: "border-collapse:collapse;width:100%;margin:0;font-size:14px" },
+  { s: "th,td", c: "box-sizing:content-box;min-width:8em;overflow-wrap:anywhere" },
+  { s: "code", c: "overflow-wrap:anywhere;word-break:break-word;white-space:normal" },
+  { s: "pre", c: "box-sizing:border-box;max-width:100%;overflow-x:auto" },
+  { s: "pre code", c: "word-break:normal;overflow-wrap:normal;white-space:pre" },
 ];
 
 const PUBLISH_THEMES: Record<PublishThemeKey, { name: string; rules: StyleRule[] }> = {
   blue: {
-    name: '极简蓝调',
+    name: "极简蓝调",
     rules: [
-      { s: 'h1', c: 'font-size:22px;font-weight:700;color:#1d4ed8;border-bottom:2px solid #dbeafe;padding-bottom:6px;margin:22px 0 12px;line-height:1.35' },
-      { s: 'h2', c: 'font-size:18px;font-weight:700;color:#1e40af;border-left:4px solid #3b82f6;padding-left:10px;margin:20px 0 10px;line-height:1.4' },
-      { s: 'h3', c: 'font-size:16px;font-weight:700;color:#1f2937;margin:16px 0 8px' },
-      { s: 'p', c: 'font-size:15px;line-height:1.85;color:#27272a;margin:12px 0' },
-      { s: 'blockquote', c: 'border-left:4px solid #3b82f6;background:#eff6ff;color:#475569;padding:10px 14px;margin:14px 0;border-radius:0 6px 6px 0' },
-      { s: 'pre', c: 'background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;font-family:Consolas,Menlo,monospace;font-size:13px;line-height:1.6;margin:14px 0' },
-      { s: 'code', c: 'background:#eef2ff;color:#1d4ed8;padding:2px 5px;border-radius:4px;font-family:Consolas,Menlo,monospace;font-size:13.5px' },
-      { s: 'pre code', c: 'background:transparent;color:#1e293b;padding:0' },
-      { s: 'th', c: 'border:1px solid #cbd5e1;background:#eff6ff;padding:8px 10px;text-align:left;font-weight:600' },
-      { s: 'td', c: 'border:1px solid #e2e8f0;padding:8px 10px' },
-      { s: 'ul,ol', c: 'padding-left:22px;margin:10px 0;line-height:1.8;font-size:15px;color:#27272a' },
-      { s: 'hr', c: 'border:0;border-top:1px solid #e2e8f0;margin:20px 0' },
+      {
+        s: "h1",
+        c: "font-size:22px;font-weight:700;color:#1d4ed8;border-bottom:2px solid #dbeafe;padding-bottom:6px;margin:22px 0 12px;line-height:1.35",
+      },
+      {
+        s: "h2",
+        c: "font-size:18px;font-weight:700;color:#1e40af;border-left:4px solid #3b82f6;padding-left:10px;margin:20px 0 10px;line-height:1.4",
+      },
+      { s: "h3", c: "font-size:16px;font-weight:700;color:#1f2937;margin:16px 0 8px" },
+      { s: "p", c: "font-size:15px;line-height:1.85;color:#27272a;margin:12px 0" },
+      {
+        s: "blockquote",
+        c: "border-left:4px solid #3b82f6;background:#eff6ff;color:#475569;padding:10px 14px;margin:14px 0;border-radius:0 6px 6px 0",
+      },
+      {
+        s: "pre",
+        c: "background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;font-family:Consolas,Menlo,monospace;font-size:13px;line-height:1.6;margin:14px 0",
+      },
+      {
+        s: "code",
+        c: "background:#eef2ff;color:#1d4ed8;padding:2px 5px;border-radius:4px;font-family:Consolas,Menlo,monospace;font-size:13.5px",
+      },
+      { s: "pre code", c: "background:transparent;color:#1e293b;padding:0" },
+      {
+        s: "th",
+        c: "border:1px solid #cbd5e1;background:#eff6ff;padding:8px 10px;text-align:left;font-weight:600",
+      },
+      { s: "td", c: "border:1px solid #e2e8f0;padding:8px 10px" },
+      {
+        s: "ul,ol",
+        c: "padding-left:22px;margin:10px 0;line-height:1.8;font-size:15px;color:#27272a",
+      },
+      { s: "hr", c: "border:0;border-top:1px solid #e2e8f0;margin:20px 0" },
     ],
   },
   simple: {
-    name: '素雅黑灰',
+    name: "素雅黑灰",
     rules: [
-      { s: 'h1', c: 'font-size:22px;font-weight:700;color:#111827;border-bottom:1px solid #d1d5db;padding-bottom:6px;margin:22px 0 12px' },
-      { s: 'h2', c: 'font-size:18px;font-weight:700;color:#111827;margin:20px 0 10px' },
-      { s: 'h3', c: 'font-size:16px;font-weight:600;color:#374151;margin:16px 0 8px' },
-      { s: 'p', c: 'font-size:15px;line-height:1.88;color:#1f2937;margin:12px 0' },
-      { s: 'blockquote', c: 'border-left:3px solid #6b7280;background:#f9fafb;color:#4b5563;padding:10px 14px;margin:14px 0' },
-      { s: 'pre', c: 'background:#f3f4f6;border-radius:6px;padding:12px 14px;font-family:Consolas,monospace;font-size:13px;line-height:1.6;margin:14px 0' },
-      { s: 'code', c: 'background:#f3f4f6;color:#111827;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace;font-size:13.5px' },
-      { s: 'pre code', c: 'background:transparent;padding:0' },
-      { s: 'th', c: 'border:1px solid #d1d5db;background:#f3f4f6;padding:8px 10px;text-align:left' },
-      { s: 'td', c: 'border:1px solid #e5e7eb;padding:8px 10px' },
-      { s: 'ul,ol', c: 'padding-left:22px;margin:10px 0;line-height:1.85;font-size:15px' },
+      {
+        s: "h1",
+        c: "font-size:22px;font-weight:700;color:#111827;border-bottom:1px solid #d1d5db;padding-bottom:6px;margin:22px 0 12px",
+      },
+      { s: "h2", c: "font-size:18px;font-weight:700;color:#111827;margin:20px 0 10px" },
+      { s: "h3", c: "font-size:16px;font-weight:600;color:#374151;margin:16px 0 8px" },
+      { s: "p", c: "font-size:15px;line-height:1.88;color:#1f2937;margin:12px 0" },
+      {
+        s: "blockquote",
+        c: "border-left:3px solid #6b7280;background:#f9fafb;color:#4b5563;padding:10px 14px;margin:14px 0",
+      },
+      {
+        s: "pre",
+        c: "background:#f3f4f6;border-radius:6px;padding:12px 14px;font-family:Consolas,monospace;font-size:13px;line-height:1.6;margin:14px 0",
+      },
+      {
+        s: "code",
+        c: "background:#f3f4f6;color:#111827;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace;font-size:13.5px",
+      },
+      { s: "pre code", c: "background:transparent;padding:0" },
+      {
+        s: "th",
+        c: "border:1px solid #d1d5db;background:#f3f4f6;padding:8px 10px;text-align:left",
+      },
+      { s: "td", c: "border:1px solid #e5e7eb;padding:8px 10px" },
+      { s: "ul,ol", c: "padding-left:22px;margin:10px 0;line-height:1.85;font-size:15px" },
     ],
   },
   tech: {
-    name: '极客青墨',
+    name: "极客青墨",
     rules: [
-      { s: 'h1', c: 'font-size:22px;font-weight:700;color:#0f766e;border-bottom:2px solid #ccfbf1;padding-bottom:6px;margin:22px 0 12px' },
-      { s: 'h2', c: 'font-size:18px;font-weight:700;color:#115e59;border-left:4px solid #14b8a6;padding-left:10px;margin:20px 0 10px' },
-      { s: 'h3', c: 'font-size:16px;font-weight:700;color:#134e4a;margin:16px 0 8px' },
-      { s: 'p', c: 'font-size:15px;line-height:1.85;color:#1e293b;margin:12px 0' },
-      { s: 'blockquote', c: 'border-left:4px solid #14b8a6;background:#f0fdfa;color:#334155;padding:10px 14px;margin:14px 0' },
-      { s: 'pre', c: 'background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px 16px;font-family:Consolas,monospace;font-size:13px;line-height:1.65;margin:14px 0' },
-      { s: 'code', c: 'background:#ccfbf1;color:#0f766e;padding:2px 5px;border-radius:4px;font-family:Consolas,monospace;font-size:13.5px' },
-      { s: 'pre code', c: 'background:transparent;color:#e2e8f0;padding:0' },
-      { s: 'th', c: 'border:1px solid #99f6e4;background:#f0fdfa;padding:8px 10px;text-align:left' },
-      { s: 'td', c: 'border:1px solid #cbd5e1;padding:8px 10px' },
-      { s: 'ul,ol', c: 'padding-left:22px;margin:10px 0;line-height:1.85;font-size:15px' },
+      {
+        s: "h1",
+        c: "font-size:22px;font-weight:700;color:#0f766e;border-bottom:2px solid #ccfbf1;padding-bottom:6px;margin:22px 0 12px",
+      },
+      {
+        s: "h2",
+        c: "font-size:18px;font-weight:700;color:#115e59;border-left:4px solid #14b8a6;padding-left:10px;margin:20px 0 10px",
+      },
+      { s: "h3", c: "font-size:16px;font-weight:700;color:#134e4a;margin:16px 0 8px" },
+      { s: "p", c: "font-size:15px;line-height:1.85;color:#1e293b;margin:12px 0" },
+      {
+        s: "blockquote",
+        c: "border-left:4px solid #14b8a6;background:#f0fdfa;color:#334155;padding:10px 14px;margin:14px 0",
+      },
+      {
+        s: "pre",
+        c: "background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px 16px;font-family:Consolas,monospace;font-size:13px;line-height:1.65;margin:14px 0",
+      },
+      {
+        s: "code",
+        c: "background:#ccfbf1;color:#0f766e;padding:2px 5px;border-radius:4px;font-family:Consolas,monospace;font-size:13.5px",
+      },
+      { s: "pre code", c: "background:transparent;color:#e2e8f0;padding:0" },
+      {
+        s: "th",
+        c: "border:1px solid #99f6e4;background:#f0fdfa;padding:8px 10px;text-align:left",
+      },
+      { s: "td", c: "border:1px solid #cbd5e1;padding:8px 10px" },
+      { s: "ul,ol", c: "padding-left:22px;margin:10px 0;line-height:1.85;font-size:15px" },
     ],
   },
 };
@@ -102,124 +156,131 @@ const PUBLISH_THEMES: Record<PublishThemeKey, { name: string; rules: StyleRule[]
 export function buildPlatformHtml(
   markdown: string,
   platform: PublishPlatform,
-  themeKey: PublishThemeKey
+  themeKey: PublishThemeKey,
 ): { html: string; plain: string; localImgCount: number; refCount: number } {
-  const host = document.createElement('div');
+  const host = document.createElement("div");
   host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true });
 
   // 发布内容不依赖 KaTeX 样式，只保留一份原生 MathML。
-  host.querySelectorAll<HTMLElement>('[data-latex]').forEach((el) => {
-    const math = el.querySelector('.katex-mathml math');
+  host.querySelectorAll<HTMLElement>("[data-latex]").forEach((el) => {
+    const math = el.querySelector(".katex-mathml math");
     if (!math) {
-      el.replaceWith(el.dataset.latex || el.textContent || '');
+      el.replaceWith(el.dataset.latex || el.textContent || "");
       return;
     }
-    const block = el.dataset.type === 'math-block';
-    math.querySelectorAll('annotation').forEach((node) => node.remove());
-    math.setAttribute('display', block ? 'block' : 'inline');
-    if (block) math.setAttribute('style', 'font-size:1.12em');
-    const wrap = document.createElement(block ? 'section' : 'span');
-    wrap.setAttribute('style', block
-      ? 'margin:14px 0;padding:10px 12px;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;box-sizing:border-box'
-      : 'display:inline-block;vertical-align:middle;margin:0 2px');
+    const block = el.dataset.type === "math-block";
+    math.querySelectorAll("annotation").forEach((node) => node.remove());
+    math.setAttribute("display", block ? "block" : "inline");
+    if (block) math.setAttribute("style", "font-size:1.12em");
+    const wrap = document.createElement(block ? "section" : "span");
+    wrap.setAttribute(
+      "style",
+      block
+        ? "margin:14px 0;padding:10px 12px;text-align:center;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;box-sizing:border-box"
+        : "display:inline-block;vertical-align:middle;margin:0 2px",
+    );
     wrap.append(math);
     el.replaceWith(wrap);
   });
 
   // 解开预览专用容器，下面统一添加发布用的滚动区域。
-  host.querySelectorAll('div.table-scroll > table').forEach((table) => {
+  host.querySelectorAll("div.table-scroll > table").forEach((table) => {
     table.parentElement!.replaceWith(table);
   });
 
   let localImgCount = 0;
-  host.querySelectorAll('img').forEach((img) => {
-    const src = img.getAttribute('src') || '';
+  host.querySelectorAll("img").forEach((img) => {
+    const src = img.getAttribute("src") || "";
     if (!/^https?:/i.test(src)) {
       localImgCount++;
-      if (platform === 'wechat') {
-        img.replaceWith(document.createTextNode('[本地图片，请在后台重新上传]'));
+      if (platform === "wechat") {
+        img.replaceWith(document.createTextNode("[本地图片，请在后台重新上传]"));
         return;
       }
     }
-    img.style.maxWidth ||= '100%';
-    img.style.height ||= 'auto';
+    img.style.maxWidth ||= "100%";
+    img.style.height ||= "auto";
   });
 
-  host.querySelectorAll('table').forEach((table) => {
+  host.querySelectorAll("table").forEach((table) => {
     const parent = table.parentElement;
-    if (parent?.matches('section,div') && ['auto', 'scroll'].includes(parent.style.overflowX)) return;
-    const wrap = document.createElement('section');
+    if (parent?.matches("section,div") && ["auto", "scroll"].includes(parent.style.overflowX))
+      return;
+    const wrap = document.createElement("section");
     // 直接写属性，避免 Chromium 序列化时丢掉 iOS 的滚动样式。
-    wrap.setAttribute('style', 'max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:14px 0');
+    wrap.setAttribute(
+      "style",
+      "max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:14px 0",
+    );
     wrap.tabIndex = 0;
-    wrap.setAttribute('aria-label', '表格');
+    wrap.setAttribute("aria-label", "表格");
     table.replaceWith(wrap);
     wrap.appendChild(table);
   });
 
   // 公众号外链自动转为文末参考资料脚注；知乎/掘金保留原链接
   const refs: string[] = [];
-  if (platform === 'wechat') {
-    host.querySelectorAll('a').forEach((a) => {
-      const href = a.getAttribute('href') || '';
-      const txt = document.createTextNode(a.textContent || '');
+  if (platform === "wechat") {
+    host.querySelectorAll("a").forEach((a) => {
+      const href = a.getAttribute("href") || "";
+      const txt = document.createTextNode(a.textContent || "");
       if (!/^https?:/i.test(href)) {
         a.replaceWith(txt);
         return;
       }
       refs.push(href);
-      const sup = document.createElement('sup');
+      const sup = document.createElement("sup");
       sup.textContent = `[${refs.length}]`;
-      sup.style.cssText = 'color:#3b82f6;margin-left:2px;font-size:11px';
+      sup.style.cssText = "color:#3b82f6;margin-left:2px;font-size:11px";
       a.replaceWith(txt, sup);
     });
   }
 
   // 公众号代码块保留空白换行，避免后台剥离 white-space
-  if (platform === 'wechat') {
-    host.querySelectorAll('pre code').forEach((c) => {
-      c.innerHTML = c.innerHTML.replace(/\n/g, '<br>').replace(/ {2}/g, ' &nbsp;');
+  if (platform === "wechat") {
+    host.querySelectorAll("pre code").forEach((c) => {
+      c.innerHTML = c.innerHTML.replace(/\n/g, "<br>").replace(/ {2}/g, " &nbsp;");
     });
   }
 
   if (refs.length) {
-    const sec = document.createElement('section');
+    const sec = document.createElement("section");
     sec.innerHTML =
       '<h3 style="font-size:15px;margin:20px 0 8px;color:#475569">参考资料</h3>' +
       refs
         .map(
           (u, i) =>
-            `<p style="font-size:13px;line-height:1.6;color:#64748b;margin:4px 0;word-break:break-all">[${i + 1}] ${u}</p>`
+            `<p style="font-size:13px;line-height:1.6;color:#64748b;margin:4px 0;word-break:break-all">[${i + 1}] ${u}</p>`,
         )
-        .join('');
+        .join("");
     host.appendChild(sec);
   }
 
   const theme = PUBLISH_THEMES[themeKey] || PUBLISH_THEMES.blue;
   for (const rule of [...theme.rules, ...PUBLISH_LAYOUT]) {
     host.querySelectorAll(rule.s).forEach((el) => {
-      (el as HTMLElement).style.cssText += ';' + rule.c;
+      (el as HTMLElement).style.cssText += ";" + rule.c;
     });
   }
 
-  host.querySelectorAll('*').forEach((el) => {
-    el.removeAttribute('class');
-    el.removeAttribute('id');
+  host.querySelectorAll("*").forEach((el) => {
+    el.removeAttribute("class");
+    el.removeAttribute("id");
   });
 
   const html =
     `<section style="font-family:-apple-system,BlinkMacSystemFont,PingFang SC,Microsoft YaHei,sans-serif;padding:4px 2px;${TEXT_LAYOUT}">` +
     host.innerHTML +
-    '</section>';
-  return { html, plain: host.textContent || '', localImgCount, refCount: refs.length };
+    "</section>";
+  return { html, plain: host.textContent || "", localImgCount, refCount: refs.length };
 }
 
 export async function copyRichHtml(html: string, plain: string): Promise<boolean> {
   try {
     await navigator.clipboard.write([
       new ClipboardItem({
-        'text/html': new Blob([html], { type: 'text/html' }),
-        'text/plain': new Blob([plain], { type: 'text/plain' }),
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([plain], { type: "text/plain" }),
       }),
     ]);
     return true;
@@ -248,81 +309,81 @@ interface CardPalette {
 
 const CARD_PALETTES: Record<SkinId, CardPalette> = {
   porcelain: {
-    bg: '#E1EEF2',
-    cardBg: '#FCFEFF',
-    border: '#C9DBE3',
-    divider: '#9EB9CA',
-    accent: '#1954BC',
-    text: '#20354A',
-    muted: '#526880',
-    shadow: 'rgba(20, 60, 91, 0.15)',
+    bg: "#E1EEF2",
+    cardBg: "#FCFEFF",
+    border: "#C9DBE3",
+    divider: "#9EB9CA",
+    accent: "#1954BC",
+    text: "#20354A",
+    muted: "#526880",
+    shadow: "rgba(20, 60, 91, 0.15)",
     radius: 18,
     borderWidth: 2,
     font: '"Inter", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
   },
   paper: {
-    bg: '#EDDBBA',
-    cardBg: '#FFF4DB',
-    border: '#D8C3A1',
-    divider: '#B59975',
-    accent: '#9F3021',
-    text: '#443126',
-    muted: '#715741',
-    shadow: 'rgba(87, 55, 21, 0.16)',
+    bg: "#EDDBBA",
+    cardBg: "#FFF4DB",
+    border: "#D8C3A1",
+    divider: "#B59975",
+    accent: "#9F3021",
+    text: "#443126",
+    muted: "#715741",
+    shadow: "rgba(87, 55, 21, 0.16)",
     radius: 14,
     borderWidth: 2,
     font: '"LXGW WenKai", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", Georgia, serif',
     paperDots: true,
   },
   editorial: {
-    bg: '#D8E2D6',
-    cardBg: '#F5F6EC',
-    border: '#C0CEBD',
-    divider: '#8EA38F',
-    accent: '#005B40',
-    text: '#242F29',
-    muted: '#4F6256',
-    shadow: 'rgba(25, 49, 32, 0.09)',
+    bg: "#D8E2D6",
+    cardBg: "#F5F6EC",
+    border: "#C0CEBD",
+    divider: "#8EA38F",
+    accent: "#005B40",
+    text: "#242F29",
+    muted: "#4F6256",
+    shadow: "rgba(25, 49, 32, 0.09)",
     radius: 4,
     borderWidth: 2,
     font: '"Helvetica Neue", "Inter", "PingFang SC", "Microsoft YaHei", sans-serif',
   },
   midnight: {
-    bg: '#0D172C',
-    cardBg: '#182740',
-    cardGradient: ['#203150', '#101C32'],
-    border: '#304562',
-    divider: '#4D6687',
-    accent: '#7DCFFF',
-    text: '#D6E3F8',
-    muted: '#93ABCF',
-    shadow: 'rgba(2, 5, 18, 0.62)',
+    bg: "#0D172C",
+    cardBg: "#182740",
+    cardGradient: ["#203150", "#101C32"],
+    border: "#304562",
+    divider: "#4D6687",
+    accent: "#7DCFFF",
+    text: "#D6E3F8",
+    muted: "#93ABCF",
+    shadow: "rgba(2, 5, 18, 0.62)",
     radius: 18,
     borderWidth: 2,
     font: '"Inter", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
   },
   obsidian: {
-    bg: '#10110F',
-    cardBg: '#1C1E1B',
-    border: '#373B33',
-    divider: '#53594C',
-    accent: '#B7D77D',
-    text: '#E0E3D9',
-    muted: '#9EA593',
-    shadow: 'rgba(0, 0, 0, 0.56)',
+    bg: "#10110F",
+    cardBg: "#1C1E1B",
+    border: "#373B33",
+    divider: "#53594C",
+    accent: "#B7D77D",
+    text: "#E0E3D9",
+    muted: "#9EA593",
+    shadow: "rgba(0, 0, 0, 0.56)",
     radius: 16,
     borderWidth: 2,
     font: '"Inter", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
   },
   dusk: {
-    bg: '#161311',
-    cardBg: '#201C18',
-    border: '#3B332B',
-    divider: '#564A3E',
-    accent: '#D4A36A',
-    text: '#E5DCD0',
-    muted: '#9D8F7F',
-    shadow: 'rgba(10, 8, 6, 0.58)',
+    bg: "#161311",
+    cardBg: "#201C18",
+    border: "#3B332B",
+    divider: "#564A3E",
+    accent: "#D4A36A",
+    text: "#E5DCD0",
+    muted: "#9D8F7F",
+    shadow: "rgba(10, 8, 6, 0.58)",
     radius: 16,
     borderWidth: 2,
     font: '"LXGW WenKai", "Source Han Serif SC", "PingFang SC", "Microsoft YaHei", sans-serif',
@@ -335,7 +396,7 @@ function traceRoundedRect(
   y: number,
   w: number,
   h: number,
-  r: number
+  r: number,
 ): void {
   const radius = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
@@ -351,34 +412,39 @@ function traceRoundedRect(
   ctx.closePath();
 }
 
-const NO_LINE_START = new Set([...'，。、！？；：）》】”’,.!?;:)']);
+const NO_LINE_START = new Set("，。、！？；：）》】”’,.!?;:)");
 
 function ellipsize(ctx: CanvasRenderingContext2D, text: string, width: number): string {
-  let out = '';
+  let out = "";
   for (const char of text) {
-    if (ctx.measureText(out + char + '…').width > width) break;
+    if (ctx.measureText(out + char + "…").width > width) break;
     out += char;
   }
-  return out + '…';
+  return out + "…";
 }
 
-function wrapCanvasLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, limit: number): string[] {
+function wrapCanvasLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  limit: number,
+): string[] {
   const out: string[] = [];
-  for (const para of text.replace(/\r\n/g, '\n').split('\n')) {
+  for (const para of text.replace(/\r\n/g, "\n").split("\n")) {
     if (out.length > limit) break;
     if (!para.trim()) {
-      out.push('');
+      out.push("");
       continue;
     }
     // 英文单词/数字整体作为一个 token，中文和标点逐字切分，防止英文从中间截断
     const tokens = para.match(/[A-Za-z0-9._-]+|\s+|./gu) || [];
-    let line = '';
+    let line = "";
     for (const tk of tokens) {
       if (out.length > limit) return out;
       if (line && ctx.measureText(line + tk).width > maxWidth) {
         const chars = Array.from(line.trimEnd());
-        const carry = NO_LINE_START.has(tk) && chars.length > 1 ? chars.pop()! : '';
-        if (chars.length) out.push(chars.join(''));
+        const carry = NO_LINE_START.has(tk) && chars.length > 1 ? chars.pop()! : "";
+        if (chars.length) out.push(chars.join(""));
         line = carry;
       }
       const token = line ? tk : tk.trimStart();
@@ -390,7 +456,7 @@ function wrapCanvasLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: 
         if (ctx.measureText(line + char).width > maxWidth) {
           out.push(line);
           if (out.length > limit) return out;
-          line = '';
+          line = "";
         }
         line += char;
       }
@@ -404,11 +470,11 @@ export function renderQuoteCard(
   canvas: HTMLCanvasElement,
   quote: string,
   author: string,
-  skinKey: string
+  skinKey: string,
 ): { truncated: boolean } {
   const resolvedSkin = migrateSkinId(skinKey);
   const pal = CARD_PALETTES[resolvedSkin];
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext("2d");
   if (!ctx) return { truncated: false };
 
   const W = 900;
@@ -421,7 +487,7 @@ export function renderQuoteCard(
   ctx.fillRect(0, 0, W, H);
 
   if (pal.paperDots) {
-    ctx.fillStyle = 'rgba(130, 114, 86, 0.14)';
+    ctx.fillStyle = "rgba(130, 114, 86, 0.14)";
     for (let x = 24; x < W; x += 28) {
       for (let y = 24; y < H; y += 28) {
         ctx.fillRect(x, y, 2, 2);
@@ -465,12 +531,12 @@ export function renderQuoteCard(
   ctx.fillStyle = pal.accent;
   ctx.fillRect(cx + 68, cy + 72, 64, 6);
 
-  ctx.font = '700 84px Georgia, serif';
+  ctx.font = "700 84px Georgia, serif";
   ctx.fillStyle = pal.accent;
-  ctx.fillText('“', cx + 62, cy + 188);
+  ctx.fillText("“", cx + 62, cy + 188);
 
   // 自动适配字号排版正文
-  const cleanQuote = quote.trim() || '写作本该轻快而专注。';
+  const cleanQuote = quote.trim() || "写作本该轻快而专注。";
   const width = cw - 140;
   let y = cy + 250;
   const lastBaseline = cy + ch - 172;
@@ -505,12 +571,12 @@ export function renderQuoteCard(
 
   ctx.fillStyle = pal.muted;
 
-  const dateStr = new Date().toLocaleDateString('zh-CN');
+  const dateStr = new Date().toLocaleDateString("zh-CN");
   ctx.font = `500 22px ${pal.font}`;
   const dw = ctx.measureText(dateStr).width;
   ctx.fillText(dateStr, cx + cw - 68 - dw, cy + ch - 82);
   ctx.font = `600 26px ${pal.font}`;
-  const name = author.trim() || 'Blue Editor';
+  const name = author.trim() || "Blue Editor";
   const available = cw - 136 - dw - 28;
   const shorten = ctx.measureText(name).width > available;
   ctx.fillText(shorten ? ellipsize(ctx, name, available) : name, cx + 68, cy + ch - 82);
@@ -520,16 +586,16 @@ export function renderQuoteCard(
 // ---------- 免 Pandoc 纯前端 Word (.docx) 生成器 ----------
 
 async function wordImage(n: JSONContent, path: string | null): Promise<ImageRun | TextRun> {
-  const src = String(n.attrs?.src || '');
+  const src = String(n.attrs?.src || "");
   try {
     if (!isAllowedImage(src)) throw new Error();
     const local = resolveLocalFilePath(src, path);
     let data: Uint8Array<ArrayBuffer>;
     if (/^data:/i.test(src)) {
-      data = Uint8Array.from(atob(src.slice(src.indexOf(',') + 1)), c => c.charCodeAt(0));
+      data = Uint8Array.from(atob(src.slice(src.indexOf(",") + 1)), (c) => c.charCodeAt(0));
     } else if (local) {
       const { base64 } = await bridge.readImageBase64(local);
-      data = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+      data = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
     } else if (/^https?:\/\//i.test(src)) {
       const res = await fetch(src, { signal: AbortSignal.timeout(12000) });
       if (!res.ok) throw new Error();
@@ -537,34 +603,50 @@ async function wordImage(n: JSONContent, path: string | null): Promise<ImageRun 
     } else throw new Error();
     // Word 不能直接嵌入 WebP，按文件头识别，避免误信扩展名。
     const header = new DataView(data.buffer);
-    if ((local || /^data:/i.test(src)) && header.getUint32(0) === 0x52494646 && header.getUint32(8) === 0x57454250) {
+    if (
+      (local || /^data:/i.test(src)) &&
+      header.getUint32(0) === 0x52494646 &&
+      header.getUint32(8) === 0x57454250
+    ) {
       const img = new Image();
-      img.src = URL.createObjectURL(new Blob([data], { type: 'image/webp' }));
+      img.src = URL.createObjectURL(new Blob([data], { type: "image/webp" }));
       try {
         await img.decode();
-        const canvas = document.createElement('canvas');
+        const canvas = document.createElement("canvas");
         canvas.width = img.naturalWidth;
         canvas.height = img.naturalHeight;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext("2d");
         if (!ctx) throw new Error();
         ctx.drawImage(img, 0, 0);
-        const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+        const png = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/png"),
+        );
         if (!png) throw new Error();
         data = new Uint8Array(await png.arrayBuffer());
-      } finally { URL.revokeObjectURL(img.src); }
+      } finally {
+        URL.revokeObjectURL(img.src);
+      }
     }
     const view = new DataView(data.buffer);
     const sig = view.getUint32(0);
-    const type = sig === 0x89504e47 ? 'png' : sig >>> 8 === 0xffd8ff ? 'jpg'
-      : sig >>> 8 === 0x474946 ? 'gif' : sig >>> 16 === 0x424d ? 'bmp' : null;
+    const type =
+      sig === 0x89504e47
+        ? "png"
+        : sig >>> 8 === 0xffd8ff
+          ? "jpg"
+          : sig >>> 8 === 0x474946
+            ? "gif"
+            : sig >>> 16 === 0x424d
+              ? "bmp"
+              : null;
     if (!type) throw new Error();
     let width: number, height: number;
-    if (typeof createImageBitmap === 'function') {
+    if (typeof createImageBitmap === "function") {
       const bitmap = await createImageBitmap(new Blob([data]));
       width = bitmap.width;
       height = bitmap.height;
       bitmap.close();
-    } else if (type === 'png') {
+    } else if (type === "png") {
       width = view.getUint32(16);
       height = view.getUint32(20);
     } else {
@@ -574,46 +656,52 @@ async function wordImage(n: JSONContent, path: string | null): Promise<ImageRun 
         await img.decode();
         width = img.naturalWidth;
         height = img.naturalHeight;
-      } finally { URL.revokeObjectURL(img.src); }
+      } finally {
+        URL.revokeObjectURL(img.src);
+      }
     }
     if (!width || !height) throw new Error();
     const scale = Math.min(1, 560 / width, 800 / height);
-    return new ImageRun({ type, data, transformation: { width: width * scale, height: height * scale } });
+    return new ImageRun({
+      type,
+      data,
+      transformation: { width: width * scale, height: height * scale },
+    });
   } catch {
-    return new TextRun(`[图片未找到: ${n.attrs?.alt || src.slice(0, 120) || '未知图片'}]`);
+    return new TextRun(`[图片未找到: ${n.attrs?.alt || src.slice(0, 120) || "未知图片"}]`);
   }
 }
 
 function runsFromInline(images: Map<JSONContent, ImageRun | TextRun>, nodes?: JSONContent[]) {
   const runs: (TextRun | ImageRun)[] = [];
   for (const n of nodes || []) {
-    if (n.type === 'image') {
+    if (n.type === "image") {
       runs.push(images.get(n)!);
       continue;
     }
-    if (n.type === 'hardBreak') {
+    if (n.type === "hardBreak") {
       runs.push(new TextRun({ break: 1 }));
       continue;
     }
-    if (n.type === 'mathInline') {
-      runs.push(new TextRun({ text: n.attrs?.latex || '', italics: true, font: 'Cambria Math' }));
+    if (n.type === "mathInline") {
+      runs.push(new TextRun({ text: n.attrs?.latex || "", italics: true, font: "Cambria Math" }));
       continue;
     }
-    if (n.type !== 'text') continue;
+    if (n.type !== "text") continue;
     const marks = n.marks || [];
-    const bold = marks.some((m) => m.type === 'bold');
-    const italics = marks.some((m) => m.type === 'italic');
-    const strike = marks.some((m) => m.type === 'strike');
-    const isCode = marks.some((m) => m.type === 'code');
+    const bold = marks.some((m) => m.type === "bold");
+    const italics = marks.some((m) => m.type === "italic");
+    const strike = marks.some((m) => m.type === "strike");
+    const isCode = marks.some((m) => m.type === "code");
     runs.push(
       new TextRun({
-        text: n.text || '',
+        text: n.text || "",
         bold,
         italics,
         strike,
-        font: isCode ? 'Consolas' : 'Microsoft YaHei',
-        shading: isCode ? { type: ShadingType.CLEAR, fill: 'EEF2FF' } : undefined,
-      })
+        font: isCode ? "Consolas" : "Microsoft YaHei",
+        shading: isCode ? { type: ShadingType.CLEAR, fill: "EEF2FF" } : undefined,
+      }),
     );
   }
   return runs;
@@ -628,15 +716,30 @@ const HEADING_LEVELS: Record<number, (typeof HeadingLevel)[keyof typeof HeadingL
   6: HeadingLevel.HEADING_6,
 };
 
-export async function exportDocxBytes(input: JSONContent | string, path: string | null = null): Promise<Uint8Array> {
-  const docJson = typeof input === 'string' ? generateJSON(markdownToEditorHtml(input), [
-    StarterKit, ImageExtension.configure({ inline: true, allowBase64: true }),
-    TableExtension, RowExtension, CellExtension, HeaderExtension,
-    TaskList, TaskItem.configure({ nested: true }), MathInline, MathBlock, Callout, RawHtmlBlock,
-  ]) : input;
+export async function exportDocxBytes(
+  input: JSONContent | string,
+  path: string | null = null,
+): Promise<Uint8Array> {
+  const docJson =
+    typeof input === "string"
+      ? generateJSON(markdownToEditorHtml(input), [
+          StarterKit,
+          ImageExtension.configure({ inline: true, allowBase64: true }),
+          TableExtension,
+          RowExtension,
+          CellExtension,
+          HeaderExtension,
+          TaskList,
+          TaskItem.configure({ nested: true }),
+          MathInline,
+          MathBlock,
+          Callout,
+          RawHtmlBlock,
+        ])
+      : input;
   const images = new Map<JSONContent, ImageRun | TextRun>();
   async function loadImages(node: JSONContent) {
-    if (node.type === 'image') images.set(node, await wordImage(node, path));
+    if (node.type === "image") images.set(node, await wordImage(node, path));
     for (const child of node.content || []) await loadImages(child);
   }
   await loadImages(docJson);
@@ -648,17 +751,19 @@ export async function exportDocxBytes(input: JSONContent | string, path: string 
 
 // 只取离线文档中的文字，不把原始节点或属性插入页面。折叠状态不影响导出。
 function wordHtmlParagraphs(raw: string) {
-  const { body } = new DOMParser().parseFromString(raw, 'text/html');
-  body.querySelectorAll('script, style, iframe, object, embed, template, noscript').forEach(el => el.remove());
+  const { body } = new DOMParser().parseFromString(raw, "text/html");
+  body
+    .querySelectorAll("script, style, iframe, object, embed, template, noscript")
+    .forEach((el) => el.remove());
   const paragraphs: { text: string; bold: boolean }[] = [];
-  let buffer = '';
+  let buffer = "";
   function flush(bold: boolean) {
     // 折叠块也可以直接写多段文字，不一定有 <p> 标签。
     for (const part of buffer.split(/\n[ \t]*\n/)) {
       const text = part.trim();
       if (text) paragraphs.push({ text, bold });
     }
-    buffer = '';
+    buffer = "";
   }
   function visit(parent: Element, bold = false) {
     for (const node of parent.childNodes) {
@@ -666,12 +771,12 @@ function wordHtmlParagraphs(raw: string) {
         buffer += node.textContent;
       } else if (node instanceof Element) {
         const block = node.matches(
-          'details, summary, div, p, br, hr, section, article, header, footer, aside, h1, h2, h3, h4, h5, h6, ' +
-          'blockquote, pre, li, dt, dd, figure, figcaption, caption, tr, th, td'
+          "details, summary, div, p, br, hr, section, article, header, footer, aside, h1, h2, h3, h4, h5, h6, " +
+            "blockquote, pre, li, dt, dd, figure, figcaption, caption, tr, th, td",
         );
-        const title = bold || node.localName === 'summary';
+        const title = bold || node.localName === "summary";
         if (block) flush(bold);
-        if (node.localName === 'img') buffer += node.getAttribute('alt') || '';
+        if (node.localName === "img") buffer += node.getAttribute("alt") || "";
         else visit(node, title);
         if (block) flush(title);
       }
@@ -682,13 +787,18 @@ function wordHtmlParagraphs(raw: string) {
   return paragraphs;
 }
 
-function wordBlocks(parent: JSONContent, images: Map<JSONContent, ImageRun | TextRun>, depth = 0, prefix = '') {
+function wordBlocks(
+  parent: JSONContent,
+  images: Map<JSONContent, ImageRun | TextRun>,
+  depth = 0,
+  prefix = "",
+) {
   const children: Array<Paragraph | Table> = [];
   const indent = depth ? { left: depth * 360 } : undefined;
   for (const n of parent.content || []) {
     const marker = prefix ? [new TextRun(prefix)] : [];
-    prefix = '';
-    if (n.type === 'heading') {
+    prefix = "";
+    if (n.type === "heading") {
       const lv = Math.min(6, Math.max(1, Number(n.attrs?.level || 1)));
       children.push(
         new Paragraph({
@@ -696,84 +806,88 @@ function wordBlocks(parent: JSONContent, images: Map<JSONContent, ImageRun | Tex
           indent,
           children: [...marker, ...runsFromInline(images, n.content)],
           spacing: { before: 240, after: 120 },
-        })
+        }),
       );
-    } else if (n.type === 'paragraph' || n.type === 'image') {
+    } else if (n.type === "paragraph" || n.type === "image") {
       children.push(
         new Paragraph({
           indent,
-          children: [...marker, ...runsFromInline(images, n.type === 'image' ? [n] : n.content)],
+          children: [...marker, ...runsFromInline(images, n.type === "image" ? [n] : n.content)],
           spacing: { after: 140, line: 340 },
-        })
+        }),
       );
-    } else if (n.type === 'rawHtmlBlock') {
-      const raw = n.attrs?.raw || n.attrs?.rawHtml || '';
+    } else if (n.type === "rawHtmlBlock") {
+      const raw = n.attrs?.raw || n.attrs?.rawHtml || "";
       for (const [index, paragraph] of wordHtmlParagraphs(raw).entries()) {
-        children.push(new Paragraph({
-          indent,
-          children: [...(index === 0 ? marker : []), new TextRun(paragraph)],
-          spacing: { after: 140, line: 340 },
-        }));
+        children.push(
+          new Paragraph({
+            indent,
+            children: [...(index === 0 ? marker : []), new TextRun(paragraph)],
+            spacing: { after: 140, line: 340 },
+          }),
+        );
       }
-    } else if (n.type === 'codeBlock') {
-      const raw = (n.content || []).map((c) => c.text || '').join('');
-      const lines = raw.replace(/\n$/, '').split('\n');
+    } else if (n.type === "codeBlock") {
+      const raw = (n.content || []).map((c) => c.text || "").join("");
+      const lines = raw.replace(/\n$/, "").split("\n");
       children.push(
         new Paragraph({
           indent,
-          shading: { type: ShadingType.CLEAR, fill: 'F4F6FA' },
+          shading: { type: ShadingType.CLEAR, fill: "F4F6FA" },
           border: {
-            left: { style: BorderStyle.SINGLE, size: 12, color: '3B5BF5' },
+            left: { style: BorderStyle.SINGLE, size: 12, color: "3B5BF5" },
           },
           spacing: { before: 120, after: 160, line: 280 },
           children: lines.flatMap((line, i) => [
-            new TextRun({ text: line, font: 'Consolas', size: 20 }),
+            new TextRun({ text: line, font: "Consolas", size: 20 }),
             ...(i < lines.length - 1 ? [new TextRun({ break: 1 })] : []),
           ]),
-        })
+        }),
       );
-    } else if (n.type === 'blockquote' || n.type === 'callout') {
+    } else if (n.type === "blockquote" || n.type === "callout") {
       children.push(...wordBlocks(n, images, depth + 1));
-    } else if (n.type === 'bulletList' || n.type === 'orderedList' || n.type === 'taskList') {
+    } else if (n.type === "bulletList" || n.type === "orderedList" || n.type === "taskList") {
       (n.content || []).forEach((li, idx) => {
         const prefix =
-          n.type === 'orderedList'
+          n.type === "orderedList"
             ? `${idx + Number(n.attrs?.start ?? 1)}. `
-            : n.type === 'taskList'
+            : n.type === "taskList"
               ? li.attrs?.checked
-                ? '☑ '
-                : '☐ '
-              : '• ';
+                ? "☑ "
+                : "☐ "
+              : "• ";
         children.push(...wordBlocks(li, images, depth + 1, prefix));
       });
-    } else if (n.type === 'table') {
+    } else if (n.type === "table") {
       const rows = (n.content || []).map(
         (row, rIdx) =>
           new TableRow({
             children: (row.content || []).map((cell) => {
               const blocks = wordBlocks(cell, images);
               return new TableCell({
-                shading: rIdx === 0 ? { type: ShadingType.CLEAR, fill: 'EFF6FF' } : undefined,
-                children: blocks.length ? blocks : [new Paragraph('')],
+                shading: rIdx === 0 ? { type: ShadingType.CLEAR, fill: "EFF6FF" } : undefined,
+                children: blocks.length ? blocks : [new Paragraph("")],
               });
             }),
-          })
+          }),
       );
       if (rows.length) {
         children.push(
           new Table({
             width: { size: 100, type: WidthType.PERCENTAGE },
             rows,
-          })
+          }),
         );
       }
-    } else if (n.type === 'mathBlock') {
+    } else if (n.type === "mathBlock") {
       children.push(
         new Paragraph({
           alignment: AlignmentType.CENTER,
           spacing: { before: 120, after: 120 },
-          children: [new TextRun({ text: n.attrs?.latex || '', italics: true, font: 'Cambria Math' })],
-        })
+          children: [
+            new TextRun({ text: n.attrs?.latex || "", italics: true, font: "Cambria Math" }),
+          ],
+        }),
       );
     }
   }
@@ -786,29 +900,33 @@ function wordBlocks(parent: JSONContent, images: Map<JSONContent, ImageRun | Tex
 export async function buildStandaloneHtml(
   title: string,
   markdown: string,
-  docPath: string | null
+  docPath: string | null,
 ): Promise<string> {
-  const host = document.createElement('div');
+  const host = document.createElement("div");
   host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true });
-  const mathStyle = host.querySelector('.katex')
-    ? `${await collectInlineKatexCss()}\n.katex { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }` : '';
+  const mathStyle = host.querySelector(".katex")
+    ? `${await collectInlineKatexCss()}\n.katex { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }`
+    : "";
 
   // 本地图片内嵌为 data URI
-  const imgs = [...host.querySelectorAll('img')];
+  const imgs = [...host.querySelectorAll("img")];
   await Promise.all(
     imgs.map(async (img) => {
-      const local = resolveLocalFilePath(img.getAttribute('src') || '', docPath);
+      const local = resolveLocalFilePath(img.getAttribute("src") || "", docPath);
       if (!local) return;
       try {
         const res = await bridge.readImageBase64(local);
-        img.setAttribute('src', `data:${res.mime};base64,${res.base64}`);
+        img.setAttribute("src", `data:${res.mime};base64,${res.base64}`);
       } catch {
         // 读取不到保留原引用
       }
-    })
+    }),
   );
 
-  const safeTitle = title.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c] || c));
+  const safeTitle = title.replace(
+    /[<>&"]/g,
+    (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c] || c,
+  );
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -859,24 +977,24 @@ async function collectInlineKatexCss(): Promise<string> {
     }
     for (const rule of Array.from(cssRules)) {
       const txt = rule.cssText;
-      if (txt.includes('KaTeX') || txt.includes('.katex')) {
+      if (txt.includes("KaTeX") || txt.includes(".katex")) {
         rules.push(txt);
       }
     }
   }
-  let css = rules.join('\n');
+  let css = rules.join("\n");
   // 仅内联 woff2 字体（WebView2 原生完整支持），剔除多余 ttf/woff 保持打印临时页轻量快速
   const urlMatches = [...css.matchAll(/url\(["']?([^"')]+?\.woff2)["']?\)/gi)];
   const cache = new Map<string, string>();
   await Promise.all(
     urlMatches.map(async (m) => {
       const u = m[1];
-      if (cache.has(u) || u.startsWith('data:')) return;
+      if (cache.has(u) || u.startsWith("data:")) return;
       try {
         const res = await fetch(u);
         if (!res.ok) return;
         const buf = new Uint8Array(await res.arrayBuffer());
-        let bin = '';
+        let bin = "";
         for (let i = 0; i < buf.length; i += 0x8000) {
           bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
         }
@@ -884,10 +1002,10 @@ async function collectInlineKatexCss(): Promise<string> {
       } catch {
         // 字体读取失败保留原声明
       }
-    })
+    }),
   );
   css = css.replace(/url\(["']?([^"')]+?\.woff2)["']?\)/gi, (full, u) =>
-    cache.has(u) ? `url("${cache.get(u)}")` : full
+    cache.has(u) ? `url("${cache.get(u)}")` : full,
   );
   cachedKatexCss = css;
   return css;
@@ -897,33 +1015,39 @@ export async function buildPrintHtml(
   title: string,
   markdown: string,
   docPath: string | null,
-  editorDom?: HTMLElement | null
+  editorDom?: HTMLElement | null,
 ): Promise<string> {
-  const host = document.createElement('div');
+  const host = document.createElement("div");
   if (editorDom) {
     host.innerHTML = editorDom.innerHTML;
     // 移除编辑态 UI 控件（代码语言下拉、复制按钮、图片拖拽缩放手柄）
-    host.querySelectorAll('.code-block-head, .img-resize-handle, .raw-html-edit-btn, .raw-html-editor').forEach((el) => el.remove());
-    host.querySelectorAll('[contenteditable]').forEach((el) => el.removeAttribute('contenteditable'));
+    host
+      .querySelectorAll(
+        ".code-block-head, .img-resize-handle, .raw-html-edit-btn, .raw-html-editor",
+      )
+      .forEach((el) => el.remove());
+    host
+      .querySelectorAll("[contenteditable]")
+      .forEach((el) => el.removeAttribute("contenteditable"));
   } else {
     host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true });
   }
-  host.querySelectorAll('table, col, th, td').forEach(el => {
-    el.removeAttribute('width');
-    el.removeAttribute('style');
+  host.querySelectorAll("table, col, th, td").forEach((el) => {
+    el.removeAttribute("width");
+    el.removeAttribute("style");
   });
 
   // 把图片内嵌成 data URI（兼容原始相对路径与 asset:// URL）
-  const imgs = [...host.querySelectorAll('img')];
+  const imgs = [...host.querySelectorAll("img")];
   await Promise.all(
     imgs.map(async (img) => {
-      const src = img.getAttribute('src') || '';
+      const src = img.getAttribute("src") || "";
       if (!src || /^data:/i.test(src)) return;
       const local = resolveLocalFilePath(src, docPath);
       if (local) {
         try {
           const res = await bridge.readImageBase64(local);
-          img.setAttribute('src', `data:${res.mime};base64,${res.base64}`);
+          img.setAttribute("src", `data:${res.mime};base64,${res.base64}`);
           return;
         } catch {
           // 继续尝试从当前 WebView 拉取
@@ -936,21 +1060,25 @@ export async function buildPrintHtml(
           const blob = await r.blob();
           const dataUrl = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
-            reader.onerror = reader.onabort = () => reject(reader.error ?? new Error('图片读取已中止'));
-            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = reader.onabort = () =>
+              reject(reader.error ?? new Error("图片读取已中止"));
+            reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
             reader.readAsDataURL(blob);
           });
-          if (dataUrl) img.setAttribute('src', dataUrl);
+          if (dataUrl) img.setAttribute("src", dataUrl);
         } catch {
           // 忽略无法内联的图片
         }
       }
-    })
+    }),
   );
 
-  const hasMath = Boolean(host.querySelector('.katex'));
-  const katexCss = hasMath ? await collectInlineKatexCss() : '';
-  const safeTitle = title.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c] || c));
+  const hasMath = Boolean(host.querySelector(".katex"));
+  const katexCss = hasMath ? await collectInlineKatexCss() : "";
+  const safeTitle = title.replace(
+    /[<>&"]/g,
+    (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c] || c,
+  );
 
   return `<!doctype html>
 <html lang="zh-CN">

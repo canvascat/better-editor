@@ -36,7 +36,7 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: true },
   },
   staged: {
-    "*.{ts,tsx,mts,js,mjs,cjs,css,json,html}": "vp check --fix",
+    "*.{ts,tsx,mts,js,mjs,cjs,css,json,html}": "vp check --fix --deny-warnings",
   },
   base: resolveBase(),
   resolve: {

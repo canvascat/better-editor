@@ -240,7 +240,7 @@ export async function handleExportDocx(): Promise<void> {
     });
     if (saved) d().showToast("Word (.docx) 导出完成，无需 Pandoc！");
   } catch (err) {
-    d().showToast(`导出 Word 失败: ${err}`);
+    d().showToast(`导出 Word 失败: ${String(err)}`);
   }
 }
 
@@ -303,7 +303,7 @@ export async function handleExportPdf(): Promise<void> {
   try {
     await printSnapshot(tab);
   } catch (err) {
-    d().showToast(`PDF 导出失败: ${err}`);
+    d().showToast(`PDF 导出失败: ${String(err)}`);
   }
 }
 
@@ -319,7 +319,7 @@ export async function handleExportHtml(): Promise<void> {
     });
     if (saved) d().showToast("单文件 HTML 导出完成");
   } catch (err) {
-    d().showToast(`导出 HTML 失败: ${err}`);
+    d().showToast(`导出 HTML 失败: ${String(err)}`);
   }
 }
 
@@ -334,7 +334,7 @@ export async function handleExportMarkdown(): Promise<void> {
     });
     if (saved) d().showToast("Markdown 副本已导出");
   } catch (err) {
-    d().showToast(`导出 Markdown 失败: ${err}`);
+    d().showToast(`导出 Markdown 失败: ${String(err)}`);
   }
 }
 

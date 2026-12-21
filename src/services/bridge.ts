@@ -1,17 +1,17 @@
 // 桥接层：纯 Chromium PWA 实现（File System Access API + IndexedDB + localStorage）
 
-import { version } from '../../package.json';
-import type { SkinId, ThemeMode } from '../styles/skins';
-import { fileUrlToLocalPath, resolveLocalPath } from '../ui/paths';
-import type { LastSession } from '../ui/session';
-import * as webFs from './webFs';
+import { version } from "../../package.json";
+import type { SkinId, ThemeMode } from "../styles/skins";
+import { fileUrlToLocalPath, resolveLocalPath } from "../ui/paths";
+import type { LastSession } from "../ui/session";
+import * as webFs from "./webFs";
 
 export type {
   ActiveWorkspace,
   ExportFileOptions,
   PendingWorkspaceInfo,
   SavedWorkspaceCheck,
-} from './webFs';
+} from "./webFs";
 
 export interface ReadFileResp {
   path: string;
@@ -19,21 +19,21 @@ export interface ReadFileResp {
   content: string;
   encoding: string;
   hadErrors?: boolean;
-  eol: 'LF' | 'CRLF';
+  eol: "LF" | "CRLF";
   fingerprint?: string;
 }
 
-export type SaveMode = 'manual' | 'auto' | 'auto-close';
+export type SaveMode = "manual" | "auto" | "auto-close";
 export interface WriteFileResp {
   fingerprint: string;
-  snapshotStatus: 'saved' | 'unchanged' | 'throttled' | 'failed';
+  snapshotStatus: "saved" | "unchanged" | "throttled" | "failed";
   snapshotError?: string | null;
 }
 
 export interface ExternalFileChangeEvent {
   /** 前端调用 watchFile 时传入的虚拟路径 */
   path: string;
-  kind: 'modified' | 'removed';
+  kind: "modified" | "removed";
   timestamp: number;
 }
 
@@ -78,7 +78,7 @@ export interface CustomThemeMeta {
 
 export interface AppSettings {
   autoSave?: boolean;
-  assetDirMode?: 'per-doc' | 'shared';
+  assetDirMode?: "per-doc" | "shared";
   assetDirName?: string;
   showReadingTime?: boolean;
   skin?: SkinId;
@@ -93,7 +93,7 @@ export interface AppSettings {
   typewriterMode?: boolean;
   splitSyncScroll?: boolean;
   splitRatio?: number;
-  immersiveWing?: 'mist' | 'desk';
+  immersiveWing?: "mist" | "desk";
   /** 当前启用的自定义主题 ID，空字符串表示仅用内置皮肤 */
   customThemeId?: string;
   /** 设置中心内联编写的附加自定义 CSS */
@@ -106,7 +106,7 @@ export interface AppSettings {
   editorLineHeight?: number;
   /** 左侧目录 / 大纲栏宽度（px，默认 248，范围 180 ~ 520） */
   sidebarWidth?: number;
-  sidebarPane?: 'files' | 'outline' | 'search';
+  sidebarPane?: "files" | "outline" | "search";
   /** 正文版心宽度（px，默认 780，范围 560 ~ 1600） */
   editorWidth?: number;
   editorMaxWidth?: number;
@@ -124,17 +124,17 @@ export interface AppSettings {
 let settingsLoadFailed = false;
 export const wasSettingsLoadFailed = () => settingsLoadFailed;
 
-const LS_SETTINGS = 'blue-editor-v1-settings';
-const LS_THEMES = 'blue-editor-v1-themes';
+const LS_SETTINGS = "blue-editor-v1-settings";
+const LS_THEMES = "blue-editor-v1-themes";
 const MAX_THEME_CSS_BYTES = 512 * 1024;
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === 'object' && !Array.isArray(v);
+  v !== null && typeof v === "object" && !Array.isArray(v);
 
 // 缺少设置可正常新建；格式损坏时只用默认值运行，避免自动保存覆盖原文。
 function readLocalSettings(): AppSettings | null {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(LS_SETTINGS) ?? '{}');
+    const value: unknown = JSON.parse(localStorage.getItem(LS_SETTINGS) ?? "{}");
     return isPlainObject(value) ? value : null;
   } catch {
     return null;
@@ -143,8 +143,8 @@ function readLocalSettings(): AppSettings | null {
 
 function readLocalThemes(): Record<string, { name: string; css: string }> {
   try {
-    const raw = JSON.parse(localStorage.getItem(LS_THEMES) || '{}');
-    return raw && typeof raw === 'object' ? raw : {};
+    const raw = JSON.parse(localStorage.getItem(LS_THEMES) || "{}");
+    return raw && typeof raw === "object" ? raw : {};
   } catch {
     return {};
   }
@@ -155,9 +155,14 @@ function writeLocalThemes(map: Record<string, { name: string; css: string }>): v
 }
 
 function safeThemeId(raw: string): string {
-  const id = raw.trim().replace(/\.css$/i, '').trim();
-  if (!id || id === '.' || id === '..' || id.length > 64) throw new Error('主题名称不合法');
-  if (/[\/\\:*?"<>|\u0000-\u001f]/.test(id)) throw new Error('主题名称包含非法字符');
+  const id = raw
+    .trim()
+    .replace(/\.css$/i, "")
+    .trim();
+  if (!id || id === "." || id === ".." || id.length > 64) throw new Error("主题名称不合法");
+  // 拦截主题名中的非法路径与控制字符
+  // oxlint-disable-next-line no-control-regex
+  if (/[/\\:*?"<>|\u0000-\u001f]/.test(id)) throw new Error("主题名称包含非法字符");
   return id;
 }
 
@@ -203,13 +208,13 @@ const THEME_TEMPLATE = `/* Blue Editor 自定义 CSS 主题示例（适配新版
 
 /** 当前是否为 macOS（快捷键文案与平台样式区分） */
 export const isMac = (): boolean =>
-  typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent);
+  typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
 /** 当前是否为 Windows */
 export const isWindows = (): boolean =>
-  typeof navigator !== 'undefined' &&
+  typeof navigator !== "undefined" &&
   !isMac() &&
-  (/win/i.test(navigator.platform || '') || /windows/i.test(navigator.userAgent || ''));
+  (/win/i.test(navigator.platform || "") || /windows/i.test(navigator.userAgent || ""));
 
 /** 同步返回可用于 <img> 的地址：外链/data/blob 原样返回，工作区内图片返回已缓存 blob URL */
 export function resolveImageDisplaySrc(src: string, docPath: string | null): string {
@@ -217,19 +222,22 @@ export function resolveImageDisplaySrc(src: string, docPath: string | null): str
   const path = resolveLocalPath(docPath, src);
   if (path) {
     const ws = webFs.getActiveWorkspace();
-    if (!ws || !path.startsWith(ws.rootPath + '/')) return '';
+    if (!ws || !path.startsWith(ws.rootPath + "/")) return "";
     return webFs.getCachedImageBlobUrl(path);
   }
-  return /^file:\/\//i.test(src) ? '' : src;
+  return /^file:\/\//i.test(src) ? "" : src;
 }
 
 /** 异步从当前工作区读取图片并生成缓存 blob URL */
-export async function resolveImageDisplaySrcAsync(src: string, docPath: string | null): Promise<string> {
+export async function resolveImageDisplaySrcAsync(
+  src: string,
+  docPath: string | null,
+): Promise<string> {
   if (/^(?:https?:|data:|blob:)/i.test(src)) return src;
   const path = resolveLocalPath(docPath, src);
-  if (!path) return /^file:\/\//i.test(src) ? '' : src;
+  if (!path) return /^file:\/\//i.test(src) ? "" : src;
   const ws = webFs.getActiveWorkspace();
-  if (!ws || !path.startsWith(ws.rootPath + '/')) return '';
+  if (!ws || !path.startsWith(ws.rootPath + "/")) return "";
   return webFs.getImageBlobUrl(path);
 }
 
@@ -241,11 +249,14 @@ export function resolveLocalFilePath(src: string, docPath: string | null): strin
   if (!resolved) return null;
   const ws = webFs.getActiveWorkspace();
   if (!ws) return resolved;
-  return resolved.startsWith(ws.rootPath + '/') ? resolved : null;
+  return resolved.startsWith(ws.rootPath + "/") ? resolved : null;
 }
 
 function rgbToHex([r, g, b]: [number, number, number]): string {
-  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  const clamp = (n: number) =>
+    Math.max(0, Math.min(255, Math.round(n)))
+      .toString(16)
+      .padStart(2, "0");
   return `#${clamp(r)}${clamp(g)}${clamp(b)}`;
 }
 
@@ -256,8 +267,10 @@ export const bridge = {
   resumeSavedWorkspace: () => webFs.resumeSavedWorkspace(),
   getActiveWorkspace: () => webFs.getActiveWorkspace(),
   getPendingWorkspace: () => webFs.getPendingWorkspace(),
-  openDroppedDirectoryHandle: (handle: FileSystemDirectoryHandle) => webFs.openDroppedDirectoryHandle(handle),
-  importFilesToWorkspace: (files: File[], targetDir?: string) => webFs.importFilesToWorkspace(files, targetDir),
+  openDroppedDirectoryHandle: (handle: FileSystemDirectoryHandle) =>
+    webFs.openDroppedDirectoryHandle(handle),
+  importFilesToWorkspace: (files: File[], targetDir?: string) =>
+    webFs.importFilesToWorkspace(files, targetDir),
   checkWatchedFiles: () => webFs.checkWatchedFiles(),
   exportBinaryFile: (defaultName: string, bytes: Uint8Array, opts?: webFs.ExportFileOptions) =>
     webFs.exportBinaryFile(defaultName, bytes, opts),
@@ -283,13 +296,13 @@ export const bridge = {
   async writeTextFile(
     path: string,
     content: string,
-    eol: 'LF' | 'CRLF' = 'LF',
+    eol: "LF" | "CRLF" = "LF",
     opts: {
       saveMode?: SaveMode;
       expectedFingerprint?: string | null;
       allowCreate?: boolean;
       createOnly?: boolean;
-    } = {}
+    } = {},
   ): Promise<WriteFileResp> {
     return webFs.writeTextFile(path, content, eol, opts);
   },
@@ -302,9 +315,7 @@ export const bridge = {
     webFs.unwatchFile(path);
   },
 
-  async onExternalFileChanged(
-    cb: (ev: ExternalFileChangeEvent) => void
-  ): Promise<() => void> {
+  async onExternalFileChanged(cb: (ev: ExternalFileChangeEvent) => void): Promise<() => void> {
     return webFs.onExternalFileChanged(cb);
   },
 
@@ -336,7 +347,7 @@ export const bridge = {
     docPath: string,
     fileName: string,
     bytes: Uint8Array,
-    opts: Pick<AppSettings, 'assetDirMode' | 'assetDirName'> = {}
+    opts: Pick<AppSettings, "assetDirMode" | "assetDirName"> = {},
   ): Promise<string> {
     return webFs.saveAsset(docPath, fileName, bytes, opts);
   },
@@ -356,8 +367,8 @@ export const bridge = {
   async historySnap(
     docPath: string,
     content: string,
-    kind?: 'doc' | 'backup'
-  ): Promise<'saved' | 'unchanged'> {
+    kind?: "doc" | "backup",
+  ): Promise<"saved" | "unchanged"> {
     return webFs.historySnap(docPath, content, kind);
   },
 
@@ -369,7 +380,7 @@ export const bridge = {
     id: string,
     path: string | null,
     content: string,
-    baseFingerprint: string | null = null
+    baseFingerprint: string | null = null,
   ): Promise<void> {
     return webFs.draftSave(id, path, content, baseFingerprint);
   },
@@ -389,7 +400,7 @@ export const bridge = {
       return isPlainObject(value) ? value : {};
     } catch (e) {
       settingsLoadFailed = true;
-      console.error('读取设置失败，已回退默认设置：', e);
+      console.error("读取设置失败，已回退默认设置：", e);
       return {};
     }
   },
@@ -407,13 +418,13 @@ export const bridge = {
   async syncWindowChrome(
     bg: [number, number, number],
     _text: [number, number, number],
-    _isDark: boolean
+    _isDark: boolean,
   ): Promise<void> {
-    if (typeof document === 'undefined') return;
+    if (typeof document === "undefined") return;
     let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (!meta) {
-      meta = document.createElement('meta');
-      meta.name = 'theme-color';
+      meta = document.createElement("meta");
+      meta.name = "theme-color";
       document.head.appendChild(meta);
     }
     meta.content = rgbToHex(bg);
@@ -425,22 +436,22 @@ export const bridge = {
 
   async themesRead(id: string): Promise<string> {
     const theme = readLocalThemes()[safeThemeId(id)];
-    if (!theme) throw new Error('主题文件不存在');
+    if (!theme) throw new Error("主题文件不存在");
     return theme.css;
   },
 
   /** 导入 .css 主题；用户取消选择时返回 null */
   async themesImport(): Promise<CustomThemeMeta | null> {
     const file = await new Promise<File | null>((resolve) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = '.css';
-      input.addEventListener('change', () => resolve(input.files?.[0] || null), { once: true });
-      input.addEventListener('cancel', () => resolve(null), { once: true });
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".css";
+      input.addEventListener("change", () => resolve(input.files?.[0] || null), { once: true });
+      input.addEventListener("cancel", () => resolve(null), { once: true });
       input.click();
     });
     if (!file) return null;
-    if (file.size > MAX_THEME_CSS_BYTES) throw new Error('主题文件超过 512 KB 上限');
+    if (file.size > MAX_THEME_CSS_BYTES) throw new Error("主题文件超过 512 KB 上限");
     const css = await file.text();
     const id = safeThemeId(file.name);
     const map = readLocalThemes();
@@ -450,7 +461,7 @@ export const bridge = {
   },
 
   async themesCreateTemplate(): Promise<CustomThemeMeta> {
-    const id = 'custom-template';
+    const id = "custom-template";
     const map = readLocalThemes();
     if (!map[id]) {
       map[id] = { name: id, css: THEME_TEMPLATE };
@@ -468,19 +479,19 @@ export const bridge = {
   /** 导出当前选中的自定义主题，若未指定则导出示例模板 .css */
   async exportThemeCss(id?: string): Promise<boolean> {
     const map = readLocalThemes();
-    const cleanId = id ? safeThemeId(id) : '';
+    const cleanId = id ? safeThemeId(id) : "";
     const content = (cleanId && map[cleanId]?.css) || THEME_TEMPLATE;
-    const fileName = `${cleanId || 'blue-editor-theme'}.css`;
+    const fileName = `${cleanId || "blue-editor-theme"}.css`;
     return webFs.exportBinaryFile(fileName, new TextEncoder().encode(content), {
-      description: 'CSS 主题文件',
-      mime: 'text/css',
-      extensions: ['css'],
+      description: "CSS 主题文件",
+      mime: "text/css",
+      extensions: ["css"],
     });
   },
 
   async openExternal(url: string): Promise<void> {
     if (!/^(https?:|mailto:)/i.test(url)) return;
-    window.open(url, '_blank', 'noopener');
+    window.open(url, "_blank", "noopener");
   },
 
   async getAppVersion(): Promise<string> {

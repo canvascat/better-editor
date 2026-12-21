@@ -111,7 +111,9 @@ function validateFileName(raw: string): string | null {
   const name = raw.trim();
   if (!name) return "名称不能为空";
   if (name === "." || name === "..") return "名称不合法";
-  if (/[\/\\:*?"<>|\u0000-\u001f]/.test(name)) return '名称不能包含 / \\ : * ? " < > | 等字符';
+  // 拦截文件与文件夹名中的路径符号与控制字符
+  // oxlint-disable-next-line no-control-regex
+  if (/[/\\:*?"<>|\u0000-\u001f]/.test(name)) return '名称不能包含 / \\ : * ? " < > | 等字符';
   return null;
 }
 
@@ -479,7 +481,7 @@ export async function startInlineTreeCreate(
       }
     } catch (createErr) {
       row.remove();
-      d().showToast(`新建失败: ${createErr}`);
+      d().showToast(`新建失败: ${String(createErr)}`);
       await refreshFileTree();
     }
   };
@@ -587,7 +589,7 @@ export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): v
     } catch (renameErr) {
       if (!watchesRestored) for (const tab of affected) d().retainWatch(tab.path);
       input.replaceWith(nameSpan);
-      d().showToast(`重命名失败: ${renameErr}`);
+      d().showToast(`重命名失败: ${String(renameErr)}`);
     } finally {
       resume();
     }
@@ -715,7 +717,7 @@ export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Pr
     d().showToast(`已删除 ${basename(itemPath)}`);
   } catch (err) {
     if (!deleted) for (const tab of affected) d().retainWatch(tab.path);
-    d().showToast(`删除失败: ${err}`);
+    d().showToast(`删除失败: ${String(err)}`);
   } finally {
     resume();
   }
@@ -779,7 +781,7 @@ export async function runWorkspaceSearch(): Promise<void> {
     }
   } catch (err) {
     if (!current()) return;
-    meta.textContent = `搜索出错: ${err}`;
+    meta.textContent = `搜索出错: ${String(err)}`;
   }
 }
 

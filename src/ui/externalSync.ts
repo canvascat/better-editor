@@ -212,7 +212,7 @@ async function reload(tab: SyncTab, manual: boolean): Promise<void> {
     applyDiskContent(tab, res, !manual && active);
     if (manual) d().showToast("已加载磁盘最新版本");
   } catch (err) {
-    if (valid()) d().showToast(`「${tab.title}」${failure}：${err}`);
+    if (valid()) d().showToast(`「${tab.title}」${failure}：${String(err)}`);
   }
 }
 
@@ -271,7 +271,7 @@ export async function showExternalConflictDiff(): Promise<void> {
       });
     });
   } catch (err) {
-    if (valid()) d().showToast(`读取磁盘版本失败：${err}`);
+    if (valid()) d().showToast(`读取磁盘版本失败：${String(err)}`);
   }
 }
 

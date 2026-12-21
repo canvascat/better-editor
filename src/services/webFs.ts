@@ -1,7 +1,7 @@
 // Chromium File System Access API 工作区文件系统适配层（纯工作区模式，无绝对路径暴露）
 
-import { isPathInside, isSamePath } from '../ui/paths';
-import * as storage from './pwaStorage';
+import { isPathInside, isSamePath } from "../ui/paths";
+import * as storage from "./pwaStorage";
 
 export interface ActiveWorkspace {
   id: string;
@@ -17,9 +17,9 @@ export interface PendingWorkspaceInfo {
 }
 
 export type SavedWorkspaceCheck =
-  | { status: 'granted'; id: string; name: string; rootPath: string }
-  | { status: 'prompt'; id: string; name: string; rootPath: string }
-  | { status: 'none' };
+  | { status: "granted"; id: string; name: string; rootPath: string }
+  | { status: "prompt"; id: string; name: string; rootPath: string }
+  | { status: "none" };
 
 export interface WebReadFileResp {
   path: string;
@@ -27,21 +27,21 @@ export interface WebReadFileResp {
   content: string;
   encoding: string;
   hadErrors?: boolean;
-  eol: 'LF' | 'CRLF';
+  eol: "LF" | "CRLF";
   fingerprint: string;
 }
 
-export type WebSaveMode = 'manual' | 'auto' | 'auto-close';
+export type WebSaveMode = "manual" | "auto" | "auto-close";
 
 export interface WebWriteFileResp {
   fingerprint: string;
-  snapshotStatus: 'saved' | 'unchanged' | 'throttled' | 'failed';
+  snapshotStatus: "saved" | "unchanged" | "throttled" | "failed";
   snapshotError?: string | null;
 }
 
 export interface WebExternalChangeEvent {
   path: string;
-  kind: 'modified' | 'removed';
+  kind: "modified" | "removed";
   timestamp: number;
 }
 
@@ -64,8 +64,8 @@ export interface WebSearchHit {
   snippet: string;
 }
 
-const MD_EXTS = ['md', 'markdown', 'mdown', 'txt'];
-const IGNORED_DIRS = new Set(['node_modules', 'target', 'dist', '.git', '.hg', '.svn']);
+const MD_EXTS = ["md", "markdown", "mdown", "txt"];
+const IGNORED_DIRS = new Set(["node_modules", "target", "dist", ".git", ".hg", ".svn"]);
 const MAX_SEARCH_FILE_BYTES = 2 * 1024 * 1024;
 
 let activeWorkspace: ActiveWorkspace | null = null;
@@ -92,31 +92,43 @@ let checkInFlight = false;
 const internalWriteState = new Map<string, { fingerprint: string; lastModified: number }>();
 
 const hasExt = (name: string, exts: string[]): boolean => {
-  const dot = name.lastIndexOf('.');
+  const dot = name.lastIndexOf(".");
   if (dot < 0 || dot === name.length - 1) return false;
   return exts.includes(name.slice(dot + 1).toLowerCase());
 };
 
 const mimeFromName = (name: string): string => {
-  const dot = name.lastIndexOf('.');
-  const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : '';
+  const dot = name.lastIndexOf(".");
+  const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
   switch (ext) {
-    case 'png': return 'image/png';
-    case 'jpg':
-    case 'jpeg': return 'image/jpeg';
-    case 'gif': return 'image/gif';
-    case 'webp': return 'image/webp';
-    case 'svg': return 'image/svg+xml';
-    case 'bmp': return 'image/bmp';
-    case 'ico': return 'image/x-icon';
-    case 'avif': return 'image/avif';
-    default: return 'application/octet-stream';
+    case "png":
+      return "image/png";
+    case "jpg":
+    case "jpeg":
+      return "image/jpeg";
+    case "gif":
+      return "image/gif";
+    case "webp":
+      return "image/webp";
+    case "svg":
+      return "image/svg+xml";
+    case "bmp":
+      return "image/bmp";
+    case "ico":
+      return "image/x-icon";
+    case "avif":
+      return "image/avif";
+    default:
+      return "application/octet-stream";
   }
 };
 
 function sanitizeRootName(raw: string): string {
-  const cleaned = raw.trim().replace(/[\\/]+/g, '_').replace(/\0/g, '');
-  return cleaned || 'workspace';
+  const cleaned = raw
+    .trim()
+    .replace(/[\\/]+/g, "_")
+    .replace(/\0/g, "");
+  return cleaned || "workspace";
 }
 
 function makeRootPath(name: string): string {
@@ -124,45 +136,53 @@ function makeRootPath(name: string): string {
 }
 
 function genId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
   return `ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function isAbortError(err: unknown): boolean {
-  return Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError');
+  return Boolean(
+    err && typeof err === "object" && (err as { name?: string }).name === "AbortError",
+  );
 }
 
 function isNotFoundError(err: unknown): boolean {
-  return Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'NotFoundError');
+  return Boolean(
+    err && typeof err === "object" && (err as { name?: string }).name === "NotFoundError",
+  );
 }
 
 function isTypeMismatchError(err: unknown): boolean {
-  return Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'TypeMismatchError');
+  return Boolean(
+    err && typeof err === "object" && (err as { name?: string }).name === "TypeMismatchError",
+  );
 }
 
 function isSecurityError(err: unknown): boolean {
-  return Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'SecurityError');
+  return Boolean(
+    err && typeof err === "object" && (err as { name?: string }).name === "SecurityError",
+  );
 }
 
 function normalizeVirtualPath(p: string): string {
-  return p.replace(/\\/g, '/').replace(/\/+$/, '');
+  return p.replace(/\\/g, "/").replace(/\/+$/, "");
 }
 
 function getSegmentsInWorkspace(ws: ActiveWorkspace, targetPath: string): string[] {
   const normTarget = normalizeVirtualPath(targetPath);
   const normRoot = normalizeVirtualPath(ws.rootPath);
-  if (!normTarget || normTarget.includes('\0') || !isPathInside(normTarget, normRoot)) {
-    throw new Error('[MISSING] 路径不在当前工作区文件夹内');
+  if (!normTarget || normTarget.includes("\0") || !isPathInside(normTarget, normRoot)) {
+    throw new Error("[MISSING] 路径不在当前工作区文件夹内");
   }
   if (normTarget === normRoot) return [];
   const rel = normTarget.slice(normRoot.length + 1);
   if (!rel) return [];
-  const parts = rel.split('/').filter(Boolean);
+  const parts = rel.split("/").filter(Boolean);
   for (const part of parts) {
-    if (part === '.' || part === '..') {
-      throw new Error('[MISSING] 路径不能包含越界目录引用');
+    if (part === "." || part === "..") {
+      throw new Error("[MISSING] 路径不能包含越界目录引用");
     }
   }
   return parts;
@@ -170,18 +190,18 @@ function getSegmentsInWorkspace(ws: ActiveWorkspace, targetPath: string): string
 
 function requireWorkspace(): ActiveWorkspace {
   if (!activeWorkspace) {
-    throw new Error('[MISSING] 尚未打开本地文件夹，请先选择一个工作区文件夹');
+    throw new Error("[MISSING] 尚未打开本地文件夹，请先选择一个工作区文件夹");
   }
   return activeWorkspace;
 }
 
 function docHistoryKey(ws: ActiveWorkspace, path: string): string {
   const segs = getSegmentsInWorkspace(ws, path);
-  return `${ws.id}:${segs.join('/')}`;
+  return `${ws.id}:${segs.join("/")}`;
 }
 
 export function isFsApiSupported(): boolean {
-  return typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
+  return typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
 }
 
 export function getActiveWorkspace(): ActiveWorkspace | null {
@@ -198,7 +218,7 @@ export function getPendingWorkspace(): PendingWorkspaceInfo | null {
 }
 
 export function revokeWorkspaceImages(): void {
-  if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+  if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
     for (const url of blobUrlCache.values()) {
       URL.revokeObjectURL(url);
     }
@@ -208,7 +228,7 @@ export function revokeWorkspaceImages(): void {
 }
 
 function stopObserver(): void {
-  if (observerTimer !== undefined && typeof window !== 'undefined') {
+  if (observerTimer !== undefined && typeof window !== "undefined") {
     window.clearTimeout(observerTimer);
     observerTimer = undefined;
   }
@@ -222,7 +242,7 @@ function stopObserver(): void {
 
 function startObserver(ws: ActiveWorkspace): void {
   stopObserver();
-  if (typeof window === 'undefined' || typeof window.FileSystemObserver !== 'function') return;
+  if (typeof window === "undefined" || typeof window.FileSystemObserver !== "function") return;
   try {
     const observer = new window.FileSystemObserver(() => {
       // 合并短时间内的批量文件系统事件，统一复核已打开文件
@@ -241,7 +261,9 @@ function startObserver(ws: ActiveWorkspace): void {
   }
 }
 
-async function resolveOrCreateWorkspaceRecord(handle: FileSystemDirectoryHandle): Promise<ActiveWorkspace> {
+async function resolveOrCreateWorkspaceRecord(
+  handle: FileSystemDirectoryHandle,
+): Promise<ActiveWorkspace> {
   const records = await storage.listWorkspaceRecords();
   for (const rec of records) {
     try {
@@ -282,7 +304,8 @@ async function resolveOrCreateWorkspaceRecord(handle: FileSystemDirectoryHandle)
 }
 
 function activateWorkspace(ws: ActiveWorkspace): void {
-  const changed = !activeWorkspace || activeWorkspace.id !== ws.id || activeWorkspace.rootPath !== ws.rootPath;
+  const changed =
+    !activeWorkspace || activeWorkspace.id !== ws.id || activeWorkspace.rootPath !== ws.rootPath;
   if (changed) {
     revokeWorkspaceImages();
     watchedFiles.clear();
@@ -294,7 +317,9 @@ function activateWorkspace(ws: ActiveWorkspace): void {
 }
 
 /** 仅用于单元测试直接注入模拟目录句柄 */
-export async function _activateWorkspaceHandleForTests(handle: FileSystemDirectoryHandle): Promise<ActiveWorkspace> {
+export async function _activateWorkspaceHandleForTests(
+  handle: FileSystemDirectoryHandle,
+): Promise<ActiveWorkspace> {
   const ws = await resolveOrCreateWorkspaceRecord(handle);
   activateWorkspace(ws);
   return ws;
@@ -312,32 +337,32 @@ export function _resetWebFsForTests(): void {
 
 async function ensurePermission(
   handle: FileSystemDirectoryHandle,
-  mode: 'read' | 'readwrite',
-  requestIfPrompt: boolean
+  mode: "read" | "readwrite",
+  requestIfPrompt: boolean,
 ): Promise<PermissionState> {
-  if (typeof handle.queryPermission !== 'function') return 'granted';
+  if (typeof handle.queryPermission !== "function") return "granted";
   try {
     let state = await handle.queryPermission({ mode });
-    if (state === 'prompt' && requestIfPrompt && typeof handle.requestPermission === 'function') {
+    if (state === "prompt" && requestIfPrompt && typeof handle.requestPermission === "function") {
       state = await handle.requestPermission({ mode });
     }
     return state;
   } catch {
-    return 'denied';
+    return "denied";
   }
 }
 
 export async function pickWorkspaceFolder(): Promise<string | null> {
   if (!isFsApiSupported()) {
-    throw new Error('当前浏览器不支持本地文件夹访问，请使用桌面版 Chrome 或 Edge');
+    throw new Error("当前浏览器不支持本地文件夹访问，请使用桌面版 Chrome 或 Edge");
   }
   let handle: FileSystemDirectoryHandle;
   try {
-    handle = await window.showDirectoryPicker!({ mode: 'readwrite' });
+    handle = await window.showDirectoryPicker!({ mode: "readwrite" });
   } catch (err) {
     if (isAbortError(err)) return null;
     if (isSecurityError(err)) {
-      throw new Error('浏览器禁止直接授权系统顶级目录（如桌面、文档、下载），请选择其中的子文件夹');
+      throw new Error("浏览器禁止直接授权系统顶级目录（如桌面、文档、下载），请选择其中的子文件夹");
     }
     throw err;
   }
@@ -346,10 +371,12 @@ export async function pickWorkspaceFolder(): Promise<string | null> {
   return ws.rootPath;
 }
 
-export async function openDroppedDirectoryHandle(handle: FileSystemDirectoryHandle): Promise<string> {
-  const perm = await ensurePermission(handle, 'readwrite', true);
-  if (perm !== 'granted') {
-    throw new Error('未获得文件夹读写权限，请在浏览器提示中允许访问');
+export async function openDroppedDirectoryHandle(
+  handle: FileSystemDirectoryHandle,
+): Promise<string> {
+  const perm = await ensurePermission(handle, "readwrite", true);
+  if (perm !== "granted") {
+    throw new Error("未获得文件夹读写权限，请在浏览器提示中允许访问");
   }
   const ws = await resolveOrCreateWorkspaceRecord(handle);
   activateWorkspace(ws);
@@ -357,32 +384,32 @@ export async function openDroppedDirectoryHandle(handle: FileSystemDirectoryHand
 }
 
 export async function checkSavedWorkspace(): Promise<SavedWorkspaceCheck> {
-  if (!isFsApiSupported()) return { status: 'none' };
+  if (!isFsApiSupported()) return { status: "none" };
   const record = await storage.getLastWorkspaceRecord().catch(() => null);
-  if (!record?.handle) return { status: 'none' };
-  const perm = await ensurePermission(record.handle, 'readwrite', false);
+  if (!record?.handle) return { status: "none" };
+  const perm = await ensurePermission(record.handle, "readwrite", false);
   const ws: ActiveWorkspace = {
     id: record.id,
     name: sanitizeRootName(record.handle.name || record.name),
     rootPath: makeRootPath(record.handle.name || record.name),
     handle: record.handle,
   };
-  if (perm === 'granted') {
+  if (perm === "granted") {
     activateWorkspace(ws);
-    return { status: 'granted', id: ws.id, name: ws.name, rootPath: ws.rootPath };
+    return { status: "granted", id: ws.id, name: ws.name, rootPath: ws.rootPath };
   }
-  if (perm === 'prompt') {
+  if (perm === "prompt") {
     pendingWorkspace = ws;
-    return { status: 'prompt', id: ws.id, name: ws.name, rootPath: ws.rootPath };
+    return { status: "prompt", id: ws.id, name: ws.name, rootPath: ws.rootPath };
   }
-  return { status: 'none' };
+  return { status: "none" };
 }
 
 export async function resumeSavedWorkspace(): Promise<string | null> {
   if (!pendingWorkspace) return null;
   const target = pendingWorkspace;
-  const perm = await ensurePermission(target.handle, 'readwrite', true);
-  if (perm !== 'granted') return null;
+  const perm = await ensurePermission(target.handle, "readwrite", true);
+  if (perm !== "granted") return null;
   const ws = await resolveOrCreateWorkspaceRecord(target.handle);
   activateWorkspace(ws);
   return ws.rootPath;
@@ -392,7 +419,7 @@ export async function resumeSavedWorkspace(): Promise<string | null> {
 async function getDirHandle(
   root: FileSystemDirectoryHandle,
   segments: string[],
-  create = false
+  create = false,
 ): Promise<FileSystemDirectoryHandle> {
   let dir = root;
   for (const seg of segments) {
@@ -404,38 +431,42 @@ async function getDirHandle(
 async function getFileHandle(
   root: FileSystemDirectoryHandle,
   segments: string[],
-  create = false
+  create = false,
 ): Promise<FileSystemFileHandle> {
-  if (!segments.length) throw new Error('[MISSING] 无效的文件路径');
+  if (!segments.length) throw new Error("[MISSING] 无效的文件路径");
   const parent = await getDirHandle(root, segments.slice(0, -1), create);
   return parent.getFileHandle(segments[segments.length - 1], { create });
 }
 
 // ---------- 编码解码与 SHA-1 指纹 ----------
-export function decodeBytes(buf: Uint8Array): { text: string; encoding: string; hadErrors: boolean } {
-  let label = 'utf-8';
-  let encoding = 'utf8';
+export function decodeBytes(buf: Uint8Array): {
+  text: string;
+  encoding: string;
+  hadErrors: boolean;
+} {
+  let label = "utf-8";
+  let encoding = "utf8";
   let body = buf;
 
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
-    label = 'utf-16le';
-    encoding = 'utf-16le';
+    label = "utf-16le";
+    encoding = "utf-16le";
     body = buf.subarray(2);
   } else if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
-    label = 'utf-16be';
-    encoding = 'utf-16be';
+    label = "utf-16be";
+    encoding = "utf-16be";
     body = buf.subarray(2);
   } else if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
-    label = 'utf-8';
-    encoding = 'utf8-bom';
+    label = "utf-8";
+    encoding = "utf8-bom";
     body = buf.subarray(3);
   } else {
     try {
-      const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buf);
-      return { text, encoding: 'utf8', hadErrors: false };
+      const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buf);
+      return { text, encoding: "utf8", hadErrors: false };
     } catch {
-      label = 'gb18030';
-      encoding = 'gbk';
+      label = "gb18030";
+      encoding = "gbk";
       body = buf;
     }
   }
@@ -445,7 +476,7 @@ export function decodeBytes(buf: Uint8Array): { text: string; encoding: string; 
     decoder = new TextDecoder(label, { fatal: true, ignoreBOM: true });
   } catch {
     // 某些精简运行环境可能缺少 gb18030，回退 utf-8 非致命解码
-    const fallback = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true });
+    const fallback = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
     return { text: fallback.decode(body), encoding, hadErrors: true };
   }
 
@@ -480,15 +511,32 @@ function sha1FallbackHex(bytes: Uint8Array): string {
   for (let i = 0; i < total; i += 64) {
     for (let j = 0; j < 16; j++) w[j] = view.getUint32(i + j * 4, false);
     for (let j = 16; j < 80; j++) w[j] = rotl(w[j - 3] ^ w[j - 8] ^ w[j - 14] ^ w[j - 16], 1);
-    let a = h0, b = h1, c = h2, d = h3, e = h4;
+    let a = h0,
+      b = h1,
+      c = h2,
+      d = h3,
+      e = h4;
     for (let j = 0; j < 80; j++) {
       let f: number, k: number;
-      if (j < 20) { f = (b & c) | (~b & d); k = 0x5a827999; }
-      else if (j < 40) { f = b ^ c ^ d; k = 0x6ed9eba1; }
-      else if (j < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8f1bbcdc; }
-      else { f = b ^ c ^ d; k = 0xca62c1d6; }
+      if (j < 20) {
+        f = (b & c) | (~b & d);
+        k = 0x5a827999;
+      } else if (j < 40) {
+        f = b ^ c ^ d;
+        k = 0x6ed9eba1;
+      } else if (j < 60) {
+        f = (b & c) | (b & d) | (c & d);
+        k = 0x8f1bbcdc;
+      } else {
+        f = b ^ c ^ d;
+        k = 0xca62c1d6;
+      }
       const temp = (rotl(a, 5) + f + e + k + w[j]) >>> 0;
-      e = d; d = c; c = rotl(b, 30) >>> 0; b = a; a = temp;
+      e = d;
+      d = c;
+      c = rotl(b, 30) >>> 0;
+      b = a;
+      a = temp;
     }
     h0 = (h0 + a) >>> 0;
     h1 = (h1 + b) >>> 0;
@@ -496,22 +544,29 @@ function sha1FallbackHex(bytes: Uint8Array): string {
     h3 = (h3 + d) >>> 0;
     h4 = (h4 + e) >>> 0;
   }
-  return [h0, h1, h2, h3, h4].map((x) => x.toString(16).padStart(8, '0')).join('');
+  return [h0, h1, h2, h3, h4].map((x) => x.toString(16).padStart(8, "0")).join("");
 }
 
 export async function computeFingerprint(bytes: Uint8Array): Promise<string> {
-  if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
-    const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-    const digest = await crypto.subtle.digest('SHA-1', ab);
+  if (
+    typeof crypto !== "undefined" &&
+    crypto.subtle &&
+    typeof crypto.subtle.digest === "function"
+  ) {
+    const ab = bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength,
+    ) as ArrayBuffer;
+    const digest = await crypto.subtle.digest("SHA-1", ab);
     return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
   }
   return sha1FallbackHex(bytes);
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
+  let binary = "";
   const chunk = 0x8000;
   for (let i = 0; i < bytes.length; i += chunk) {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
@@ -520,13 +575,16 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 // ---------- 文件读写 ----------
-async function readFileBytes(ws: ActiveWorkspace, path: string): Promise<{ bytes: Uint8Array; file: File; handle: FileSystemFileHandle }> {
+async function readFileBytes(
+  ws: ActiveWorkspace,
+  path: string,
+): Promise<{ bytes: Uint8Array; file: File; handle: FileSystemFileHandle }> {
   const segs = getSegmentsInWorkspace(ws, path);
   let handle: FileSystemFileHandle;
   try {
     handle = await getFileHandle(ws.handle, segs, false);
   } catch (err) {
-    if (isNotFoundError(err)) throw new Error('[MISSING] 文件不存在或已被移除');
+    if (isNotFoundError(err)) throw new Error("[MISSING] 文件不存在或已被移除");
     throw err;
   }
   const file = await handle.getFile();
@@ -538,8 +596,8 @@ export async function readTextFile(path: string): Promise<WebReadFileResp> {
   const ws = requireWorkspace();
   const { bytes, file } = await readFileBytes(ws, path);
   const { text, encoding, hadErrors } = decodeBytes(bytes);
-  const eol: 'LF' | 'CRLF' = text.includes('\r\n') ? 'CRLF' : 'LF';
-  const content = text.replace(/\r\n/g, '\n');
+  const eol: "LF" | "CRLF" = text.includes("\r\n") ? "CRLF" : "LF";
+  const content = text.replace(/\r\n/g, "\n");
   const fingerprint = await computeFingerprint(bytes);
 
   const key = normalizeVirtualPath(path);
@@ -564,18 +622,23 @@ export async function readTextFile(path: string): Promise<WebReadFileResp> {
 export async function writeTextFile(
   path: string,
   content: string,
-  eol: 'LF' | 'CRLF' = 'LF',
+  eol: "LF" | "CRLF" = "LF",
   opts: {
     saveMode?: WebSaveMode;
     expectedFingerprint?: string | null;
     allowCreate?: boolean;
     createOnly?: boolean;
-  } = {}
+  } = {},
 ): Promise<WebWriteFileResp> {
   const ws = requireWorkspace();
   const segs = getSegmentsInWorkspace(ws, path);
   const normPath = normalizeVirtualPath(path);
-  const { saveMode = 'manual', expectedFingerprint = null, allowCreate = false, createOnly = false } = opts;
+  const {
+    saveMode = "manual",
+    expectedFingerprint = null,
+    allowCreate = false,
+    createOnly = false,
+  } = opts;
 
   let existingBytes: Uint8Array | null = null;
   let existingHandle: FileSystemFileHandle | null = null;
@@ -589,42 +652,44 @@ export async function writeTextFile(
 
   if (existingBytes !== null) {
     if (createOnly) {
-      throw new Error('[CONFLICT] 目标文件已存在，请刷新或换个名称保存');
+      throw new Error("[CONFLICT] 目标文件已存在，请刷新或换个名称保存");
     }
     const diskFp = await computeFingerprint(existingBytes);
     if (expectedFingerprint && diskFp !== expectedFingerprint) {
-      throw new Error('[CONFLICT] 磁盘上的文件已被外部修改，请先核对再保存');
+      throw new Error("[CONFLICT] 磁盘上的文件已被外部修改，请先核对再保存");
     }
   } else if (!allowCreate && !createOnly) {
-    throw new Error('[MISSING] 原文件已被移动或删除');
+    throw new Error("[MISSING] 原文件已被移动或删除");
   }
 
-  const normalizedText = content.replace(/\r?\n/g, eol === 'CRLF' ? '\r\n' : '\n');
+  const normalizedText = content.replace(/\r?\n/g, eol === "CRLF" ? "\r\n" : "\n");
   const outBytes = new TextEncoder().encode(normalizedText);
   const newFingerprint = await computeFingerprint(outBytes);
 
-  const handle = existingHandle ?? await getFileHandle(ws.handle, segs, true);
+  const handle = existingHandle ?? (await getFileHandle(ws.handle, segs, true));
   const writable = await handle.createWritable();
   await writable.write(outBytes);
   await writable.close();
 
   // 如果原文件编码有误且是手动覆盖，保留一份原始字节解码后的 backup 快照
   const docKey = docHistoryKey(ws, normPath);
-  let snapshotStatus: WebWriteFileResp['snapshotStatus'] = 'unchanged';
+  let snapshotStatus: WebWriteFileResp["snapshotStatus"] = "unchanged";
   let snapshotError: string | null = null;
   try {
-    if (existingBytes !== null && saveMode === 'manual') {
+    if (existingBytes !== null && saveMode === "manual") {
       const oldDecoded = decodeBytes(existingBytes);
       if (oldDecoded.hadErrors) {
-        await storage.historySnap(docKey, oldDecoded.text.replace(/\r\n/g, '\n'), { kind: 'backup' });
+        await storage.historySnap(docKey, oldDecoded.text.replace(/\r\n/g, "\n"), {
+          kind: "backup",
+        });
       }
     }
-    snapshotStatus = await storage.historySnap(docKey, content.replace(/\r\n/g, '\n'), {
-      kind: 'doc',
-      throttle: saveMode === 'auto',
+    snapshotStatus = await storage.historySnap(docKey, content.replace(/\r\n/g, "\n"), {
+      kind: "doc",
+      throttle: saveMode === "auto",
     });
   } catch (err) {
-    snapshotStatus = 'failed';
+    snapshotStatus = "failed";
     snapshotError = err instanceof Error ? err.message : String(err);
   }
 
@@ -660,13 +725,13 @@ export async function listDir(dir: string): Promise<WebListDirResp> {
   const files: WebDirEntryItem[] = [];
 
   for await (const [name, entry] of dirHandle.entries()) {
-    if (name.startsWith('.') || IGNORED_DIRS.has(name)) continue;
+    if (name.startsWith(".") || IGNORED_DIRS.has(name)) continue;
     const childPath = `${normDir}/${name}`;
-    if (entry.kind === 'directory') {
-      if (!name.endsWith('.assets')) {
+    if (entry.kind === "directory") {
+      if (!name.endsWith(".assets")) {
         dirs.push({ name, path: childPath });
       }
-    } else if (entry.kind === 'file' && hasExt(name, MD_EXTS)) {
+    } else if (entry.kind === "file" && hasExt(name, MD_EXTS)) {
       files.push({ name, path: childPath });
     }
   }
@@ -678,8 +743,8 @@ export async function listDir(dir: string): Promise<WebListDirResp> {
 
 function validateNewName(raw: string): string {
   const name = raw.trim();
-  if (!name || name === '.' || name === '..' || /[\\/:\0*?"<>|]/.test(name)) {
-    throw new Error('请输入有效的文件或文件夹名称');
+  if (!name || name === "." || name === ".." || /[\\/:\0*?"<>|]/.test(name)) {
+    throw new Error("请输入有效的文件或文件夹名称");
   }
   return name;
 }
@@ -705,14 +770,14 @@ export async function createFile(dir: string, name: string): Promise<string> {
   const normDir = normalizeVirtualPath(dir);
   const segs = getSegmentsInWorkspace(ws, normDir);
   const cleanName = validateNewName(name);
-  const fileName = cleanName.includes('.') ? cleanName : `${cleanName}.md`;
+  const fileName = cleanName.includes(".") ? cleanName : `${cleanName}.md`;
   const parent = await getDirHandle(ws.handle, segs, false);
   if (await entryExists(parent, fileName)) {
-    throw new Error('目标名称已存在，请换个名称');
+    throw new Error("目标名称已存在，请换个名称");
   }
   const fh = await parent.getFileHandle(fileName, { create: true });
   const writable = await fh.createWritable();
-  await writable.write('');
+  await writable.write("");
   await writable.close();
   return `${normDir}/${fileName}`;
 }
@@ -724,7 +789,7 @@ export async function createDir(dir: string, name: string): Promise<string> {
   const cleanName = validateNewName(name);
   const parent = await getDirHandle(ws.handle, segs, false);
   if (await entryExists(parent, cleanName)) {
-    throw new Error('目标名称已存在，请换个名称');
+    throw new Error("目标名称已存在，请换个名称");
   }
   await parent.getDirectoryHandle(cleanName, { create: true });
   return `${normDir}/${cleanName}`;
@@ -732,10 +797,10 @@ export async function createDir(dir: string, name: string): Promise<string> {
 
 async function copyDirectoryRecursive(
   src: FileSystemDirectoryHandle,
-  dst: FileSystemDirectoryHandle
+  dst: FileSystemDirectoryHandle,
 ): Promise<void> {
   for await (const [name, entry] of src.entries()) {
-    if (entry.kind === 'file') {
+    if (entry.kind === "file") {
       const file = await (entry as FileSystemFileHandle).getFile();
       const target = await dst.getFileHandle(name, { create: true });
       const writable = await target.createWritable();
@@ -752,17 +817,17 @@ export async function renameItem(from: string, newName: string): Promise<string>
   const ws = requireWorkspace();
   const normFrom = normalizeVirtualPath(from);
   const segs = getSegmentsInWorkspace(ws, normFrom);
-  if (!segs.length) throw new Error('不能重命名当前工作区根目录');
+  if (!segs.length) throw new Error("不能重命名当前工作区根目录");
   const cleanName = validateNewName(newName);
   const oldName = segs[segs.length - 1];
   const parentSegs = segs.slice(0, -1);
   const parent = await getDirHandle(ws.handle, parentSegs, false);
   const dstRelSegs = [...parentSegs, cleanName];
-  const dstPath = [normalizeVirtualPath(ws.rootPath), ...dstRelSegs].join('/');
+  const dstPath = [normalizeVirtualPath(ws.rootPath), ...dstRelSegs].join("/");
 
   if (oldName === cleanName) return dstPath;
   if (await entryExists(parent, cleanName)) {
-    throw new Error('目标名称已存在，请换个名称');
+    throw new Error("目标名称已存在，请换个名称");
   }
 
   let isDir = false;
@@ -775,7 +840,7 @@ export async function renameItem(from: string, newName: string): Promise<string>
   }
 
   if (!isDir && fileHandle) {
-    if (typeof fileHandle.move === 'function') {
+    if (typeof fileHandle.move === "function") {
       await fileHandle.move(cleanName);
     } else {
       const srcFile = await fileHandle.getFile();
@@ -799,8 +864,8 @@ export async function renameItem(from: string, newName: string): Promise<string>
   }
 
   revokeWorkspaceImages();
-  await storage.migrateHistory(ws.id, segs.join('/'), dstRelSegs.join('/'), isDir).catch((e) => {
-    console.warn('迁移历史快照失败:', e);
+  await storage.migrateHistory(ws.id, segs.join("/"), dstRelSegs.join("/"), isDir).catch((e) => {
+    console.warn("迁移历史快照失败:", e);
   });
   return dstPath;
 }
@@ -809,13 +874,17 @@ export async function deleteItem(path: string): Promise<void> {
   const ws = requireWorkspace();
   const normPath = normalizeVirtualPath(path);
   const segs = getSegmentsInWorkspace(ws, normPath);
-  if (!segs.length) throw new Error('不能删除当前工作区根目录');
+  if (!segs.length) throw new Error("不能删除当前工作区根目录");
   const parent = await getDirHandle(ws.handle, segs.slice(0, -1), false);
   await parent.removeEntry(segs[segs.length - 1], { recursive: true });
   revokeWorkspaceImages();
 }
 
-export async function searchWorkspace(root: string, query: string, limit = 150): Promise<WebSearchHit[]> {
+export async function searchWorkspace(
+  root: string,
+  query: string,
+  limit = 150,
+): Promise<WebSearchHit[]> {
   const ws = requireWorkspace();
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
@@ -829,13 +898,13 @@ export async function searchWorkspace(root: string, query: string, limit = 150):
     if (hits.length >= limit) return;
     for await (const [name, entry] of dir.entries()) {
       if (hits.length >= limit) return;
-      if (name.startsWith('.') || IGNORED_DIRS.has(name)) continue;
+      if (name.startsWith(".") || IGNORED_DIRS.has(name)) continue;
       const relPath = relPrefix ? `${relPrefix}/${name}` : name;
-      if (entry.kind === 'directory') {
-        if (!name.endsWith('.assets')) {
+      if (entry.kind === "directory") {
+        if (!name.endsWith(".assets")) {
           await walk(entry as FileSystemDirectoryHandle, relPath);
         }
-      } else if (entry.kind === 'file' && hasExt(name, MD_EXTS)) {
+      } else if (entry.kind === "file" && hasExt(name, MD_EXTS)) {
         try {
           const file = await (entry as FileSystemFileHandle).getFile();
           if (file.size > MAX_SEARCH_FILE_BYTES) continue;
@@ -863,49 +932,49 @@ export async function searchWorkspace(root: string, query: string, limit = 150):
     }
   }
 
-  await walk(startDir, '');
+  await walk(startDir, "");
   return hits;
 }
 
 // ---------- 图片资源保存与异步预览 ----------
 function validateSharedAssetDirName(raw?: string): string {
-  const name = (raw ?? 'assets').trim();
-  if (!name) return 'assets';
+  const name = (raw ?? "assets").trim();
+  if (!name) return "assets";
+  // 拦截路径与控制字符（安全校验）
+  // oxlint-disable-next-line no-control-regex
   if (/[\\/:<>"|?*\x00-\x1f\x7f-\x9f]|\.\./.test(name)) {
-    throw new Error('共用图片目录名不能包含路径符号或特殊字符');
+    throw new Error("共用图片目录名不能包含路径符号或特殊字符");
   }
-  if (name.endsWith('.') || name.endsWith(' ')) {
-    throw new Error('共用图片目录名不能以点或空格结尾');
+  if (name.endsWith(".") || name.endsWith(" ")) {
+    throw new Error("共用图片目录名不能以点或空格结尾");
   }
   if (/\.assets$/i.test(name)) {
-    throw new Error('以 .assets 结尾的文件夹留给单篇文档使用');
+    throw new Error("以 .assets 结尾的文件夹留给单篇文档使用");
   }
   return name;
 }
 
 function sanitizeAssetFileName(raw: string): string {
-  const cleaned = raw
-    .replace(/[^a-zA-Z0-9._\-\u4e00-\u9fff]/g, '_')
-    .replace(/\.+$/, '');
-  return cleaned || 'img.png';
+  const cleaned = raw.replace(/[^a-zA-Z0-9._\-\u4e00-\u9fff]/g, "_").replace(/\.+$/, "");
+  return cleaned || "img.png";
 }
 
 export async function saveAsset(
   docPath: string,
   fileName: string,
   bytes: Uint8Array,
-  opts: { assetDirMode?: 'per-doc' | 'shared'; assetDirName?: string } = {}
+  opts: { assetDirMode?: "per-doc" | "shared"; assetDirName?: string } = {},
 ): Promise<string> {
   const ws = requireWorkspace();
   const docSegs = getSegmentsInWorkspace(ws, docPath);
-  if (!docSegs.length) throw new Error('文档路径无效');
+  if (!docSegs.length) throw new Error("文档路径无效");
   const parentSegs = docSegs.slice(0, -1);
   const docName = docSegs[docSegs.length - 1];
-  const dot = docName.lastIndexOf('.');
+  const dot = docName.lastIndexOf(".");
   const docStem = dot > 0 ? docName.slice(0, dot) : docName;
 
   const dirName =
-    opts.assetDirMode === 'shared'
+    opts.assetDirMode === "shared"
       ? validateSharedAssetDirName(opts.assetDirName)
       : `${docStem}.assets`;
 
@@ -914,9 +983,9 @@ export async function saveAsset(
 
   const safeName = sanitizeAssetFileName(fileName);
   const base = `${Date.now()}-${safeName}`;
-  const lastDot = base.lastIndexOf('.');
+  const lastDot = base.lastIndexOf(".");
   const stem = lastDot > 0 ? base.slice(0, lastDot) : base;
-  const ext = lastDot > 0 ? base.slice(lastDot) : '';
+  const ext = lastDot > 0 ? base.slice(lastDot) : "";
 
   let seq = 0;
   let finalName = base;
@@ -930,10 +999,18 @@ export async function saveAsset(
   await writable.write(bytes as unknown as BufferSource);
   await writable.close();
 
-  const savedVirtualPath = [normalizeVirtualPath(ws.rootPath), ...parentSegs, dirName, finalName].join('/');
+  const savedVirtualPath = [
+    normalizeVirtualPath(ws.rootPath),
+    ...parentSegs,
+    dirName,
+    finalName,
+  ].join("/");
   // 预缓存刚写入的图片，确保编辑器插入后立即可见
-  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-    const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+    const ab = bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength,
+    ) as ArrayBuffer;
     const url = URL.createObjectURL(new Blob([ab], { type: mimeFromName(finalName) }));
     const old = blobUrlCache.get(savedVirtualPath);
     if (old && old !== url) URL.revokeObjectURL(old);
@@ -946,16 +1023,16 @@ export async function saveAsset(
 export async function readImageBase64(path: string): Promise<{ mime: string; base64: string }> {
   const ws = requireWorkspace();
   const { bytes, file } = await readFileBytes(ws, path);
-  const mime = file.type && file.type.startsWith('image/') ? file.type : mimeFromName(file.name);
+  const mime = file.type && file.type.startsWith("image/") ? file.type : mimeFromName(file.name);
   return { mime, base64: bytesToBase64(bytes) };
 }
 
 export function getCachedImageBlobUrl(path: string): string {
-  return blobUrlCache.get(normalizeVirtualPath(path)) || '';
+  return blobUrlCache.get(normalizeVirtualPath(path)) || "";
 }
 
 export async function getImageBlobUrl(path: string): Promise<string> {
-  if (!activeWorkspace) return '';
+  if (!activeWorkspace) return "";
   const norm = normalizeVirtualPath(path);
   const cached = blobUrlCache.get(norm);
   if (cached) return cached;
@@ -966,15 +1043,19 @@ export async function getImageBlobUrl(path: string): Promise<string> {
   const task = (async () => {
     try {
       const { bytes, file } = await readFileBytes(wsSnapshot, norm);
-      if (activeWorkspace !== wsSnapshot) return '';
-      const mime = file.type && file.type.startsWith('image/') ? file.type : mimeFromName(file.name);
-      if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return '';
-      const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      if (activeWorkspace !== wsSnapshot) return "";
+      const mime =
+        file.type && file.type.startsWith("image/") ? file.type : mimeFromName(file.name);
+      if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return "";
+      const ab = bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength,
+      ) as ArrayBuffer;
       const url = URL.createObjectURL(new Blob([ab], { type: mime }));
       blobUrlCache.set(norm, url);
       return url;
     } catch {
-      return '';
+      return "";
     } finally {
       blobUrlPending.delete(norm);
     }
@@ -993,11 +1074,11 @@ export async function importFilesToWorkspace(files: File[], targetDir?: string):
 
   const created: string[] = [];
   for (const file of files) {
-    const rawName = file.name.trim() || 'imported.md';
+    const rawName = file.name.trim() || "imported.md";
     if (!hasExt(rawName, MD_EXTS)) continue;
-    const dot = rawName.lastIndexOf('.');
+    const dot = rawName.lastIndexOf(".");
     const stem = dot > 0 ? rawName.slice(0, dot) : rawName;
-    const ext = dot > 0 ? rawName.slice(dot) : '.md';
+    const ext = dot > 0 ? rawName.slice(dot) : ".md";
     let candidate = rawName;
     let seq = 1;
     while (await entryExists(dirHandle, candidate)) {
@@ -1031,11 +1112,13 @@ export async function historyRead(docPath: string, ts: number): Promise<string> 
 export async function historySnap(
   docPath: string,
   content: string,
-  kind?: 'doc' | 'backup'
-): Promise<'saved' | 'unchanged'> {
-  if (!activeWorkspace) return 'unchanged';
-  const status = await storage.historySnap(docHistoryKey(activeWorkspace, docPath), content, { kind });
-  return status === 'saved' ? 'saved' : 'unchanged';
+  kind?: "doc" | "backup",
+): Promise<"saved" | "unchanged"> {
+  if (!activeWorkspace) return "unchanged";
+  const status = await storage.historySnap(docHistoryKey(activeWorkspace, docPath), content, {
+    kind,
+  });
+  return status === "saved" ? "saved" : "unchanged";
 }
 
 export async function historyClear(docPath: string): Promise<void> {
@@ -1047,7 +1130,7 @@ export const draftSave = (
   id: string,
   path: string | null,
   content: string,
-  baseFingerprint: string | null = null
+  baseFingerprint: string | null = null,
 ): Promise<void> =>
   storage.draftSave({
     id,
@@ -1065,7 +1148,7 @@ export function watchFile(path: string): void {
   if (!activeWorkspace || !path) return;
   const norm = normalizeVirtualPath(path);
   if (watchedFiles.has(norm)) return;
-  const entry: WatchedEntry = { path: norm, lastModified: 0, fingerprint: '', missing: false };
+  const entry: WatchedEntry = { path: norm, lastModified: 0, fingerprint: "", missing: false };
   watchedFiles.set(norm, entry);
   const ws = activeWorkspace;
   void readFileBytes(ws, norm)
@@ -1098,7 +1181,7 @@ export async function checkWatchedFiles(): Promise<void> {
   checkInFlight = true;
   const ws = activeWorkspace;
   try {
-    for (const [norm, entry] of [...watchedFiles.entries()]) {
+    for (const [norm, entry] of Array.from(watchedFiles.entries())) {
       if (activeWorkspace !== ws) break;
       try {
         const segs = getSegmentsInWorkspace(ws, norm);
@@ -1110,7 +1193,7 @@ export async function checkWatchedFiles(): Promise<void> {
           const fp = await computeFingerprint(bytes);
           entry.lastModified = file.lastModified;
           entry.fingerprint = fp;
-          emitExternal({ path: entry.path, kind: 'modified', timestamp: Date.now() });
+          emitExternal({ path: entry.path, kind: "modified", timestamp: Date.now() });
           continue;
         }
         if (entry.lastModified && file.lastModified === entry.lastModified) continue;
@@ -1124,14 +1207,14 @@ export async function checkWatchedFiles(): Promise<void> {
         }
         if (entry.fingerprint && entry.fingerprint !== fp) {
           entry.fingerprint = fp;
-          emitExternal({ path: entry.path, kind: 'modified', timestamp: Date.now() });
+          emitExternal({ path: entry.path, kind: "modified", timestamp: Date.now() });
         } else if (!entry.fingerprint) {
           entry.fingerprint = fp;
         }
       } catch (err) {
         if (isNotFoundError(err) && !entry.missing) {
           entry.missing = true;
-          emitExternal({ path: entry.path, kind: 'removed', timestamp: Date.now() });
+          emitExternal({ path: entry.path, kind: "removed", timestamp: Date.now() });
         }
       }
     }
@@ -1150,19 +1233,19 @@ export interface ExportFileOptions {
 export async function exportBinaryFile(
   defaultName: string,
   bytes: Uint8Array,
-  opts: ExportFileOptions = {}
+  opts: ExportFileOptions = {},
 ): Promise<boolean> {
   const mime = opts.mime || mimeFromName(defaultName);
   const exts = opts.extensions?.length
-    ? opts.extensions.map((e) => (e.startsWith('.') ? e : `.${e}`))
+    ? opts.extensions.map((e) => (e.startsWith(".") ? e : `.${e}`))
     : [];
 
-  if (typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function') {
+  if (typeof window !== "undefined" && typeof window.showSaveFilePicker === "function") {
     try {
       const handle = await window.showSaveFilePicker({
         suggestedName: defaultName,
         types: exts.length
-          ? [{ description: opts.description || '文件', accept: { [mime]: exts } }]
+          ? [{ description: opts.description || "文件", accept: { [mime]: exts } }]
           : undefined,
       });
       const writable = await handle.createWritable();
@@ -1175,12 +1258,15 @@ export async function exportBinaryFile(
     }
   }
 
-  const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  const ab = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength,
+  ) as ArrayBuffer;
   const blob = new Blob([ab], { type: mime });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
+  const a = document.createElement("a");
   a.href = url;
-  a.download = defaultName.split(/[\\/]/).pop() || 'export';
+  a.download = defaultName.split(/[\\/]/).pop() || "export";
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return true;
@@ -1194,30 +1280,32 @@ export function acquireSessionOwnership(): Promise<boolean> {
   if (sessionLockHeld !== null) return Promise.resolve(sessionLockHeld);
   if (sessionLockPromise) return sessionLockPromise;
 
-  if (typeof navigator === 'undefined' || !navigator.locks?.request) {
+  if (typeof navigator === "undefined" || !navigator.locks?.request) {
     sessionLockHeld = true;
     return Promise.resolve(true);
   }
 
   sessionLockPromise = new Promise<boolean>((resolve) => {
-    void navigator.locks!.request('blue-editor-session-owner', { ifAvailable: true }, (lock) => {
-      if (!lock) {
-        sessionLockHeld = false;
-        resolve(false);
-        return;
-      }
-      sessionLockHeld = true;
-      resolve(true);
-      // 持有锁直至标签页关闭，防止多窗口互相覆盖 lastSession
-      return new Promise<void>((release) => {
-        if (typeof window !== 'undefined') {
-          window.addEventListener('pagehide', () => release(), { once: true });
+    void navigator
+      .locks!.request("blue-editor-session-owner", { ifAvailable: true }, (lock) => {
+        if (!lock) {
+          sessionLockHeld = false;
+          resolve(false);
+          return;
         }
+        sessionLockHeld = true;
+        resolve(true);
+        // 持有锁直至标签页关闭，防止多窗口互相覆盖 lastSession
+        return new Promise<void>((release) => {
+          if (typeof window !== "undefined") {
+            window.addEventListener("pagehide", () => release(), { once: true });
+          }
+        });
+      })
+      .catch(() => {
+        sessionLockHeld = true;
+        resolve(true);
       });
-    }).catch(() => {
-      sessionLockHeld = true;
-      resolve(true);
-    });
   });
 
   return sessionLockPromise;

@@ -1,51 +1,51 @@
 // 中文排版隐形管家：基于 ProseMirror 事务逐文本节点修正，天然绕过代码/公式/链接，原生支持 Ctrl+Z 一步撤销
 
-import type { Editor } from '@tiptap/core';
-import type { Mark } from '@tiptap/pm/model';
+import type { Editor } from "@tiptap/core";
+import type { Mark } from "@tiptap/pm/model";
 
-const CJK = '[\\u4e00-\\u9fff\\u3400-\\u4dbf\\uf900-\\ufaff]';
-const RE_CJK_EN = new RegExp(`(${CJK})([A-Za-z0-9])`, 'g');
-const RE_EN_CJK = new RegExp(`([A-Za-z0-9])(${CJK})`, 'g');
-const RE_CJK_PUNC = new RegExp(`(${CJK})[ \\t]*([,;:!?])[ \\t]*`, 'g');
-const RE_PUNC_CJK = new RegExp(`([,;:!?])(${CJK})`, 'g');
+const CJK = "[\\u4e00-\\u9fff\\u3400-\\u4dbf\\uf900-\\ufaff]";
+const RE_CJK_EN = new RegExp(`(${CJK})([A-Za-z0-9])`, "g");
+const RE_EN_CJK = new RegExp(`([A-Za-z0-9])(${CJK})`, "g");
+const RE_CJK_PUNC = new RegExp(`(${CJK})[ \\t]*([,;:!?])[ \\t]*`, "g");
+const RE_PUNC_CJK = new RegExp(`([,;:!?])(${CJK})`, "g");
 
 const FULLWIDTH_MAP: Record<string, string> = {
-  ',': '，',
-  ';': '；',
-  ':': '：',
-  '!': '！',
-  '?': '？',
+  ",": "，",
+  ";": "；",
+  ":": "：",
+  "!": "！",
+  "?": "？",
 };
 
 const TERMS: Record<string, string> = {
-  github: 'GitHub',
-  gitlab: 'GitLab',
-  mysql: 'MySQL',
-  postgresql: 'PostgreSQL',
-  docker: 'Docker',
-  linux: 'Linux',
-  python: 'Python',
-  javascript: 'JavaScript',
-  typescript: 'TypeScript',
-  nodejs: 'Node.js',
-  vscode: 'VS Code',
-  iphone: 'iPhone',
-  ipad: 'iPad',
-  ios: 'iOS',
-  macos: 'macOS',
-  android: 'Android',
-  youtube: 'YouTube',
-  html: 'HTML',
-  css: 'CSS',
-  api: 'API',
-  json: 'JSON',
-  xml: 'XML',
-  url: 'URL',
-  pdf: 'PDF',
-  markdown: 'Markdown',
-  tauri: 'Tauri',
-  electron: 'Electron',
-  openai: 'OpenAI',
+  github: "GitHub",
+  gitlab: "GitLab",
+  mysql: "MySQL",
+  postgresql: "PostgreSQL",
+  docker: "Docker",
+  linux: "Linux",
+  python: "Python",
+  javascript: "JavaScript",
+  typescript: "TypeScript",
+  nodejs: "Node.js",
+  vscode: "VS Code",
+  iphone: "iPhone",
+  ipad: "iPad",
+  ios: "iOS",
+  macos: "macOS",
+  android: "Android",
+  youtube: "YouTube",
+  html: "HTML",
+  css: "CSS",
+  api: "API",
+  json: "JSON",
+  xml: "XML",
+  url: "URL",
+  pdf: "PDF",
+  markdown: "Markdown",
+  tauri: "Tauri",
+  electron: "Electron",
+  openai: "OpenAI",
 };
 
 export function polishCnText(input: string): { text: string; count: number } {
@@ -83,6 +83,8 @@ export function polishCnText(input: string): { text: string; count: number } {
     count++;
     return `${FULLWIDTH_MAP[p]}${c}`;
   });
+  // 还原受保护链接占位符（使用 NUL 字符作为唯一分隔标记）
+  // oxlint-disable-next-line no-control-regex
   t = t.replace(/\u0000(\d+)\u0000/g, (_m, i) => urls[Number(i)]);
   return { text: t, count };
 }
@@ -98,13 +100,17 @@ export function applyCnTypographyToEditor(editor: Editor): number {
   let totalCount = 0;
 
   state.doc.descendants((node, pos, parent) => {
-    if (node.type.name === 'codeBlock' || node.type.name === 'mathBlock' || node.type.name === 'mathInline') {
+    if (
+      node.type.name === "codeBlock" ||
+      node.type.name === "mathBlock" ||
+      node.type.name === "mathInline"
+    ) {
       return false;
     }
     if (!node.isText || !node.text) return true;
-    if (parent && parent.type.name === 'codeBlock') return false;
+    if (parent && parent.type.name === "codeBlock") return false;
     // 跳过行内代码与链接文字
-    if (node.marks.some((m) => m.type.name === 'code' || m.type.name === 'link')) {
+    if (node.marks.some((m) => m.type.name === "code" || m.type.name === "link")) {
       return false;
     }
     const r = polishCnText(node.text);
@@ -129,10 +135,11 @@ export function applyCnTypographyToEditor(editor: Editor): number {
 
 /** 统计精准中文字数 + 英文词数，以及阅读分钟数 */
 export function countDocumentWords(text: string): { chars: number; minutes: number } {
-  const clean = text.replace(/\s+/g, ' ').trim();
+  const clean = text.replace(/\s+/g, " ").trim();
   if (!clean) return { chars: 0, minutes: 1 };
   const cjk = (clean.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) || []).length;
-  const words = (clean.replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, ' ').match(/[A-Za-z0-9_]+/g) || []).length;
+  const words = (clean.replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, " ").match(/[A-Za-z0-9_]+/g) || [])
+    .length;
   const total = cjk + words;
   const minutes = Math.max(1, Math.ceil(total / 380));
   return { chars: total, minutes };

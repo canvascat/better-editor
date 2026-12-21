@@ -1,18 +1,18 @@
 // 编辑器组装工厂：整合 TipTap 真所见即所得内核、图片自动压缩落盘、专注/打字机模式与大纲提取
 
-import { createDocument, Editor, type Range } from '@tiptap/core';
-import { closeHistory } from '@tiptap/pm/history';
-import { EditorState, Plugin, PluginKey, Selection } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import StarterKit from '@tiptap/starter-kit';
-import Link from '@tiptap/extension-link';
-import Placeholder from '@tiptap/extension-placeholder';
-import Table from '@tiptap/extension-table';
-import TableRow from '@tiptap/extension-table-row';
-import TableCell from '@tiptap/extension-table-cell';
-import TableHeader from '@tiptap/extension-table-header';
-import TaskList from '@tiptap/extension-task-list';
-import TaskItem from '@tiptap/extension-task-item';
+import { createDocument, Editor, type Range } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
+import { EditorState, Plugin, PluginKey, Selection } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import StarterKit from "@tiptap/starter-kit";
+import Link from "@tiptap/extension-link";
+import Placeholder from "@tiptap/extension-placeholder";
+import Table from "@tiptap/extension-table";
+import TableRow from "@tiptap/extension-table-row";
+import TableCell from "@tiptap/extension-table-cell";
+import TableHeader from "@tiptap/extension-table-header";
+import TaskList from "@tiptap/extension-task-list";
+import TaskItem from "@tiptap/extension-task-item";
 import {
   Callout,
   EnhancedCodeBlock,
@@ -23,19 +23,25 @@ import {
   ResizableImage,
   refreshEditorImages,
   SmartClipboard,
-} from './extensions';
-import { SlashMenuController } from './slash';
-import { BubbleToolbarController, TableToolbarController } from './table-bar';
-import { bridge, type AppSettings } from '../services/bridge';
-import { isAllowedImage, editorJsonToMarkdown, markdownToEditorHtml, type BlockLine, type PreviewAnchor } from '../services/markdown';
+} from "./extensions";
+import { SlashMenuController } from "./slash";
+import { BubbleToolbarController, TableToolbarController } from "./table-bar";
+import { bridge, type AppSettings } from "../services/bridge";
+import {
+  isAllowedImage,
+  editorJsonToMarkdown,
+  markdownToEditorHtml,
+  type BlockLine,
+  type PreviewAnchor,
+} from "../services/markdown";
 
 // 按原文读取图片属性和标题，避免把 001、false 等内容转成数字或布尔值。
 function textAttribute(name: string) {
   return { default: null, parseHTML: (element: HTMLElement) => element.getAttribute(name) };
 }
 
-const findHighlightKey = new PluginKey<DecorationSet>('findHighlight');
-const imageAnchorKey = new PluginKey<Map<symbol, number>>('imageAnchors');
+const findHighlightKey = new PluginKey<DecorationSet>("findHighlight");
+const imageAnchorKey = new PluginKey<Map<symbol, number>>("imageAnchors");
 
 // 锚点只存在于插件状态里，不改动正文、选区和撤销历史。
 const imageAnchors = new Plugin({
@@ -71,7 +77,7 @@ export interface EditorHostOptions {
   bubbleBarEl: HTMLElement;
   getDocPath: () => string | null;
   getTabId?: () => string;
-  getAssetOptions?: () => Pick<AppSettings, 'assetDirMode' | 'assetDirName'>;
+  getAssetOptions?: () => Pick<AppSettings, "assetDirMode" | "assetDirName">;
   onSharedAsset?: (docPath: string) => void;
   canInsertImage?: () => boolean;
   isTypewriter: () => boolean;
@@ -86,28 +92,28 @@ export interface EditorHostOptions {
 /** 将粘贴的大图在客户端压缩为轻量 WebP（小图或 GIF 保持原样） */
 async function compressImageIfNeeded(file: File): Promise<{ name: string; bytes: Uint8Array }> {
   const raw = new Uint8Array(await file.arrayBuffer());
-  if (file.type === 'image/gif' || file.type === 'image/svg+xml' || raw.byteLength < 180 * 1024) {
-    return { name: file.name || 'image.png', bytes: raw };
+  if (file.type === "image/gif" || file.type === "image/svg+xml" || raw.byteLength < 180 * 1024) {
+    return { name: file.name || "image.png", bytes: raw };
   }
   try {
     const bmp = await createImageBitmap(file);
     const maxW = 1920;
     const scale = bmp.width > maxW ? maxW / bmp.width : 1;
-    const canvas = document.createElement('canvas');
+    const canvas = document.createElement("canvas");
     canvas.width = Math.round(bmp.width * scale);
     canvas.height = Math.round(bmp.height * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return { name: file.name || 'image.png', bytes: raw };
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return { name: file.name || "image.png", bytes: raw };
     ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
     bmp.close();
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/webp', 0.86));
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/webp", 0.86));
     if (!blob || blob.size >= raw.byteLength) {
-      return { name: file.name || 'image.png', bytes: raw };
+      return { name: file.name || "image.png", bytes: raw };
     }
-    const base = (file.name || 'image').replace(/\.[^.]+$/, '');
+    const base = (file.name || "image").replace(/\.[^.]+$/, "");
     return { name: `${base}.webp`, bytes: new Uint8Array(await blob.arrayBuffer()) };
   } catch {
-    return { name: file.name || 'image.png', bytes: raw };
+    return { name: file.name || "image.png", bytes: raw };
   }
 }
 
@@ -118,14 +124,15 @@ export function createBlueEditor(opts: EditorHostOptions) {
   let suppressChange = false;
   // 滚动归位令牌：任何主动滚动都会让它自增，使旧的延后归位立即失效
   let scrollSyncToken = 0;
-  let typewriterRafId = 0, restoreFrame = 0;
+  let typewriterRafId = 0,
+    restoreFrame = 0;
   function cancelScroll() {
     scrollSyncToken++;
     if (restoreFrame) cancelAnimationFrame(restoreFrame);
     if (typewriterRafId) cancelAnimationFrame(typewriterRafId);
     restoreFrame = typewriterRafId = 0;
   }
-  const located = () => opts.scrollContainer.dispatchEvent(new Event('split-locate'));
+  const located = () => opts.scrollContainer.dispatchEvent(new Event("split-locate"));
 
   const getTopLevelBlockDom = (editor: Editor): HTMLElement | null => {
     const { from } = editor.state.selection;
@@ -137,16 +144,18 @@ export function createBlueEditor(opts: EditorHostOptions) {
 
   const updateFocusBlock = (editor: Editor) => {
     const pm = editor.view.dom;
-    pm.querySelectorAll('.is-active-block').forEach((el) => el.classList.remove('is-active-block'));
+    pm.querySelectorAll(".is-active-block").forEach((el) => el.classList.remove("is-active-block"));
     if (!opts.isFocusMode()) return;
-    getTopLevelBlockDom(editor)?.classList.add('is-active-block');
+    getTopLevelBlockDom(editor)?.classList.add("is-active-block");
   };
 
   const updateTypewriterLine = (editor: Editor) => {
     const pm = editor.view.dom;
-    pm.querySelectorAll('.is-typewriter-line').forEach((el) => el.classList.remove('is-typewriter-line'));
+    pm.querySelectorAll(".is-typewriter-line").forEach((el) =>
+      el.classList.remove("is-typewriter-line"),
+    );
     if (!opts.isTypewriter()) return;
-    getTopLevelBlockDom(editor)?.classList.add('is-typewriter-line');
+    getTopLevelBlockDom(editor)?.classList.add("is-typewriter-line");
   };
 
   const syncTypewriterScroll = (editor: Editor) => {
@@ -164,7 +173,10 @@ export function createBlueEditor(opts: EditorHostOptions) {
         const caretCenterY = (coords.top + coords.bottom) / 2;
         const targetY = box.top + box.height * 0.43;
         const delta = caretCenterY - targetY;
-        const maxScroll = Math.max(0, opts.scrollContainer.scrollHeight - opts.scrollContainer.clientHeight);
+        const maxScroll = Math.max(
+          0,
+          opts.scrollContainer.scrollHeight - opts.scrollContainer.clientHeight,
+        );
         const currentTop = opts.scrollContainer.scrollTop;
         const desiredTop = Math.max(0, Math.min(maxScroll, currentTop + delta));
         if (Math.abs(desiredTop - currentTop) > 10) {
@@ -196,39 +208,50 @@ export function createBlueEditor(opts: EditorHostOptions) {
     const started = generation;
     const asset = opts.getAssetOptions?.() ?? {};
     const checkTarget = () => {
-      if (editor.isDestroyed || started !== generation || opts.getTabId?.() !== tabId || opts.getDocPath() !== docPath) {
-        throw new Error('文档已切换，请回到原文重新插入图片');
+      if (
+        editor.isDestroyed ||
+        started !== generation ||
+        opts.getTabId?.() !== tabId ||
+        opts.getDocPath() !== docPath
+      ) {
+        throw new Error("文档已切换，请回到原文重新插入图片");
       }
       const pos = imageAnchorKey.getState(editor.state)?.get(id);
-      if (pos === undefined) throw new Error('原插入位置已删除，请重新插入图片');
+      if (pos === undefined) throw new Error("原插入位置已删除，请重新插入图片");
       return pos;
     };
     const images = [];
     for (const f of files) {
-      if (!f.type.startsWith('image/')) continue;
+      if (!f.type.startsWith("image/")) continue;
       const { name, bytes } = await compressImageIfNeeded(f);
       checkTarget();
       let src: string;
       if (docPath) {
         const raw = await bridge.saveAsset(docPath, name, bytes, asset);
-        if (asset.assetDirMode === 'shared') opts.onSharedAsset?.(docPath);
-        src = raw.split('/').map(part => encodeURIComponent(part).replace(/\(/g, '%28').replace(/\)/g, '%29')).join('/');
+        if (asset.assetDirMode === "shared") opts.onSharedAsset?.(docPath);
+        src = raw
+          .split("/")
+          .map((part) => encodeURIComponent(part).replace(/\(/g, "%28").replace(/\)/g, "%29"))
+          .join("/");
       } else {
         // 未保存文档先转为 data URL，保存后可继续使用
-        const blob = new Blob([bytes as unknown as BlobPart], { type: name.endsWith('.webp') ? 'image/webp' : f.type });
+        const blob = new Blob([bytes as unknown as BlobPart], {
+          type: name.endsWith(".webp") ? "image/webp" : f.type,
+        });
         src = await new Promise<string>((res, reject) => {
           const reader = new FileReader();
-          reader.onerror = reader.onabort = () => reject(new Error('无法读取图片，请重试'));
-          reader.onload = () => res(String(reader.result || ''));
+          reader.onerror = reader.onabort = () => reject(new Error("无法读取图片，请重试"));
+          reader.onload = () => res(typeof reader.result === "string" ? reader.result : "");
           reader.readAsDataURL(blob);
         });
       }
       checkTarget();
-      if (!src || !isAllowedImage(src)) throw new Error('未命名文档只能嵌入 PNG、JPEG、GIF 或 WebP 图片');
-      images.push({ type: 'image', attrs: { src, alt: name } });
+      if (!src || !isAllowedImage(src))
+        throw new Error("未命名文档只能嵌入 PNG、JPEG、GIF 或 WebP 图片");
+      images.push({ type: "image", attrs: { src, alt: name } });
     }
     if (!editor.commands.insertContentAt(checkTarget(), images, { updateSelection: false })) {
-      throw new Error('请换个位置插入图片');
+      throw new Error("请换个位置插入图片");
     }
   }
 
@@ -236,10 +259,13 @@ export function createBlueEditor(opts: EditorHostOptions) {
     if (opts.canInsertImage?.() === false) return;
     const id = Symbol();
     editor.view.dispatch(editor.state.tr.setMeta(imageAnchorKey, { id, pos }));
-    const task = insertImages(editor, files, id).then(() => true, err => {
-      opts.onToast(`插入图片失败：${err instanceof Error ? err.message : String(err)}`);
-      return false;
-    });
+    const task = insertImages(editor, files, id).then(
+      () => true,
+      (err) => {
+        opts.onToast(`插入图片失败：${err instanceof Error ? err.message : String(err)}`);
+        return false;
+      },
+    );
     imageTasks.add(task);
     void task.finally(() => {
       imageTasks.delete(task);
@@ -262,18 +288,23 @@ export function createBlueEditor(opts: EditorHostOptions) {
       EnhancedCodeBlock,
       Link.extend({
         addAttributes() {
-          return { ...this.parent?.(), title: textAttribute('title') };
+          return { ...this.parent?.(), title: textAttribute("title") };
         },
       }).configure({
         openOnClick: false,
         autolink: true,
         isAllowedUri(url, { defaultValidate }) {
+          // 拦截链接地址中的控制字符
+          // oxlint-disable-next-line no-control-regex
           if (!url || /[\x00-\x1f\x7f-\x9f]/.test(url)) return false;
-          const compact = url.replace(/[\s\u180e\u2000-\u2029]/g, '');
-          if (url.startsWith('//')) {
-            if (!/^\/\/[^/?#\\\s]/.test(url) || url.includes('\\')) return false;
-            try { return !!new URL(`https:${url}`).hostname; }
-            catch { return false; }
+          const compact = url.replace(/[\s\u180e\u2000-\u2029]/g, "");
+          if (url.startsWith("//")) {
+            if (!/^\/\/[^/?#\\\s]/.test(url) || url.includes("\\")) return false;
+            try {
+              return !!new URL(`https:${url}`).hostname;
+            } catch {
+              return false;
+            }
           }
           // 只有首段不含冒号的相对地址可以跳过协议校验。
           if (/^[^/?#]*:/.test(compact)) return defaultValidate(compact);
@@ -281,7 +312,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
         },
       }),
       Placeholder.configure({
-        placeholder: '开始写作，或输入 / 快速插入标题、代码块、表格、公式与提示框…',
+        placeholder: "开始写作，或输入 / 快速插入标题、代码块、表格、公式与提示框…",
       }),
       Table.configure({
         resizable: false,
@@ -296,9 +327,9 @@ export function createBlueEditor(opts: EditorHostOptions) {
         addAttributes() {
           return {
             ...this.parent?.(),
-            src: textAttribute('src'),
-            alt: textAttribute('alt'),
-            title: textAttribute('title'),
+            src: textAttribute("src"),
+            alt: textAttribute("alt"),
+            title: textAttribute("title"),
           };
         },
       }).configure({
@@ -323,37 +354,42 @@ export function createBlueEditor(opts: EditorHostOptions) {
       handleDOMEvents: {
         beforeinput(view, event): boolean {
           // 浏览器菜单触发的撤销和重做也走同一套 HTML 提交检查。
-          if (!rawHtmlEdits.size || !view.editable || event.target instanceof HTMLTextAreaElement) return false;
-          if (event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') return false;
+          if (!rawHtmlEdits.size || !view.editable || event.target instanceof HTMLTextAreaElement)
+            return false;
+          if (event.inputType !== "historyUndo" && event.inputType !== "historyRedo") return false;
           event.preventDefault();
-          return event.inputType === 'historyUndo' ? editor.commands.undo() : editor.commands.redo();
+          return event.inputType === "historyUndo"
+            ? editor.commands.undo()
+            : editor.commands.redo();
         },
       },
       handleKeyDown(_view, event) {
         if (event.isComposing || event.keyCode === 229) return false;
         if (slashCtrl?.handleKeyDown(event)) return true;
         // 代码块内按 Tab 插入两个空格，不再切走焦点
-        if (event.key === 'Tab' && editor.isActive('codeBlock')) {
+        if (event.key === "Tab" && editor.isActive("codeBlock")) {
           event.preventDefault();
-          editor.commands.insertContent('  ');
+          editor.commands.insertContent("  ");
           return true;
         }
         return false;
       },
       handleClick(_view, _pos, event) {
         const target = event.target as HTMLElement | null;
-        const a = target?.closest('a');
+        const a = target?.closest("a");
         if (a && (event.ctrlKey || event.metaKey || !editor.isEditable)) {
           event.preventDefault();
-          const href = a.getAttribute('href') || '';
+          const href = a.getAttribute("href") || "";
           // 双斜杠链接按 HTTPS 打开，避免把网络地址当成本地共享路径。
-          if (href) opts.onOpenLink(href.startsWith('//') ? `https:${href}` : href);
+          if (href) opts.onOpenLink(href.startsWith("//") ? `https:${href}` : href);
           return true;
         }
         return false;
       },
       handlePaste(view, event) {
-        const files = [...(event.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+        const files = [...(event.clipboardData?.files || [])].filter((f) =>
+          f.type.startsWith("image/"),
+        );
         if (files.length) {
           event.preventDefault();
           handleImageFiles(editor, files, view.state.selection.from);
@@ -362,7 +398,9 @@ export function createBlueEditor(opts: EditorHostOptions) {
         return false;
       },
       handleDrop(view, event) {
-        const files = [...(event.dataTransfer?.files || [])].filter((f) => f.type.startsWith('image/'));
+        const files = [...(event.dataTransfer?.files || [])].filter((f) =>
+          f.type.startsWith("image/"),
+        );
         if (files.length) {
           event.preventDefault();
           const drop = view.posAtCoords({ left: event.clientX, top: event.clientY });
@@ -405,18 +443,23 @@ export function createBlueEditor(opts: EditorHostOptions) {
   });
 
   editor.registerPlugin(imageAnchors);
-  editor.registerPlugin(new Plugin({
-    key: findHighlightKey,
-    state: {
-      init: () => DecorationSet.empty,
-      apply(tr, previous) {
-        const hit: Range | null | undefined = tr.getMeta(findHighlightKey);
-        if (hit) return DecorationSet.create(tr.doc, [Decoration.inline(hit.from, hit.to, { class: 'find-match' })]);
-        return hit === null || tr.docChanged ? DecorationSet.empty : previous;
+  editor.registerPlugin(
+    new Plugin({
+      key: findHighlightKey,
+      state: {
+        init: () => DecorationSet.empty,
+        apply(tr, previous) {
+          const hit: Range | null | undefined = tr.getMeta(findHighlightKey);
+          if (hit)
+            return DecorationSet.create(tr.doc, [
+              Decoration.inline(hit.from, hit.to, { class: "find-match" }),
+            ]);
+          return hit === null || tr.docChanged ? DecorationSet.empty : previous;
+        },
       },
-    },
-    props: { decorations: (state) => findHighlightKey.getState(state) },
-  }));
+      props: { decorations: (state) => findHighlightKey.getState(state) },
+    }),
+  );
 
   slashCtrl = new SlashMenuController(opts.slashMenuEl, editor);
   tableCtrl = new TableToolbarController(opts.tableBarEl, editor);
@@ -433,23 +476,28 @@ export function createBlueEditor(opts: EditorHostOptions) {
     if (!event.ctrlKey && !event.metaKey && !event.shiftKey && event.deltaY) cancelScroll();
   };
 
-  opts.scrollContainer.addEventListener('scroll', onScrollContainerScroll);
-  opts.scrollContainer.addEventListener('wheel', onScrollContainerWheel, { passive: true });
-  opts.scrollContainer.addEventListener('pointerdown', cancelScroll);
+  opts.scrollContainer.addEventListener("scroll", onScrollContainerScroll);
+  opts.scrollContainer.addEventListener("wheel", onScrollContainerWheel, { passive: true });
+  opts.scrollContainer.addEventListener("pointerdown", cancelScroll);
 
   return {
     editor,
     cancelScroll,
     refreshImages,
-    hasPendingRawHtmlEdit: () => [...rawHtmlEdits].some(edit => edit.hasChanges()),
-    commitPendingRawHtmlEdits: () => [...rawHtmlEdits].every(edit => edit.commit()),
+    hasPendingRawHtmlEdit: () => [...rawHtmlEdits].some((edit) => edit.hasChanges()),
+    commitPendingRawHtmlEdits: () => [...rawHtmlEdits].every((edit) => edit.commit()),
     cancelPendingRawHtmlEdits,
-    invalidateImages() { generation++; },
-    async waitForImages() { return (await Promise.all(imageTasks)).every(Boolean); },
+    invalidateImages() {
+      generation++;
+    },
+    async waitForImages() {
+      return (await Promise.all(imageTasks)).every(Boolean);
+    },
     blockAnchors(lines: BlockLine[]): PreviewAnchor[] {
       if (editor.isDestroyed) return [];
       const selected = new Map<number, number>();
-      for (let i = 0; i < lines.length; i += Math.ceil(lines.length / 500)) selected.set(lines[i].index, lines[i].line);
+      for (let i = 0; i < lines.length; i += Math.ceil(lines.length / 500))
+        selected.set(lines[i].index, lines[i].line);
       const anchors: PreviewAnchor[] = [];
       editor.state.doc.forEach((_node, offset, index) => {
         const line = selected.get(index);
@@ -510,7 +558,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
     getHeadings(): HeadingItem[] {
       const out: HeadingItem[] = [];
       editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'heading') {
+        if (node.type.name === "heading") {
           const text = node.textContent.trim();
           if (text) out.push({ level: Number(node.attrs.level || 1), text, pos });
         }
@@ -521,17 +569,24 @@ export function createBlueEditor(opts: EditorHostOptions) {
       if (hit) cancelScroll();
       editor.view.dispatch(editor.state.tr.setMeta(findHighlightKey, hit));
       if (hit) {
-        editor.view.dom.querySelector('.find-match')?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        editor.view.dom
+          .querySelector(".find-match")
+          ?.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
         located();
       }
     },
     scrollToPos(pos: number): void {
       cancelScroll();
-      editor.chain().focus(null, { scrollIntoView: false }).setTextSelection(Math.min(pos + 1, editor.state.doc.content.size)).run();
+      editor
+        .chain()
+        .focus(null, { scrollIntoView: false })
+        .setTextSelection(Math.min(pos + 1, editor.state.doc.content.size))
+        .run();
       try {
         const domAt = editor.view.domAtPos(Math.min(pos + 1, editor.state.doc.content.size));
-        const el = domAt.node.nodeType === 1 ? (domAt.node as HTMLElement) : domAt.node.parentElement;
-        el?.scrollIntoView({ behavior: 'instant', block: 'center' });
+        const el =
+          domAt.node.nodeType === 1 ? (domAt.node as HTMLElement) : domAt.node.parentElement;
+        el?.scrollIntoView({ behavior: "instant", block: "center" });
         located();
       } catch {
         // 忽略边界定位异常
@@ -549,9 +604,9 @@ export function createBlueEditor(opts: EditorHostOptions) {
     destroy(): void {
       cancelPendingRawHtmlEdits();
       cancelScroll();
-      opts.scrollContainer.removeEventListener('scroll', onScrollContainerScroll);
-      opts.scrollContainer.removeEventListener('wheel', onScrollContainerWheel);
-      opts.scrollContainer.removeEventListener('pointerdown', cancelScroll);
+      opts.scrollContainer.removeEventListener("scroll", onScrollContainerScroll);
+      opts.scrollContainer.removeEventListener("wheel", onScrollContainerWheel);
+      opts.scrollContainer.removeEventListener("pointerdown", cancelScroll);
       slashCtrl.close();
       tableCtrl.destroy();
       bubbleCtrl.destroy();

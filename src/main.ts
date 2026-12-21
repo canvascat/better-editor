@@ -178,7 +178,6 @@ import {
   isMissingFileError,
   normalizeSession,
   readSessionFiles,
-  readWithTimeout,
   restoreSetting,
   shouldSaveAfterRestore,
   type ReadResult,
@@ -510,8 +509,8 @@ function bindStage() {
   for (const el of [panes, $("editor-stage"), $("primary-pane"), $("external-change-banner")])
     resize.observe(el);
   window.addEventListener("resize", refreshLayout);
-  document.fonts?.addEventListener("loadingdone", blueEd.refreshFloatingTools);
-  const appearance = new MutationObserver(blueEd.refreshFloatingTools);
+  document.fonts?.addEventListener("loadingdone", () => blueEd.refreshFloatingTools());
+  const appearance = new MutationObserver(() => blueEd.refreshFloatingTools());
   appearance.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["data-skin", "style"],
@@ -1347,7 +1346,7 @@ async function openFileByPath(filePath: string, canOpen?: () => boolean): Promis
     const tab = createTab({ ...res, title: res.name });
     return getActiveTab() === tab ? tab : null;
   } catch (err) {
-    if (!canOpen) showToast(`打开失败: ${err}`);
+    if (!canOpen) showToast(`打开失败: ${String(err)}`);
     return null;
   }
 }
@@ -1480,7 +1479,7 @@ async function pauseFileChanges(affected: BaseTab[]) {
     });
   };
   try {
-    await Promise.all(targets.map((tab) => tab.saveQueue));
+    await Promise.all(targets.flatMap((tab) => (tab.saveQueue ? [tab.saveQueue] : [])));
     if (targets.some((tab, i) => tab.path !== paths[i])) throw new Error();
     await Promise.all(targets.map(finishSnapshot));
     return resume;
@@ -1515,7 +1514,7 @@ async function prepareExit(install?: () => Promise<void>): Promise<void> {
   try {
     if (!(await blueEd.waitForImages())) return showToast("图片未插入，已取消关闭");
     syncActiveTabContent();
-    await Promise.all(getTabs().map((tab) => tab.saveQueue));
+    await Promise.all(getTabs().flatMap((tab) => (tab.saveQueue ? [tab.saveQueue] : [])));
     for (const tab of getTabs()) await saveBeforeClose(tab);
     for (const tab of getTabs()) {
       const choice = await confirmClose(tab);
@@ -1646,6 +1645,8 @@ async function pickWorkspaceSavePath(
     validate: (val) => {
       const cleaned = val.trim().replace(/\\/g, "/").replace(/^\/+/, "");
       if (!cleaned) return "文件名不能为空";
+      // 拦截文件名中的控制字符
+      // oxlint-disable-next-line no-control-regex
       if (/[<>:"|?*\x00-\x1f]/.test(cleaned)) return "文件名不能包含特殊字符";
       const parts = cleaned.split("/");
       if (parts.some((p) => !p || p === "." || p === "..")) return "请输入合法的工作区相对路径";
@@ -1875,7 +1876,7 @@ function clearTabDraft(tab: DraftTab): void {
   const { closingTab, tabs } = tabsStore.getState();
   // 单标签关闭时，正文写完后还可能等待补存快照，等确定移除标签再清草稿。
   if (closingTab === tab && tabs.some((t) => t === tab)) return;
-  queueDraft(tab, bridge.draftClear);
+  queueDraft(tab, (id) => bridge.draftClear(id));
 }
 
 function saveDraftNow(tab: DocTab): void {
@@ -2525,7 +2526,7 @@ async function restoreWorkspaceSessionFiles(
 ): Promise<ReadResult<unknown>[]> {
   const results: ReadResult<unknown>[] = [];
   if (previous && getSettings().restoreSession === true && previous.files.length) {
-    const files = await readSessionFiles(previous.files, bridge.readTextFile);
+    const files = await readSessionFiles(previous.files, (p) => bridge.readTextFile(p));
     results.push(...files);
     for (const result of files) {
       if (result.status === "ok") appendTab({ ...result.value, title: result.value.name });

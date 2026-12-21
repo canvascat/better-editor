@@ -13,10 +13,13 @@ const mdHtmlParser = new MarkdownIt({
 });
 
 // 只还原空格和中文等字符的编码，保留原有百分号转义和域名规范化结果。
-const normalizeLink = mdHtmlParser.normalizeLink;
+// oxlint-disable-next-line typescript/unbound-method
+const normalizeLink = mdHtmlParser.normalizeLink.bind(mdHtmlParser);
 mdHtmlParser.normalizeLink = (url) => {
   const normalized = normalizeLink(url);
   if (url === normalized || (!url.startsWith("//") && !url.includes(" "))) return normalized;
+  // 对空白与非 ASCII / 控制字符做 URL 编码
+  // oxlint-disable-next-line no-control-regex
   const encoded = url.replace(/ |[^\x00-\x9f\ud800-\udfff]/gu, (ch) => encodeURIComponent(ch));
   return encoded === normalized ? url : normalized;
 };
@@ -338,8 +341,16 @@ export function markdownToEditorHtml(markdown: string): string {
 
 // ---------- ProseMirror JSON → 标准 Markdown ----------
 
+function attrText(value: unknown): string {
+  return typeof value === "string"
+    ? value
+    : typeof value === "number" || typeof value === "boolean"
+      ? String(value)
+      : "";
+}
+
 function markdownDestination(value: unknown): string {
-  const url = String(value ?? "");
+  const url = attrText(value);
   const escaped = url.replace(/[\\<>]|&(?=(?:#\d+|#x[\da-f]+|[a-z]+);)/gi, "\\$&");
   if (/\s/.test(url)) return `<${escaped}>`;
   // 配对的括号原样保留，解析器无法读完整个地址时才补转义。
@@ -353,7 +364,7 @@ function markdownDestination(value: unknown): string {
 }
 
 function markdownTitle(value: unknown): string {
-  const title = String(value ?? "");
+  const title = attrText(value);
   if (!title) return "";
   const escaped = title.replace(/[\\"]|&(?=(?:#\d+|#x[\da-f]+|[a-z]+);)/gi, "\\$&");
   return ` "${escaped}"`;
@@ -412,7 +423,7 @@ function escapeBodyText(
   if (syntax.strike) text = text.replace(/~(?=~)|(?<=~)~/g, "\\~");
   if (syntax.ticks) text = text.replace(/`/g, "\\`");
   if (syntax.math) text = text.replace(/\$/g, "\\$&");
-  if (syntax.brackets) text = text.replace(/[\[\]]/g, "\\$&");
+  if (syntax.brackets) text = text.replace(/[[\]]/g, "\\$&");
   text = text.replace(/<(?=\/?[a-z][^>]*>|!--)|&(?=(?:#\d+|#x[\da-f]+|[a-z]+);)/gi, "\\$&");
   if (lineStart) {
     text = text.replace(
@@ -483,7 +494,7 @@ function serializeInline(nodes?: JSONContent[], inCell = false, blockStart = tru
           !marks.length &&
           (index === 0 ? blockStart : nodes[index - 1].type === "hardBreak");
         text = escapeBodyText(text, lineStart, syntax);
-        if (!syntax.brackets && link) text = text.replace(/[\[\]]/g, "\\$&");
+        if (!syntax.brackets && link) text = text.replace(/[[\]]/g, "\\$&");
       }
       result += text;
     }
@@ -672,7 +683,7 @@ export function serializeWithLines(doc: JSONContent) {
 
 function takeAnchors(fragment: DocumentFragment): PreviewAnchor[] {
   const anchors: PreviewAnchor[] = [];
-  for (const node of [...fragment.childNodes]) {
+  for (const node of Array.from(fragment.childNodes)) {
     if (node.nodeType !== Node.COMMENT_NODE || !node.nodeValue?.startsWith("blue-line:")) continue;
     const element = (node as Comment).nextElementSibling;
     if (element) anchors.push({ element, line: Number(node.nodeValue.slice(10)) });

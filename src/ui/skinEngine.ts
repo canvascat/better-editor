@@ -95,7 +95,7 @@ function matchesShellSelector(selector: string): boolean {
   return cleaned.split(",").some((part) => {
     const trimmed = part.trim();
     // 仅当选择器末段直接作用于 html / body / #shell 时预警，避免误伤隐藏单个子按钮
-    return /(?:^|[\s>+~])(?:html|body|#shell)(?:[.:#\[][^\s>+~]*)?$/i.test(trimmed);
+    return /(?:^|[\s>+~])(?:html|body|#shell)(?:[.:#[][^\s>+~]*)?$/i.test(trimmed);
   });
 }
 
@@ -695,7 +695,7 @@ export async function activateCustomTheme(id: string, persist = true): Promise<b
     return true;
   } catch (err) {
     if (selection !== themeSelection) return false;
-    d().showToast(`启用主题失败：${err}`);
+    d().showToast(`启用主题失败：${String(err)}`);
     clearCustomTheme(persist || d().getSettings().customThemeId === id);
     return false;
   }
@@ -807,7 +807,7 @@ export async function refreshCustomThemes(): Promise<void> {
     customThemes = await bridge.themesList();
   } catch (err) {
     customThemes = [];
-    d().showToast(`读取主题列表失败：${err}`);
+    d().showToast(`读取主题列表失败：${String(err)}`);
   }
   renderSkinPopoverContents();
   renderSettingsThemeOptions();

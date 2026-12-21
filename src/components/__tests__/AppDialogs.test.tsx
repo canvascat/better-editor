@@ -135,18 +135,21 @@ describe("Phase 2 React + shadcn/ui dialogs & banner", () => {
     unmount = mountReactIsland(root, <AppDialogs />);
     openHelpDialog();
 
+    const setNativeValue = (input: HTMLInputElement, value: string) => {
+      // oxlint-disable-next-line typescript/unbound-method
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+
     const filter = document.getElementById("help-filter") as HTMLInputElement;
     flushReactUpdate(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-      setter.call(filter, "不存在的关键词xyz");
-      filter.dispatchEvent(new Event("input", { bubbles: true }));
+      setNativeValue(filter, "不存在的关键词xyz");
     });
     expect(document.getElementById("help-empty")?.classList.contains("hidden")).toBe(false);
 
     flushReactUpdate(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-      setter.call(filter, "源码视图");
-      filter.dispatchEvent(new Event("input", { bubbles: true }));
+      setNativeValue(filter, "源码视图");
     });
     expect(document.getElementById("help-empty")?.classList.contains("hidden")).toBe(true);
     const tryBtn = document.querySelector("#help-pane-write button") as HTMLButtonElement;

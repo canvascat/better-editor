@@ -81,7 +81,7 @@ export function bindResizeDrag(
         if (handle.hasPointerCapture?.(id)) handle.releasePointerCapture(id);
       });
     } else {
-      win.addEventListener("mousemove", drag.move, options);
+      win.addEventListener("mousemove", (e) => drag.move(e), options);
       win.addEventListener("mouseup", () => finish(true), options);
     }
   }

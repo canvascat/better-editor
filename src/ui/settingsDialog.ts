@@ -100,6 +100,8 @@ export function setAutoSave(on: boolean) {
 
 export function assetDirectoryError(raw: string): string {
   const name = raw.trim();
+  // 拦截文件夹名中的路径符号与控制字符
+  // oxlint-disable-next-line no-control-regex
   if (/[\\/:<>"|?*\x00-\x1f\x7f-\x9f]|\.\./.test(raw))
     return "请只填文件夹名，不能含路径符号、连续两点或特殊字符";
   if (!name) return "";
@@ -229,7 +231,7 @@ export async function handleThemeImport(): Promise<void> {
     await activateCustomTheme(meta.id);
     d().showToast(`已导入主题：${meta.name}`);
   } catch (err) {
-    d().showToast(`导入主题失败：${err}`);
+    d().showToast(`导入主题失败：${String(err)}`);
   }
 }
 
@@ -240,7 +242,7 @@ export async function handleThemeCreateTemplate(): Promise<void> {
     await activateCustomTheme(meta.id);
     d().showToast(`示例主题已就绪：${meta.name}`);
   } catch (err) {
-    d().showToast(`创建示例主题失败：${err}`);
+    d().showToast(`创建示例主题失败：${String(err)}`);
   }
 }
 
@@ -250,7 +252,7 @@ export async function handleThemeExport(selectedId?: string): Promise<void> {
     const saved = await bridge.exportThemeCss(id);
     if (saved) d().showToast(id ? "已导出当前主题 .css 文件" : "已导出主题示例模板 .css");
   } catch (err) {
-    d().showToast(`导出主题失败：${err}`);
+    d().showToast(`导出主题失败：${String(err)}`);
   }
 }
 
@@ -323,7 +325,7 @@ export async function handleAboutExportTemplate(): Promise<void> {
     const saved = await bridge.exportThemeCss();
     if (saved) d().showToast("已导出主题示例模板 .css");
   } catch (err) {
-    d().showToast(`导出主题失败：${err}`);
+    d().showToast(`导出主题失败：${String(err)}`);
   }
 }
 

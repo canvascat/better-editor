@@ -156,7 +156,7 @@ export async function selectHistoryByTs(ts: number): Promise<void> {
         setHistoryDialogState({
           selectedTs: null,
           diffData: null,
-          statusMessage: `读取快照失败：${err}`,
+          statusMessage: `读取快照失败：${String(err)}`,
         });
       });
     }
@@ -215,7 +215,7 @@ export async function openHistoryDialog(): Promise<void> {
         setHistoryDialogState({
           snaps: [],
           diffData: null,
-          statusMessage: `读取历史记录失败：${err}`,
+          statusMessage: `读取历史记录失败：${String(err)}`,
         });
       });
     }
@@ -283,11 +283,11 @@ export async function runHistoryAction(action: "restore" | "clear"): Promise<voi
       deps.onRestored(content, s.tabId, s.docPath);
       deps.showToast("已恢复到所选历史版本");
     } catch (err) {
-      deps.showToast(`${failure}：${err}`);
+      deps.showToast(`${failure}：${String(err)}`);
     }
   } catch (err) {
     if (!current(s)) return;
-    const message = `${failure}：${err}`;
+    const message = `${failure}：${String(err)}`;
     flushReactUpdate(() => {
       setHistoryDialogState({
         diffData: null,

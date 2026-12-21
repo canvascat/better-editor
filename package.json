@@ -10,12 +10,12 @@
     "preview": "vp preview",
     "test": "vp test run",
     "test:watch": "vp test",
-    "lint": "vp lint",
+    "lint": "vp lint --deny-warnings",
     "lint:fix": "vp lint --fix",
     "fmt": "vp fmt",
     "fmt:check": "vp fmt --check",
-    "check": "vp check",
-    "check:fix": "vp check --fix",
+    "check": "vp check --deny-warnings",
+    "check:fix": "vp check --fix --deny-warnings",
     "prepare": "vp hooks enable"
   },
   "dependencies": {
