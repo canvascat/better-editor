@@ -27,7 +27,7 @@ function SidebarTabs() {
 
   return (
     <Tabs value={sidebarPane}>
-      <TabsList className="sidebar-tabs grid w-full grid-cols-3" aria-label="侧栏内容">
+      <TabsList className="sidebar-tabs" aria-label="侧栏内容">
         {SIDEBAR_TABS.map((tab) => {
           const active = sidebarPane === tab.id;
           return (

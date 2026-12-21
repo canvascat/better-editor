@@ -53,6 +53,10 @@ describe("App single-root shell", () => {
       expect(document.getElementById(id), `#${id}`).not.toBeNull();
     }
 
+    const sidebarTabs = document.querySelector(".sidebar-tabs");
+    expect(sidebarTabs).not.toBeNull();
+    expect(sidebarTabs!.classList.contains("w-full")).toBe(false);
+
     ensureAppDialogsMounted();
     expect(document.getElementById("app-dialogs-root")).toBeNull();
 
