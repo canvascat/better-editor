@@ -114,7 +114,7 @@ export default defineConfig({
             },
             {
               name: "ui",
-              test: /node_modules[/\\](?:@radix-ui|lucide-react|class-variance-authority|clsx|tailwind-merge)[/\\]/,
+              test: /node_modules[/\\](?:@radix-ui|lucide-react|class-variance-authority|cn)[/\\]/,
               priority: 32,
             },
             {
