@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useTabsStore } from "@/store";
 
 export interface TabBarProps {
@@ -58,9 +59,10 @@ export function TabBar({ onActivate, onClose, containerEl }: TabBarProps) {
           >
             <span className="tab-title">{tab.title}</span>
             {pending && <span className="tab-dirty" />}
-            <button
-              type="button"
-              className="tab-close"
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="tab-close h-4 w-4 p-0"
               title="关闭标签页"
               aria-label="关闭标签页"
               onClick={(e) => {
@@ -69,7 +71,7 @@ export function TabBar({ onActivate, onClose, containerEl }: TabBarProps) {
               }}
             >
               <X className="ui-ico" size={11} strokeWidth={1.75} aria-hidden="true" />
-            </button>
+            </Button>
           </div>
         );
       })}

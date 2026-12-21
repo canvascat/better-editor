@@ -28,7 +28,7 @@ const ToggleGroupItem = React.forwardRef<HTMLButtonElement, ToggleGroupItemProps
       aria-pressed={active}
       data-state={active ? "on" : "off"}
       className={cn(
-        "inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 [&.active]:bg-card [&.active]:text-foreground [&.active]:shadow-xs",
         active && "active bg-card text-foreground shadow-xs",
         className,
       )}

@@ -1,5 +1,41 @@
 import { memo } from "react";
 import { FilePlus2, FolderOpen, FolderPlus, Pencil, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
+import { useViewStore } from "@/store/useStore";
+
+const SIDEBAR_TABS = [
+  { id: "files", label: "文件" },
+  { id: "outline", label: "大纲" },
+  { id: "search", label: "搜索" },
+] as const;
+
+function SidebarTabs() {
+  const sidebarPane = useViewStore((s) => s.sidebarPane);
+
+  return (
+    <Tabs value={sidebarPane}>
+      <TabsList className="sidebar-tabs grid w-full grid-cols-3" aria-label="侧栏内容">
+        {SIDEBAR_TABS.map((tab) => {
+          const active = sidebarPane === tab.id;
+          return (
+            <TabsTrigger
+              key={tab.id}
+              value={tab.id}
+              className={cn("stab", active && "active")}
+              data-pane={tab.id}
+            >
+              {tab.label}
+            </TabsTrigger>
+          );
+        })}
+      </TabsList>
+    </Tabs>
+  );
+}
 
 export const Sidebar = memo(function Sidebar() {
   return (
@@ -9,68 +45,50 @@ export const Sidebar = memo(function Sidebar() {
           <span id="workspace-dir" title="">
             未打开文件夹
           </span>
-          <button
+          <Button
             id="btn-open-folder"
-            type="button"
+            variant="ghost"
+            size="icon-sm"
             className="icon-btn"
             title="打开文件夹"
             aria-label="打开文件夹"
           >
             <FolderOpen className="ui-ico" size={16} strokeWidth={1.7} aria-hidden="true" />
-          </button>
+          </Button>
         </div>
-        <div className="sidebar-tabs" role="tablist" aria-label="侧栏内容">
-          <button
-            type="button"
-            className="stab active"
-            data-pane="files"
-            role="tab"
-            aria-selected="true"
-          >
-            文件
-          </button>
-          <button
-            type="button"
-            className="stab"
-            data-pane="outline"
-            role="tab"
-            aria-selected="false"
-          >
-            大纲
-          </button>
-          <button
-            type="button"
-            className="stab"
-            data-pane="search"
-            role="tab"
-            aria-selected="false"
-          >
-            搜索
-          </button>
-        </div>
+
+        <SidebarTabs />
 
         <section id="pane-files" className="spane">
           <div className="pane-actions">
-            <button
+            <Button
               id="btn-open-folder-pane"
-              type="button"
+              variant="outline"
+              size="sm"
               className="mini-btn"
               title="打开本地文件夹 (Ctrl+O / Alt+O)"
             >
               打开目录
-            </button>
-            <button id="btn-new-file" type="button" className="mini-btn" title="在当前目录新建文档">
+            </Button>
+            <Button
+              id="btn-new-file"
+              variant="outline"
+              size="sm"
+              className="mini-btn"
+              title="在当前目录新建文档"
+            >
               新建
-            </button>
-            <button
+            </Button>
+            <Button
               id="btn-new-folder"
-              type="button"
+              variant="outline"
+              size="sm"
               className="mini-btn icon-mini-btn"
               title="在当前目录新建文件夹"
               aria-label="新建文件夹"
             >
               <FolderPlus className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
-            </button>
+            </Button>
           </div>
           <ul id="file-tree" className="tree-list" />
         </section>
@@ -81,11 +99,12 @@ export const Sidebar = memo(function Sidebar() {
 
         <section id="pane-search" className="spane hidden">
           <div className="search-box">
-            <input
+            <Input
               id="ws-search-input"
               type="search"
               placeholder="搜索此文件夹，按回车确认"
               aria-label="全文件夹搜索"
+              className="h-7 text-xs"
             />
             <div id="ws-search-meta" className="search-meta">
               输入关键词检索整个目录
@@ -115,24 +134,48 @@ export const TreeContextMenu = memo(function TreeContextMenu() {
       role="menu"
       aria-label="文件树操作"
     >
-      <button type="button" className="ctx-item" role="menuitem" data-tree-act="new-file">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="ctx-item w-full justify-start"
+        role="menuitem"
+        data-tree-act="new-file"
+      >
         <FilePlus2 className="ui-ico" size={14} strokeWidth={1.75} aria-hidden="true" />
         <span>新建文档</span>
-      </button>
-      <button type="button" className="ctx-item" role="menuitem" data-tree-act="new-dir">
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="ctx-item w-full justify-start"
+        role="menuitem"
+        data-tree-act="new-dir"
+      >
         <FolderPlus className="ui-ico" size={14} strokeWidth={1.75} aria-hidden="true" />
         <span>新建文件夹</span>
-      </button>
-      <div className="ctx-sep" role="separator" />
-      <button type="button" className="ctx-item" role="menuitem" data-tree-act="rename">
+      </Button>
+      <Separator className="my-1" />
+      <Button
+        variant="ghost"
+        size="sm"
+        className="ctx-item w-full justify-start"
+        role="menuitem"
+        data-tree-act="rename"
+      >
         <Pencil className="ui-ico" size={14} strokeWidth={1.75} aria-hidden="true" />
         <span>重命名</span>
-      </button>
-      <div className="ctx-sep" role="separator" />
-      <button type="button" className="ctx-item danger" role="menuitem" data-tree-act="delete">
+      </Button>
+      <Separator className="my-1" />
+      <Button
+        variant="ghost"
+        size="sm"
+        className="ctx-item danger w-full justify-start"
+        role="menuitem"
+        data-tree-act="delete"
+      >
         <Trash2 className="ui-ico" size={14} strokeWidth={1.75} aria-hidden="true" />
         <span>删除</span>
-      </button>
+      </Button>
     </div>
   );
 });

@@ -1,4 +1,6 @@
 import { memo } from "react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { useAppShellHandlers } from "./appShellHandlers";
 import { ExternalChangeBanner } from "./ExternalChangeBanner";
 import { FindBar } from "./FindBar";
@@ -69,21 +71,22 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
           <span id="math-pop-title">LaTeX 公式</span>
           <span className="math-pop-hint">Ctrl+Enter 保存 · Esc 取消</span>
         </div>
-        <textarea
+        <Textarea
           id="math-input"
           rows={3}
           spellCheck={false}
           placeholder="输入 LaTeX 公式，例如 E = mc^2"
           aria-label="LaTeX 公式源码"
+          className="font-mono text-xs"
         />
         <div id="math-preview" className="math-preview" aria-live="polite" />
         <div className="math-pop-foot">
-          <button id="math-cancel" type="button" className="mini-btn">
+          <Button id="math-cancel" variant="outline" size="sm">
             取消
-          </button>
-          <button id="math-save" type="button" className="primary-btn">
+          </Button>
+          <Button id="math-save" size="sm">
             保存公式
-          </button>
+          </Button>
         </div>
       </div>
     </>
