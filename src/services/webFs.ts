@@ -1,6 +1,7 @@
 // Chromium File System Access API 工作区文件系统适配层（纯工作区模式，无绝对路径暴露）
 
 import { isPathInside, isSamePath } from "../ui/paths";
+import { isLargeDocument, MAX_FILE_BYTES, outputBytes } from "../ui/largeFile";
 import * as storage from "./pwaStorage";
 
 export interface ActiveWorkspace {
@@ -22,6 +23,7 @@ export type SavedWorkspaceCheck =
   | { status: "none" };
 
 export interface WebReadFileResp {
+  diskBytes?: number;
   path: string;
   name: string;
   content: string;
@@ -35,7 +37,8 @@ export type WebSaveMode = "manual" | "auto" | "auto-close";
 
 export interface WebWriteFileResp {
   fingerprint: string;
-  snapshotStatus: "saved" | "unchanged" | "throttled" | "failed";
+  diskBytes?: number;
+  snapshotStatus: "skipped" | "saved" | "unchanged" | "throttled" | "failed";
   snapshotError?: string | null;
 }
 
@@ -592,9 +595,27 @@ async function readFileBytes(
   return { bytes, file, handle };
 }
 
-export async function readTextFile(path: string): Promise<WebReadFileResp> {
+export async function readTextFile(
+  path: string,
+  opts: { smallOnly?: boolean } = {},
+): Promise<WebReadFileResp> {
   const ws = requireWorkspace();
-  const { bytes, file } = await readFileBytes(ws, path);
+  const segs = getSegmentsInWorkspace(ws, path);
+  let handle: FileSystemFileHandle;
+  try {
+    handle = await getFileHandle(ws.handle, segs, false);
+  } catch (err) {
+    if (isNotFoundError(err)) throw new Error("[MISSING] 文件不存在或已被移除");
+    throw err;
+  }
+  const file = await handle.getFile();
+  if (file.size > MAX_FILE_BYTES) {
+    throw new Error("[TOO_LARGE] 文件超过 10 MB，请先拆分再打开");
+  }
+  if (opts.smallOnly && file.size >= 2_000_000) {
+    throw new Error("[LARGE_FILE] 请手动打开这篇大文件");
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
   const { text, encoding, hadErrors } = decodeBytes(bytes);
   const eol: "LF" | "CRLF" = text.includes("\r\n") ? "CRLF" : "LF";
   const content = text.replace(/\r\n/g, "\n");
@@ -609,6 +630,7 @@ export async function readTextFile(path: string): Promise<WebReadFileResp> {
   }
 
   return {
+    diskBytes: file.size,
     path: normalizeVirtualPath(path),
     name: file.name,
     content,
@@ -662,6 +684,7 @@ export async function writeTextFile(
     throw new Error("[MISSING] 原文件已被移动或删除");
   }
 
+  const size = outputBytes(content, eol);
   const normalizedText = content.replace(/\r?\n/g, eol === "CRLF" ? "\r\n" : "\n");
   const outBytes = new TextEncoder().encode(normalizedText);
   const newFingerprint = await computeFingerprint(outBytes);
@@ -671,26 +694,29 @@ export async function writeTextFile(
   await writable.write(outBytes);
   await writable.close();
 
-  // 如果原文件编码有误且是手动覆盖，保留一份原始字节解码后的 backup 快照
+  // 大文件跳过自动时光机快照，防止 IndexedDB 与主线程卡顿
   const docKey = docHistoryKey(ws, normPath);
-  let snapshotStatus: WebWriteFileResp["snapshotStatus"] = "unchanged";
+  const large = isLargeDocument(content, size);
+  let snapshotStatus: WebWriteFileResp["snapshotStatus"] = large ? "skipped" : "unchanged";
   let snapshotError: string | null = null;
-  try {
-    if (existingBytes !== null && saveMode === "manual") {
-      const oldDecoded = decodeBytes(existingBytes);
-      if (oldDecoded.hadErrors) {
-        await storage.historySnap(docKey, oldDecoded.text.replace(/\r\n/g, "\n"), {
-          kind: "backup",
-        });
+  if (!large) {
+    try {
+      if (existingBytes !== null && saveMode === "manual") {
+        const oldDecoded = decodeBytes(existingBytes);
+        if (oldDecoded.hadErrors) {
+          await storage.historySnap(docKey, oldDecoded.text.replace(/\r\n/g, "\n"), {
+            kind: "backup",
+          });
+        }
       }
+      snapshotStatus = await storage.historySnap(docKey, content.replace(/\r\n/g, "\n"), {
+        kind: "doc",
+        throttle: saveMode === "auto",
+      });
+    } catch (err) {
+      snapshotStatus = "failed";
+      snapshotError = err instanceof Error ? err.message : String(err);
     }
-    snapshotStatus = await storage.historySnap(docKey, content.replace(/\r\n/g, "\n"), {
-      kind: "doc",
-      throttle: saveMode === "auto",
-    });
-  } catch (err) {
-    snapshotStatus = "failed";
-    snapshotError = err instanceof Error ? err.message : String(err);
   }
 
   const updatedFile = await handle.getFile().catch(() => null);
@@ -703,7 +729,7 @@ export async function writeTextFile(
     watch.missing = false;
   }
 
-  return { fingerprint: newFingerprint, snapshotStatus, snapshotError };
+  return { fingerprint: newFingerprint, diskBytes: size, snapshotStatus, snapshotError };
 }
 
 export async function writeBinaryFile(path: string, bytes: Uint8Array): Promise<void> {

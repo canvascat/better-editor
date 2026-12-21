@@ -4,6 +4,7 @@ import DiffMatchPatch from "diff-match-patch";
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { bridge } from "../services/bridge";
 import { closeHistoryDialog, dialogStore, setHistoryDialogState } from "../store/dialogStore";
+import { errorText, LARGE_FILE_BYTES, MAX_FILE_BYTES, utf8Bytes } from "./largeFile";
 import { flushReactUpdate } from "./reactMount";
 
 export interface HistoryConfirmOptions {
@@ -15,7 +16,15 @@ export interface HistoryConfirmOptions {
 }
 
 export interface HistoryDialogDeps {
-  getActiveTab: () => { id: string; title: string; path: string | null } | null;
+  isLargeFile?: () => boolean;
+  prepare?: () => boolean;
+  getActiveTab: () => {
+    editRevision?: number;
+    writing?: boolean;
+    id: string;
+    title: string;
+    path: string | null;
+  } | null;
   getMarkdown: () => string;
   onRestored: (content: string, tabId: string, docPath: string) => void;
   showToast: (msg: string) => void;
@@ -29,6 +38,7 @@ interface Session {
   previewSeq: number;
   selectedTs: number | null;
   identical: boolean;
+  large?: boolean;
   busy: boolean;
 }
 
@@ -128,6 +138,28 @@ export async function selectHistoryByTs(ts: number): Promise<void> {
   if (!s || !current(s) || s.busy) return;
   const preview = ++s.previewSeq;
   s.selectedTs = null;
+  const explain = (size: number) => {
+    s.large = true;
+    s.selectedTs = ts;
+    s.identical = size > MAX_FILE_BYTES;
+    const statusMessage = s.identical
+      ? "这份快照超过 10 MB，无法直接恢复，原件已保留"
+      : `这份快照较大（${(size / 1e6).toFixed(1)} MB），不显示对比，恢复后将用源码打开`;
+    flushReactUpdate(() => {
+      setHistoryDialogState({
+        selectedTs: ts,
+        identical: s.identical,
+        diffData: null,
+        statusMessage,
+      });
+    });
+  };
+  s.large = false;
+  const meta = dialogStore.getState().history.snaps.find((item) => item.ts === ts);
+  if (meta && meta.size >= LARGE_FILE_BYTES) {
+    explain(meta.size);
+    return;
+  }
   flushReactUpdate(() => {
     setHistoryDialogState({
       selectedTs: null,
@@ -138,7 +170,13 @@ export async function selectHistoryByTs(ts: number): Promise<void> {
   try {
     const snapText = await bridge.historyRead(s.docPath, ts);
     if (!current(s) || preview !== s.previewSeq) return;
+    const size = utf8Bytes(snapText);
+    if (size >= LARGE_FILE_BYTES) {
+      explain(size);
+      return;
+    }
     const markdown = deps.getMarkdown();
+    if (!current(s) || deps.isLargeFile?.()) return;
     const identical = snapText === markdown;
     s.identical = identical;
     s.selectedTs = ts;
@@ -156,7 +194,7 @@ export async function selectHistoryByTs(ts: number): Promise<void> {
         setHistoryDialogState({
           selectedTs: null,
           diffData: null,
-          statusMessage: `读取快照失败：${String(err)}`,
+          statusMessage: `读取快照失败：${errorText(err)}`,
         });
       });
     }
@@ -164,6 +202,11 @@ export async function selectHistoryByTs(ts: number): Promise<void> {
 }
 
 export async function openHistoryDialog(): Promise<void> {
+  if (!deps.isLargeFile?.() && deps.prepare?.() === false) return;
+  if (deps.isLargeFile?.()) {
+    deps.showToast("大文件已暂停版本时光机");
+    return;
+  }
   ensureAppDialogsMounted();
   const tab = deps.getActiveTab();
   invalidateHistoryDialog();
@@ -215,7 +258,7 @@ export async function openHistoryDialog(): Promise<void> {
         setHistoryDialogState({
           snaps: [],
           diffData: null,
-          statusMessage: `读取历史记录失败：${String(err)}`,
+          statusMessage: `读取历史记录失败：${errorText(err)}`,
         });
       });
     }
@@ -248,9 +291,27 @@ export async function runHistoryAction(action: "restore" | "clear"): Promise<voi
       return;
     }
     // 新备份可能挤掉最老的一份，必须先读出所选版本。
+    const revision = deps.getActiveTab()?.editRevision;
+    const fresh = () =>
+      current(s) &&
+      !deps.isLargeFile?.() &&
+      !deps.getActiveTab()?.writing &&
+      deps.getActiveTab()?.editRevision === revision;
+    const confirmLarge = async () =>
+      (await deps.showConfirmDialog({
+        title: "恢复这份大文件？",
+        message: "会先备份当前稿，恢复后请在源码中手动保存。",
+        primaryText: "恢复到源码",
+        cancelText: "取消",
+      })) === "primary";
+    if (!fresh() || (s.large && !(await confirmLarge())) || !fresh()) return;
     const content = await bridge.historyRead(s.docPath, s.selectedTs);
-    if (!current(s)) return;
+    if (!fresh()) return;
+    const size = utf8Bytes(content);
+    if (size > MAX_FILE_BYTES) throw new Error("快照超过 10 MB，原件已保留");
+    if (!s.large && size >= LARGE_FILE_BYTES && (!(await confirmLarge()) || !fresh())) return;
     const markdown = deps.getMarkdown();
+    if (!fresh()) return;
     if (content === markdown) {
       s.identical = true;
       flushReactUpdate(() => {
@@ -265,7 +326,7 @@ export async function runHistoryAction(action: "restore" | "clear"): Promise<voi
     failure = "备份当前稿失败，已停止恢复，正文未改动";
     await bridge.historySnap(s.docPath, markdown, "backup");
     if (!current(s)) return;
-    if (deps.getMarkdown() !== markdown) {
+    if (!fresh() || deps.getMarkdown() !== markdown || !fresh()) {
       s.selectedTs = null;
       flushReactUpdate(() => {
         setHistoryDialogState({
@@ -283,11 +344,11 @@ export async function runHistoryAction(action: "restore" | "clear"): Promise<voi
       deps.onRestored(content, s.tabId, s.docPath);
       deps.showToast("已恢复到所选历史版本");
     } catch (err) {
-      deps.showToast(`${failure}：${String(err)}`);
+      deps.showToast(`${failure}：${errorText(err)}`);
     }
   } catch (err) {
     if (!current(s)) return;
-    const message = `${failure}：${String(err)}`;
+    const message = `${failure}：${errorText(err)}`;
     flushReactUpdate(() => {
       setHistoryDialogState({
         diffData: null,

@@ -1,10 +1,15 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { ReadFileResp } from "../services/bridge";
 import type { SyncTab } from "../ui/externalSync";
+import { isLargeDocument } from "../ui/largeFile";
 import { basename, isSamePath } from "../ui/paths";
 import { createStore } from "./createStore";
 
 export type DocTab = SyncTab & {
+  largeFileMode: boolean;
+  diskBytes?: number;
+  notified?: boolean;
+  pendingDraft?: { run: (id: string) => Promise<void> };
   editRevision: number;
   savedContent: string;
   decoding?: Pick<ReadFileResp, "fingerprint" | "hadErrors">;
@@ -22,6 +27,7 @@ export type DocTab = SyncTab & {
 };
 
 export interface AppendTabOptions {
+  diskBytes?: number;
   title?: string;
   path?: string | null;
   content?: string;
@@ -86,6 +92,8 @@ export function appendTabRecord(opts: AppendTabOptions): { tab: DocTab; existed:
     title: opts.title || basename(opts.path || null),
     path: opts.path || null,
     content: opts.content ?? "",
+    diskBytes: opts.diskBytes,
+    largeFileMode: isLargeDocument(opts.content ?? "", opts.diskBytes),
     dirty: Boolean(opts.dirty),
     savedContent: opts.content ?? "",
     diskFingerprint: opts.fingerprint ?? null,

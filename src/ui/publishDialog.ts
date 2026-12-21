@@ -28,6 +28,8 @@ import { flushReactUpdate } from "./reactMount";
 export type { PublishTab };
 
 export interface PublishDialogDeps {
+  isLargeFile?: () => boolean;
+  prepare?: () => boolean;
   getSoftLineBreaks?: () => boolean;
   getMarkdown: () => string;
   getActiveTab: () => { id?: string; title: string; path: string | null };
@@ -82,6 +84,24 @@ type PublishDocument = ReturnType<typeof captureDocument>;
 let preview: (PublishDocument & { article: PlatformArticle | null }) | null = null;
 let previewSequence = 0;
 let previewController: AbortController | undefined;
+
+export function invalidatePublish(): void {
+  if (!preview && !dialogStore.getState().publish.open) return;
+  previewSequence++;
+  previewController?.abort();
+  previewController = undefined;
+  preview = null;
+  flushReactUpdate(() => {
+    closePublishDialogState();
+  });
+}
+
+function blocked(): boolean {
+  if (!d().isLargeFile?.() && d().prepare?.() === false) return true;
+  if (!d().isLargeFile?.()) return false;
+  d().showToast("大文件暂不支持整篇导出或发布，请先拆分");
+  return true;
+}
 
 function exportDocument(includeDom = false): PublishDocument {
   // 命令面板也能直接导出，关闭发布窗口后不能继续用上一次预览。
@@ -190,6 +210,7 @@ function refreshPublishPreview(
 }
 
 export function openPublishDialog(initialTab: PublishTab = "wechat", seedText?: string): void {
+  if (blocked()) return;
   ensureAppDialogsMounted();
   const doc = captureDocument(true);
   const { platform, themeKey, openSeq } = dialogStore.getState().publish;
@@ -299,6 +320,7 @@ export async function handleSaveQuoteCard(canvas: HTMLCanvasElement | null): Pro
 }
 
 export async function handleExportDocx(): Promise<void> {
+  if (blocked()) return;
   const tab = exportDocument();
   const defName = tab.title.replace(/\.[^.]+$/, "") + ".docx";
   try {
@@ -372,6 +394,7 @@ async function printSnapshot(tab: PublishDocument): Promise<void> {
 }
 
 export async function handleExportPdf(): Promise<void> {
+  if (blocked()) return;
   const tab = exportDocument(true);
   if (dialogStore.getState().publish.open) closePublishDialog();
 
@@ -384,6 +407,7 @@ export async function handleExportPdf(): Promise<void> {
 }
 
 export async function handleExportHtml(): Promise<void> {
+  if (blocked()) return;
   const tab = exportDocument();
   const defName = tab.title.replace(/\.[^.]+$/, "") + ".html";
   try {

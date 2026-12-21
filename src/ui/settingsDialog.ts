@@ -26,6 +26,7 @@ import type { SettingsTab } from "./types";
 import { openUpdateDialog } from "./updateDialog";
 
 export interface SettingsDialogDeps {
+  isLargeFile?: () => boolean;
   getSettings: () => AppSettings;
   patchSettings?: (patch: Partial<AppSettings>) => void;
   onAutoSaveChange: () => void;
@@ -63,8 +64,9 @@ export function initSettingsDialog(next: SettingsDialogDeps): void {
 }
 
 export function applyShowReadingTime(show: boolean): void {
-  document.getElementById("stat-read")?.classList.toggle("hidden", !show);
-  document.getElementById("stat-read-sep")?.classList.toggle("hidden", !show);
+  const visible = show && !deps?.isLargeFile?.();
+  document.getElementById("stat-read")?.classList.toggle("hidden", !visible);
+  document.getElementById("stat-read-sep")?.classList.toggle("hidden", !visible);
 }
 
 function writeSettings(patch: Partial<AppSettings>) {

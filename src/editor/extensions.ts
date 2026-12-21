@@ -10,15 +10,14 @@ import {
   nodeInputRule,
   textblockTypeInputRule,
 } from "@tiptap/core";
-import CodeBlockLowlight, {
-  type CodeBlockLowlightOptions,
-} from "@tiptap/extension-code-block-lowlight";
+import CodeBlock, { type CodeBlockOptions } from "@tiptap/extension-code-block";
+import { codeHighlight } from "./codeHighlight";
 import { inTableCell } from "./mermaidInsert";
 import { isMermaidLanguage } from "../services/mermaid";
 import { createDiagramBlock, type DiagramBlock, type DiagramOptions } from "./mermaidView";
 import Image, { type ImageOptions } from "@tiptap/extension-image";
 import { closeHistory, redo, undo } from "@tiptap/pm/history";
-import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
+import { AllSelection, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { DOMSerializer, type Node as PMNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { common, createLowlight } from "lowlight";
@@ -501,9 +500,27 @@ export const Callout = Node.create({
 let activeCodeLangClose: (() => void) | null = null;
 
 /** 增强代码块：轻量 lowlight 语法高亮 + 可搜索语言弹窗 + 永远复制干净纯代码的一键复制按钮 */
-export const EnhancedCodeBlock = CodeBlockLowlight.extend<
-  CodeBlockLowlightOptions & DiagramOptions
->({
+export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOptions>({
+  addKeyboardShortcuts() {
+    return {
+      ...this.parent?.(),
+      "Mod-a": () => {
+        const { state, view } = this.editor;
+        const { $from, $to, from, to } = state.selection;
+        if ($from.parent.type !== this.type || !$from.sameParent($to)) return false;
+        const block = view.nodeDOM($from.before());
+        if (block instanceof HTMLElement && block.querySelector("pre")?.hidden) return false;
+        const start = $from.start(),
+          end = $from.end();
+        if (start === end || (from === start && to === end)) return false;
+        view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, start, end)));
+        return true;
+      },
+    };
+  },
+  addProseMirrorPlugins() {
+    return [...(this.parent?.() ?? []), codeHighlight(lowlight)];
+  },
   addInputRules() {
     return [
       ...(this.parent?.() ?? []),
@@ -771,7 +788,7 @@ export const EnhancedCodeBlock = CodeBlockLowlight.extend<
         const lang = String(currentNode.attrs.language || "");
         if (isMermaidLanguage(lang)) {
           if (diagram) diagram.update(currentNode.textContent, lang);
-          else
+          else {
             diagram = createDiagramBlock(
               editor,
               getPos,
@@ -783,6 +800,14 @@ export const EnhancedCodeBlock = CodeBlockLowlight.extend<
               lang,
               !first,
             );
+            // 全文全选时保留预览，普通跨块选区仍可临时显示源码。
+            const rawDiagram = diagram;
+            const select = rawDiagram.selection.bind(rawDiagram);
+            rawDiagram.selection = (entering) =>
+              pre.hidden && editor.state.selection instanceof AllSelection
+                ? undefined
+                : select(entering);
+          }
         } else if (diagram) {
           closeCurrent();
           diagram.destroy();
@@ -820,7 +845,7 @@ export const EnhancedCodeBlock = CodeBlockLowlight.extend<
       };
     };
   },
-}).configure({ lowlight });
+});
 
 /** 可拖拽缩放图片（支持本地相对路径解析 + 右下角拖动实时调宽） */
 // 编辑器可能复用上篇文档的节点。只刷新显示地址，不把绝对路径写回正文。

@@ -45,6 +45,7 @@ export interface FileTreeDeps {
   getActiveTab: () => DocTab | null;
   getActiveTabId: () => string;
   removeTabById?: (id: string) => DocTab | undefined;
+  onTabRemoved?: (tab: DocTab) => void;
   notifyTabsChanged?: () => void;
   /** 清空当前激活 id 后按普通流程激活，用于删除后的兜底切换 */
   activateTabFresh: (id: string) => void;
@@ -688,11 +689,15 @@ export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Pr
     for (const id of toCloseIds) {
       if (d().removeTabById) {
         const removed = d().removeTabById!(id);
-        if (removed) d().clearTabDraft(removed);
+        if (removed) {
+          d().onTabRemoved?.(removed);
+          d().clearTabDraft(removed);
+        }
       } else {
         const idx = tabs.findIndex((t) => t.id === id);
         if (idx !== -1) {
           const [removed] = tabs.splice(idx, 1);
+          d().onTabRemoved?.(removed);
           d().clearTabDraft(removed);
         }
       }

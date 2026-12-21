@@ -114,6 +114,7 @@ export default defineConfig({
               priority: 30,
             },
             {
+              debugName: "mermaid-diagram",
               name: (id: string) => {
                 const match = id
                   .replace(/\\/g, "/")

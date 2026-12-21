@@ -3,6 +3,7 @@
 import { version } from "../../package.json";
 import type { SkinId, ThemeMode } from "../styles/skins";
 import { fileUrlToLocalPath, resolveLocalPath } from "../ui/paths";
+import { checkedFile, outputBytes } from "../ui/largeFile";
 import type { LastSession } from "../ui/session";
 import * as webFs from "./webFs";
 
@@ -14,6 +15,7 @@ export type {
 } from "./webFs";
 
 export interface ReadFileResp {
+  diskBytes?: number;
   path: string;
   name: string;
   content: string;
@@ -26,7 +28,8 @@ export interface ReadFileResp {
 export type SaveMode = "manual" | "auto" | "auto-close";
 export interface WriteFileResp {
   fingerprint: string;
-  snapshotStatus: "saved" | "unchanged" | "throttled" | "failed";
+  diskBytes?: number;
+  snapshotStatus: "skipped" | "saved" | "unchanged" | "throttled" | "failed";
   snapshotError?: string | null;
 }
 
@@ -290,8 +293,8 @@ export const bridge = {
     return webFs.pickWorkspaceFolder();
   },
 
-  async readTextFile(path: string): Promise<ReadFileResp> {
-    return webFs.readTextFile(path);
+  async readTextFile(path: string, opts?: { smallOnly?: boolean }): Promise<ReadFileResp> {
+    return checkedFile(await webFs.readTextFile(path, opts), opts?.smallOnly);
   },
 
   async writeTextFile(
@@ -305,7 +308,9 @@ export const bridge = {
       createOnly?: boolean;
     } = {},
   ): Promise<WriteFileResp> {
-    return webFs.writeTextFile(path, content, eol, opts);
+    const diskBytes = outputBytes(content, eol);
+    const res = await webFs.writeTextFile(path, content, eol, opts);
+    return { ...res, diskBytes: res.diskBytes ?? diskBytes };
   },
 
   async watchFile(path: string): Promise<void> {

@@ -5,6 +5,7 @@ import { bridge, type ExternalFileChangeEvent, type ReadFileResp } from "../serv
 import { setConflictDialogState } from "../store/dialogStore";
 import { notifyTabsChanged } from "../store/tabsStore";
 import { $ } from "./dom";
+import { checkedFile, errorText, isLargeDocument } from "./largeFile";
 import { normPath } from "./paths";
 import { flushReactUpdate } from "./reactMount";
 import type { DocTab } from "./types";
@@ -23,15 +24,27 @@ export type SyncTab = DocTab & {
 export interface ExternalSyncDeps {
   getTabs: () => SyncTab[];
   getActiveTab: () => SyncTab | null;
+  applyDiskVersion?: (
+    tab: SyncTab,
+    file: ReadFileResp,
+    manual: boolean,
+    before: string,
+    scrollTop?: number,
+  ) => void;
+  getScrollTop?: () => number;
+  onExternalInvalidated?: (tab: SyncTab) => void;
+  canReload?: (tab: SyncTab) => boolean;
+  isLargeFile?: (tab: SyncTab) => boolean;
+  confirmDiscard?: () => Promise<boolean>;
   onDiskApplied?: (tab: SyncTab) => void;
   getActiveTabId: () => string;
   renderTabBar: () => void;
   getCurrentMarkdown: () => string;
-  isSourceMode: () => boolean;
+  isSourceMode?: () => boolean;
   /** 写入编辑器并返回渲染耗时 */
-  setEditorMarkdown: (md: string, scrollTop: number) => number;
-  refreshWordsAndOutline: () => void;
-  syncSplitPane: () => void;
+  setEditorMarkdown?: (md: string, scrollTop: number) => number;
+  refreshWordsAndOutline?: () => void;
+  syncSplitPane?: () => void;
   showToast: (msg: string) => void;
   saveActiveTab: () => Promise<boolean>;
 }
@@ -130,7 +143,7 @@ function updateBaseline(tab: SyncTab, file: ReadFileResp) {
 function applyDiskContent(tab: SyncTab, file: ReadFileResp, toast: boolean): void {
   const { content } = file;
   const isActive = tab.id === d().getActiveTabId();
-  const sourceMode = d().isSourceMode();
+  const sourceMode = d().isSourceMode?.() ?? false;
   const srcEl = $<HTMLTextAreaElement>("source-editor");
   const scroll = isActive
     ? sourceMode
@@ -152,11 +165,11 @@ function applyDiskContent(tab: SyncTab, file: ReadFileResp, toast: boolean): voi
       srcEl.scrollTop = scroll;
       $("stat-perf").textContent = "源码模式";
     } else {
-      const ms = d().setEditorMarkdown(content, scroll);
+      const ms = d().setEditorMarkdown?.(content, scroll) ?? 0;
       $("stat-perf").textContent = `渲染 ${ms} ms`;
     }
-    d().refreshWordsAndOutline();
-    d().syncSplitPane();
+    d().refreshWordsAndOutline?.();
+    d().syncSplitPane?.();
     refreshExternalBanner();
   }
   d().onDiskApplied?.(tab);
@@ -186,16 +199,20 @@ function startRequest(tab: SyncTab) {
 async function reload(tab: SyncTab, manual: boolean): Promise<void> {
   const path = tab.path;
   if (!path) return;
-  const valid = startRequest(tab);
+  const current = startRequest(tab);
+  const valid = () => current() && !tab.saveQueue && d().canReload?.(tab) !== false;
+  if (!valid()) return;
   const active = tab.id === d().getActiveTabId();
   const markdown = () => (active ? d().getCurrentMarkdown() : tab.content);
   const before = markdown();
   const unchanged = () => valid() && (manual || !tab.dirty) && before === markdown();
   let failure = "读取磁盘版本失败";
   try {
-    const res = await bridge.readTextFile(path);
+    const large = d().isLargeFile?.(tab) || isLargeDocument(before);
+    if (large && manual && tab.dirty && (!(await d().confirmDiscard?.()) || !unchanged())) return;
+    const res = checkedFile(await bridge.readTextFile(path));
     if (!unchanged()) return;
-    if (res.content === before && !manual) {
+    if (!d().applyDiskVersion && res.content === before && !manual) {
       updateBaseline(tab, res);
       tab.externalChange = null;
       tab.missingOnDisk = false;
@@ -203,16 +220,20 @@ async function reload(tab: SyncTab, manual: boolean): Promise<void> {
       d().renderTabBar();
       return;
     }
-    if (res.content !== before) {
+    if (res.content !== before && !large) {
       failure = "备份当前稿失败，已停止加载磁盘版本，正文未改动";
       await bridge.historySnap(path, before, "backup");
       if (!unchanged()) return;
     }
     failure = "加载磁盘版本失败";
-    applyDiskContent(tab, res, !manual && active);
-    if (manual) d().showToast("已加载磁盘最新版本");
+    if (d().applyDiskVersion) {
+      d().applyDiskVersion!(tab, res, manual, before, active ? d().getScrollTop?.() : undefined);
+    } else {
+      applyDiskContent(tab, res, !manual && active);
+      if (manual) d().showToast("已加载磁盘最新版本");
+    }
   } catch (err) {
-    if (valid()) d().showToast(`「${tab.title}」${failure}：${String(err)}`);
+    if (valid()) d().showToast(`「${tab.title}」${failure}：${errorText(err)}`);
   }
 }
 
@@ -223,6 +244,7 @@ export async function handleExternalFileChange(ev: ExternalFileChangeEvent): Pro
   if (!matched.length) return;
 
   for (const tab of matched) {
+    d().onExternalInvalidated?.(tab);
     invalidateExternalReload(tab);
     tab.externalEventSeq = (tab.externalEventSeq ?? 0) + 1;
     tab.externalBlocked = true;
@@ -254,8 +276,18 @@ export async function showExternalConflictDiff(): Promise<void> {
   if (!tab?.path) return;
   const valid = startRequest(tab);
   try {
-    const disk = await bridge.readTextFile(tab.path);
+    const skip = () => d().showToast("大文件暂不支持对比，请先另存当前稿");
+    if (d().isLargeFile?.(tab)) {
+      skip();
+      return;
+    }
+    const disk = checkedFile(await bridge.readTextFile(tab.path));
     if (!valid()) return;
+    const local = d().getCurrentMarkdown();
+    if (isLargeDocument(disk.content, disk.diskBytes) || isLargeDocument(local)) {
+      skip();
+      return;
+    }
     ensureAppDialogsMounted();
     flushReactUpdate(() => {
       setConflictDialogState({
@@ -263,7 +295,7 @@ export async function showExternalConflictDiff(): Promise<void> {
         title: `「${tab.title}」外部变更对比`,
         // 红色为磁盘版本，绿色为当前未保存内容
         oldText: disk.content,
-        newText: d().getCurrentMarkdown(),
+        newText: local,
         onLoad: () => {
           if (valid()) void loadDiskVersion();
           else d().showToast("文档已变化，请重新对比");
@@ -271,7 +303,7 @@ export async function showExternalConflictDiff(): Promise<void> {
       });
     });
   } catch (err) {
-    if (valid()) d().showToast(`读取磁盘版本失败：${String(err)}`);
+    if (valid()) d().showToast(`读取磁盘版本失败：${errorText(err)}`);
   }
 }
 
