@@ -245,6 +245,7 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
             id="btn-pub-copy"
             size="sm"
             className="h-8 text-[12.5px]"
+            disabled={publish.previewLoading}
             onClick={() => void handleCopyPublishArticle()}
           >
             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
@@ -252,11 +253,20 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
           </Button>
         </div>
         <div className="pub-preview-stage">
-          <div
-            id="pub-preview"
-            className={cn("pub-preview", publish.previewWidth === "mobile" && "is-mobile")}
-            dangerouslySetInnerHTML={{ __html: publish.previewHtml }}
-          />
+          {publish.previewLoading ? (
+            <div
+              id="pub-preview"
+              className={cn("pub-preview", publish.previewWidth === "mobile" && "is-mobile")}
+            >
+              正在准备图表…
+            </div>
+          ) : (
+            <div
+              id="pub-preview"
+              className={cn("pub-preview", publish.previewWidth === "mobile" && "is-mobile")}
+              dangerouslySetInnerHTML={{ __html: publish.previewHtml }}
+            />
+          )}
         </div>
       </div>
 

@@ -102,6 +102,31 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/__tests__/*.test.{ts,tsx}"],
   },
+  worker: {
+    format: "es",
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "mermaid-core",
+              test: /node_modules[/\\]@mermaid-js[/\\](?:core|shared|mermaid-base)[/\\]/,
+              priority: 30,
+            },
+            {
+              name: (id: string) => {
+                const match = id
+                  .replace(/\\/g, "/")
+                  .match(/(?:^|\/)node_modules\/@mermaid-js\/diagram-([^/]+)\//);
+                return match ? `mermaid-${match[1]}` : null;
+              },
+              priority: 25,
+            },
+          ],
+        },
+      },
+    },
+  },
   build: {
     rolldownOptions: {
       output: {

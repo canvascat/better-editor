@@ -33,6 +33,8 @@ import {
   type PreviewAnchor,
 } from "./services/markdown";
 import { attachSplitResizer, createSplitScroll } from "./ui/splitScroll";
+import { prepareSplitDiagrams, type SplitDiagrams } from "./ui/splitDiagrams";
+import { checkDiagramDate, scheduleDiagramThemeRead } from "./services/mermaidTheme";
 import { createImmersivePeek, extractPeekTargets, type PeekTarget } from "./ui/immersivePeek";
 import { sourceMirror } from "./ui/sourceMirror";
 import { applyCnTypographyToEditor, countDocumentWords } from "./services/typography";
@@ -510,12 +512,30 @@ function bindStage() {
     resize.observe(el);
   window.addEventListener("resize", refreshLayout);
   document.fonts?.addEventListener("loadingdone", () => blueEd.refreshFloatingTools());
-  const appearance = new MutationObserver(() => blueEd.refreshFloatingTools());
+  const appearance = new MutationObserver(() => {
+    blueEd.refreshFloatingTools();
+    scheduleDiagramThemeRead();
+  });
   appearance.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["data-skin", "style"],
   });
   appearance.observe(document.head, { childList: true, subtree: true, characterData: true });
+  const scheme = window.matchMedia?.("(prefers-color-scheme: dark)");
+  if (scheme?.addEventListener) scheme.addEventListener("change", scheduleDiagramThemeRead);
+  else scheme?.addListener(scheduleDiagramThemeRead);
+  window.addEventListener("focus", checkDiagramDate);
+  for (const pane of [richScroll, $("split-preview")]) {
+    pane.addEventListener("blue-diagram-layout", splitScroll.invalidate);
+  }
+  window.addEventListener("pagehide", (event) => {
+    if (event.persisted) return;
+    resetSplit();
+    appearance.disconnect();
+    if (scheme?.removeEventListener) scheme.removeEventListener("change", scheduleDiagramThemeRead);
+    else scheme?.removeListener(scheduleDiagramThemeRead);
+    window.removeEventListener("focus", checkDiagramDate);
+  });
   richScroll.addEventListener("focusin", () => {
     lastSource = null;
   });
@@ -703,6 +723,8 @@ initFileTree({
 } satisfies FileTreeDeps);
 
 initFindAndCmd({
+  getActiveSourceInput: currentSource,
+  getActiveTabId,
   toggleImmersive,
   togglePeek,
   setImmersiveWing,
@@ -1932,6 +1954,7 @@ function toggleSourceMode(): void {
   original = undefined;
   const nextSource = !prevView.sourceMode;
   setSourceMode(nextSource);
+  if (nextSource) blueEd.pauseDiagrams();
   $("btn-source").classList.toggle("active", nextSource);
   $("wysiwyg-scroll").classList.toggle("hidden", nextSource);
   const srcEl = $<HTMLTextAreaElement>("source-editor");
@@ -1968,6 +1991,7 @@ function toggleSplitPane(force?: boolean): void {
   refreshLayout();
 }
 
+let splitDiagrams: SplitDiagrams | null = null;
 let splitTimer = 0,
   splitDeadline = 0,
   composing = false;
@@ -1977,6 +2001,8 @@ function clearSplitTimers() {
   splitTimer = splitDeadline = 0;
 }
 function resetSplit() {
+  splitDiagrams?.dispose();
+  splitDiagrams = null;
   immersivePeek.closeQuickMenu();
   clearSplitTimers();
   composing = false;
@@ -2023,7 +2049,21 @@ function syncSplitPane(): void {
   } else {
     const path = getActiveTab()?.path ?? null;
     const rendered = renderSplitPreview(md, (raw) => resolveImageDisplaySrc(raw, path));
+    anchors = rendered.anchors;
+    const tabId = getActiveTabId();
+    const next: SplitDiagrams = prepareSplitDiagrams(rendered.fragment, anchors, splitDiagrams, {
+      tabId,
+      preview: prev,
+      isCurrent: () =>
+        splitDiagrams === next &&
+        getViewState().splitOpen &&
+        getViewState().sourceMode &&
+        getActiveTabId() === tabId,
+    });
+    splitDiagrams?.dispose();
+    splitDiagrams = next;
     prev.replaceChildren(rendered.fragment);
+    next.start();
     // 为未缓存的工作区相对图片异步回填 blob URL
     if (path) {
       prev.querySelectorAll<HTMLImageElement>("img[data-raw-src]").forEach((img) => {
@@ -2035,7 +2075,6 @@ function syncSplitPane(): void {
         });
       });
     }
-    anchors = rendered.anchors;
   }
   if (getSettings().splitSyncScroll === false) return;
   const lines = sourceMode
@@ -2341,6 +2380,7 @@ function bindEvents(): void {
   window.addEventListener("blur", saveOnBlur);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) saveOnBlur();
+    else checkDiagramDate();
   });
   // 浏览器预览仍保留关闭提示，桌面端由窗口关闭请求统一处理。
   window.addEventListener("beforeunload", (e) => {

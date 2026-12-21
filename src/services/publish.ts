@@ -14,6 +14,8 @@ import {
   TableRow,
   TextRun,
   WidthType,
+  sectionMarginDefaults,
+  sectionPageSizeDefaults,
 } from "docx";
 import { generateJSON, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -26,6 +28,15 @@ import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import { MathInline, MathBlock, Callout, RawHtmlBlock } from "../editor/extensions";
 import { isAllowedImage, markdownToCleanHtml, markdownToEditorHtml } from "./markdown";
+import { isMermaidLanguage } from "./mermaid";
+import { findMermaidBlocks } from "./mermaidDom";
+import {
+  createDiagramPngBatch,
+  diagramPrintCss,
+  embedDiagramSvgs,
+  platformDiagramImages,
+  type WordDiagram,
+} from "./mermaidExport";
 import { bridge, resolveLocalFilePath } from "./bridge";
 import { migrateSkinId, type SkinId } from "../styles/skins";
 
@@ -161,6 +172,38 @@ export function buildPlatformHtml(
   const host = document.createElement("div");
   host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true });
 
+  return formatPlatformHost(host, platform, themeKey);
+}
+
+export type PlatformArticle = ReturnType<typeof buildPlatformHtml> & {
+  diagramFallbackCount?: number;
+};
+
+export function buildPlatformArticle(
+  markdown: string,
+  platform: PublishPlatform,
+  themeKey: PublishThemeKey,
+  signal?: AbortSignal,
+): PlatformArticle | Promise<PlatformArticle> {
+  const host = document.createElement("div");
+  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true });
+  const blocks = findMermaidBlocks(host);
+  if (!blocks.length) return formatPlatformHost(host, platform, themeKey);
+  return platformDiagramImages(blocks, signal).then((generated) => {
+    signal?.throwIfAborted();
+    return {
+      ...formatPlatformHost(host, platform, themeKey, generated),
+      diagramFallbackCount: blocks.length - generated.size,
+    };
+  });
+}
+
+function formatPlatformHost(
+  host: HTMLElement,
+  platform: PublishPlatform,
+  themeKey: PublishThemeKey,
+  generated?: Map<HTMLPreElement, HTMLImageElement>,
+) {
   // 发布内容不依赖 KaTeX 样式，只保留一份原生 MathML。
   host.querySelectorAll<HTMLElement>("[data-latex]").forEach((el) => {
     const math = el.querySelector(".katex-mathml math");
@@ -237,9 +280,17 @@ export function buildPlatformHtml(
   }
 
   // 公众号代码块保留空白换行，避免后台剥离 white-space
+  const fallbackCode: Element[] = [];
+  const formatCode = (c: Element) => {
+    c.innerHTML = c.innerHTML.replace(/\n/g, "<br>").replace(/ {2}/g, " &nbsp;");
+  };
   if (platform === "wechat") {
+    const diagrams = new Set(generated ? findMermaidBlocks(host).map((block) => block.pre) : []);
     host.querySelectorAll("pre code").forEach((c) => {
-      c.innerHTML = c.innerHTML.replace(/\n/g, "<br>").replace(/ {2}/g, " &nbsp;");
+      const pre = c.parentElement as HTMLPreElement;
+      if (generated?.has(pre)) return;
+      if (diagrams.has(pre)) fallbackCode.push(c);
+      else formatCode(c);
     });
   }
 
@@ -256,6 +307,10 @@ export function buildPlatformHtml(
     host.appendChild(sec);
   }
 
+  // 用户图片已过滤，纯文本仍需保留图表源码。
+  const plain = host.textContent || "";
+  fallbackCode.forEach(formatCode);
+  generated?.forEach((img, pre) => pre.replaceWith(img));
   const theme = PUBLISH_THEMES[themeKey] || PUBLISH_THEMES.blue;
   for (const rule of [...theme.rules, ...PUBLISH_LAYOUT]) {
     host.querySelectorAll(rule.s).forEach((el) => {
@@ -272,7 +327,7 @@ export function buildPlatformHtml(
     `<section style="font-family:-apple-system,BlinkMacSystemFont,PingFang SC,Microsoft YaHei,sans-serif;padding:4px 2px;${TEXT_LAYOUT}">` +
     host.innerHTML +
     "</section>";
-  return { html, plain: host.textContent || "", localImgCount, refCount: refs.length };
+  return { html, plain, localImgCount, refCount: refs.length };
 }
 
 export async function copyRichHtml(html: string, plain: string): Promise<boolean> {
@@ -738,12 +793,18 @@ export async function exportDocxBytes(
         ])
       : input;
   const images = new Map<JSONContent, ImageRun | TextRun>();
+  const diagrams = new Map<JSONContent, WordDiagram>();
+  const generateDiagram = createDiagramPngBatch("word");
   async function loadImages(node: JSONContent) {
+    if (node.type === "codeBlock" && isMermaidLanguage(node.attrs?.language)) {
+      const diagram = await generateDiagram((node.content || []).map((c) => c.text || "").join(""));
+      if (diagram) diagrams.set(node, diagram);
+    }
     if (node.type === "image") images.set(node, await wordImage(node, path));
     for (const child of node.content || []) await loadImages(child);
   }
   await loadImages(docJson);
-  const children = wordBlocks(docJson, images);
+  const children = wordBlocks(docJson, images, diagrams);
   const doc = new Document({ sections: [{ children }] });
   const blob = await Packer.toBlob(doc);
   return new Uint8Array(await blob.arrayBuffer());
@@ -787,16 +848,23 @@ function wordHtmlParagraphs(raw: string) {
   return paragraphs;
 }
 
+const wordWidth = Math.floor(
+  (sectionPageSizeDefaults.WIDTH - sectionMarginDefaults.LEFT - sectionMarginDefaults.RIGHT) / 15,
+);
+
 function wordBlocks(
   parent: JSONContent,
   images: Map<JSONContent, ImageRun | TextRun>,
+  diagrams: Map<JSONContent, WordDiagram>,
   depth = 0,
   prefix = "",
+  containerWidth = wordWidth,
 ) {
   const children: Array<Paragraph | Table> = [];
   const indent = depth ? { left: depth * 360 } : undefined;
   for (const n of parent.content || []) {
     const marker = prefix ? [new TextRun(prefix)] : [];
+    const available = containerWidth - depth * 24 - (prefix ? 36 : 0);
     prefix = "";
     if (n.type === "heading") {
       const lv = Math.min(6, Math.max(1, Number(n.attrs?.level || 1)));
@@ -828,6 +896,28 @@ function wordBlocks(
         );
       }
     } else if (n.type === "codeBlock") {
+      const diagram = diagrams.get(n);
+      if (diagram && available > 0) {
+        const scale = Math.min(1, available / diagram.width, 900 / diagram.height);
+        const width = Math.floor(diagram.width * scale);
+        const height = Math.floor(diagram.height * scale);
+        if (width > 0 && height > 0) {
+          const image = new ImageRun({
+            type: "png",
+            data: diagram.bytes,
+            transformation: { width, height },
+          });
+          children.push(
+            new Paragraph({
+              indent,
+              alignment: AlignmentType.CENTER,
+              spacing: { before: 120, after: 160 },
+              children: [...marker, image],
+            }),
+          );
+          continue;
+        }
+      }
       const raw = (n.content || []).map((c) => c.text || "").join("");
       const lines = raw.replace(/\n$/, "").split("\n");
       children.push(
@@ -845,7 +935,7 @@ function wordBlocks(
         }),
       );
     } else if (n.type === "blockquote" || n.type === "callout") {
-      children.push(...wordBlocks(n, images, depth + 1));
+      children.push(...wordBlocks(n, images, diagrams, depth + 1, "", containerWidth));
     } else if (n.type === "bulletList" || n.type === "orderedList" || n.type === "taskList") {
       (n.content || []).forEach((li, idx) => {
         const prefix =
@@ -856,14 +946,15 @@ function wordBlocks(
                 ? "☑ "
                 : "☐ "
               : "• ";
-        children.push(...wordBlocks(li, images, depth + 1, prefix));
+        children.push(...wordBlocks(li, images, diagrams, depth + 1, prefix, containerWidth));
       });
     } else if (n.type === "table") {
       const rows = (n.content || []).map(
         (row, rIdx) =>
           new TableRow({
             children: (row.content || []).map((cell) => {
-              const blocks = wordBlocks(cell, images);
+              const cellWidth = Math.floor(available / row.content!.length) - 16;
+              const blocks = wordBlocks(cell, images, diagrams, 0, "", cellWidth);
               return new TableCell({
                 shading: rIdx === 0 ? { type: ShadingType.CLEAR, fill: "EFF6FF" } : undefined,
                 children: blocks.length ? blocks : [new Paragraph("")],
@@ -904,6 +995,7 @@ export async function buildStandaloneHtml(
 ): Promise<string> {
   const host = document.createElement("div");
   host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true });
+  await embedDiagramSvgs(host, "html", Date.now());
   const mathStyle = host.querySelector(".katex")
     ? `${await collectInlineKatexCss()}\n.katex { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }`
     : "";
@@ -955,6 +1047,9 @@ export async function buildStandaloneHtml(
   th, td { border: 1px solid #dce2ec; padding: 8px 12px; text-align: left; }
   th { background: #f6f8fb; }
   img { max-width: 100%; border-radius: 6px; }
+  figure.blue-diagram { background: white; text-align: center; margin: 1em 0; max-width: 100%; overflow-x: auto; }
+  figure.blue-diagram > svg { display: block; margin: auto; height: auto; }
+  ${diagramPrintCss}
 </style>
 </head>
 <body>${host.innerHTML}</body>
@@ -1018,8 +1113,22 @@ export async function buildPrintHtml(
   editorDom?: HTMLElement | null,
 ): Promise<string> {
   const host = document.createElement("div");
+  let useMarkdown = !editorDom;
   if (editorDom) {
     host.innerHTML = editorDom.innerHTML;
+    for (const shell of host.querySelectorAll('.code-block-wrap[data-blue-diagram="mermaid"]')) {
+      const original = shell.querySelector(":scope > pre > code");
+      if (!original) {
+        useMarkdown = true;
+        break;
+      }
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.className = "language-mermaid";
+      code.textContent = original.textContent;
+      pre.append(code);
+      shell.replaceWith(pre);
+    }
     // 移除编辑态 UI 控件（代码语言下拉、复制按钮、图片拖拽缩放手柄）
     host
       .querySelectorAll(
@@ -1029,9 +1138,9 @@ export async function buildPrintHtml(
     host
       .querySelectorAll("[contenteditable]")
       .forEach((el) => el.removeAttribute("contenteditable"));
-  } else {
-    host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true });
   }
+  if (useMarkdown) host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true });
+  await embedDiagramSvgs(host, "print", Date.now());
   host.querySelectorAll("table, col, th, td").forEach((el) => {
     el.removeAttribute("width");
     el.removeAttribute("style");
@@ -1149,6 +1258,7 @@ export async function buildPrintHtml(
   .hljs-number, .hljs-literal, .hljs-variable, .hljs-attr { color: #0550ae; }
   .hljs-built_in, .hljs-type { color: #953800; }
   ${katexCss}
+  ${diagramPrintCss}
 </style>
 </head>
 <body><div class="doc">${host.innerHTML}</div></body>

@@ -71,6 +71,7 @@ export interface PublishDialogState {
   themeKey: PublishThemeKey;
   previewWidth: "desktop" | "mobile";
   previewHtml: string;
+  previewLoading: boolean;
   cardText: string;
   cardAuthor: string;
   cardSkin: SkinId;
@@ -170,6 +171,7 @@ function createInitialDialogState(): DialogState {
       themeKey: "blue",
       previewWidth: "desktop",
       previewHtml: "",
+      previewLoading: false,
       cardText: "",
       cardAuthor: "",
       cardSkin: "porcelain",
@@ -302,7 +304,7 @@ export function setPublishDialogState(patch: Partial<PublishDialogState>): void 
 
 export function closePublishDialogState(): void {
   dialogStore.setState((state) => ({
-    publish: { ...state.publish, open: false, previewHtml: "" },
+    publish: { ...state.publish, open: false, previewHtml: "", previewLoading: false },
   }));
 }
 

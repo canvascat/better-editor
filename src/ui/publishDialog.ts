@@ -4,11 +4,13 @@
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { bridge } from "../services/bridge";
 import {
+  buildPlatformArticle,
   buildPlatformHtml,
   buildPrintHtml,
   buildStandaloneHtml,
   copyRichHtml,
   exportDocxBytes,
+  type PlatformArticle,
   type PublishPlatform,
   type PublishThemeKey,
 } from "../services/publish";
@@ -65,7 +67,9 @@ function captureDocument(includeDom = false) {
 }
 
 type PublishDocument = ReturnType<typeof captureDocument>;
-let preview: (PublishDocument & { article: ReturnType<typeof platformArticle> }) | null = null;
+let preview: (PublishDocument & { article: PlatformArticle | null }) | null = null;
+let previewSequence = 0;
+let previewController: AbortController | undefined;
 
 function exportDocument(includeDom = false): PublishDocument {
   // 命令面板也能直接导出，关闭发布窗口后不能继续用上一次预览。
@@ -73,8 +77,7 @@ function exportDocument(includeDom = false): PublishDocument {
 }
 
 // 发布预览和富文本复制使用同一份内联样式，避免平台过滤伪元素后丢失引号。
-function platformArticle(markdown: string, platform: PublishPlatform, themeKey: PublishThemeKey) {
-  const result = buildPlatformHtml(markdown, platform, themeKey);
+function platformArticle(result: PlatformArticle) {
   const tpl = document.createElement("template");
   tpl.innerHTML = result.html;
   tpl.content.querySelectorAll<HTMLElement>("h2, blockquote").forEach((el) => {
@@ -106,23 +109,68 @@ function refreshPublishPreview(
   doc: PublishDocument,
   nextPlatform?: PublishPlatform,
   nextThemeKey?: PublishThemeKey,
+  extraState?: Partial<Parameters<typeof setPublishDialogState>[0]>,
 ): void {
+  const sequence = ++previewSequence;
+  previewController?.abort();
+  previewController = new AbortController();
+  const { signal } = previewController;
   const current = dialogStore.getState().publish;
   const platform = nextPlatform ?? current.platform;
   const themeKey = nextThemeKey ?? current.themeKey;
-  const article = platformArticle(doc.markdown, platform, themeKey);
-  preview = { ...doc, article };
+  const snapshot: NonNullable<typeof preview> = { ...doc, article: null };
+  preview = snapshot;
+
+  const isCurrent = (requireOpen: boolean) =>
+    preview === snapshot &&
+    previewSequence === sequence &&
+    !signal.aborted &&
+    (!requireOpen || dialogStore.getState().publish.open);
+
+  const display = (result: PlatformArticle, requireOpen: boolean) => {
+    if (!isCurrent(requireOpen)) return;
+    const formatted = platformArticle(result);
+    snapshot.article = formatted;
+    flushReactUpdate(() => {
+      setPublishDialogState({
+        ...extraState,
+        platform,
+        themeKey,
+        previewHtml: formatted.html,
+        previewLoading: false,
+      });
+    });
+    if (result.diagramFallbackCount) {
+      d().showToast(`有 ${result.diagramFallbackCount} 张图没画出来，已保留源码`);
+    }
+  };
+
+  const result = buildPlatformArticle(snapshot.markdown, platform, themeKey, signal);
+  if (!(result instanceof Promise)) {
+    display(result, false);
+    return;
+  }
+
   flushReactUpdate(() => {
-    setPublishDialogState({ platform, themeKey, previewHtml: article.html });
+    setPublishDialogState({
+      ...extraState,
+      platform,
+      themeKey,
+      previewHtml: "",
+      previewLoading: true,
+    });
   });
+
+  void result.then(
+    (article) => display(article, true),
+    () => display(buildPlatformHtml(snapshot.markdown, platform, themeKey), true),
+  );
 }
 
 export function openPublishDialog(initialTab: PublishTab = "wechat", seedText?: string): void {
   ensureAppDialogsMounted();
   const doc = captureDocument(true);
   const { platform, themeKey, openSeq } = dialogStore.getState().publish;
-  const article = platformArticle(doc.markdown, platform, themeKey);
-  preview = { ...doc, article };
 
   const selected = seedText || d().getSelectionText();
   const fallback =
@@ -134,20 +182,20 @@ export function openPublishDialog(initialTab: PublishTab = "wechat", seedText?: 
   const cardAuthor = `《${doc.title.replace(/\.[^.]+$/, "")}》`;
   const cardSkin = migrateSkinId(document.documentElement.dataset.skin || d().getFallbackSkin());
 
-  flushReactUpdate(() => {
-    setPublishDialogState({
-      open: true,
-      tab: initialTab,
-      previewHtml: article.html,
-      cardText,
-      cardAuthor,
-      cardSkin,
-      openSeq: openSeq + 1,
-    });
+  refreshPublishPreview(doc, platform, themeKey, {
+    open: true,
+    tab: initialTab,
+    cardText,
+    cardAuthor,
+    cardSkin,
+    openSeq: openSeq + 1,
   });
 }
 
 export function closePublishDialog(): void {
+  previewSequence++;
+  previewController?.abort();
+  previewController = undefined;
   preview = null;
   flushReactUpdate(() => {
     closePublishDialogState();
@@ -192,7 +240,7 @@ export function handlePublishCnFix(): void {
 }
 
 export async function handleCopyPublishArticle(): Promise<void> {
-  if (!preview) return;
+  if (!preview?.article) return;
   const res = preview.article;
   const ok = await copyRichHtml(res.html, res.plain);
   if (!ok) {
