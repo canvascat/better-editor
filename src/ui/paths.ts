@@ -1,26 +1,26 @@
-const slash = (p: string): string => p.replace(/\\/g, '/');
+const slash = (p: string): string => p.replace(/\\/g, "/");
 
 // 共享名也是根的一部分，不能被上一级目录移除。
 function rootOf(p: string): string {
-  return p.match(/^(?:[a-z]:\/|\/\/[^/]+\/[^/]+|\/)/i)?.[0] ?? '';
+  return p.match(/^(?:[a-z]:\/|\/\/[^/]+\/[^/]+|\/)/i)?.[0] ?? "";
 }
 
 function trimEndSlash(p: string): string {
   const root = rootOf(slash(p));
-  const trimmed = p.replace(/[\\/]+$/, '');
+  const trimmed = p.replace(/[\\/]+$/, "");
   return trimmed.length < root.length ? p.slice(0, root.length) : trimmed;
 }
 
 export function basename(p: string | null): string {
-  if (!p) return '未命名.md';
+  if (!p) return "未命名.md";
   const path = trimEndSlash(p);
-  return slash(path).split('/').pop() || path;
+  return slash(path).split("/").pop() || path;
 }
 
 export function dirname(p: string): string {
   const path = trimEndSlash(p);
   const normalized = slash(path);
-  const last = normalized.lastIndexOf('/');
+  const last = normalized.lastIndexOf("/");
   return last < 0 ? path : path.slice(0, Math.max(last, rootOf(normalized).length));
 }
 
@@ -39,7 +39,7 @@ export function isSamePath(a?: string | null, b?: string | null): boolean {
 }
 
 function withSlash(dir: string): string {
-  return dir.endsWith('/') ? dir : `${dir}/`;
+  return dir.endsWith("/") ? dir : `${dir}/`;
 }
 
 export function isPathInside(childPath: string, parentDir: string): boolean {
@@ -51,35 +51,44 @@ export function isPathInside(childPath: string, parentDir: string): boolean {
 
 export function replacePathPrefix(fullPath: string, oldDir: string, newDir: string): string {
   if (!isPathInside(fullPath, oldDir)) return fullPath;
-  const rest = slash(fullPath).slice(trimEndSlash(oldDir).length).replace(/^\/+/, '');
+  const rest = slash(fullPath).slice(trimEndSlash(oldDir).length).replace(/^\/+/, "");
   const base = slash(trimEndSlash(newDir));
   const path = rest ? withSlash(base) + rest : base;
-  return newDir.includes('\\') ? path.replace(/\//g, '\\') : path;
+  return newDir.includes("\\") ? path.replace(/\//g, "\\") : path;
 }
 
 function localPath(path: string): string {
   const normalized = slash(path);
   const root = rootOf(normalized);
   const parts: string[] = [];
-  for (const part of normalized.slice(root.length).split('/')) {
-    if (!part || part === '.') continue;
-    if (part === '..') parts.pop();
+  for (const part of normalized.slice(root.length).split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop();
     else parts.push(part);
   }
   const prefix = root && parts.length ? withSlash(root) : root;
-  const result = prefix + parts.join('/');
-  return root && root !== '/' ? result.replace(/\//g, '\\') : result;
+  const result = prefix + parts.join("/");
+  return root && root !== "/" ? result.replace(/\//g, "\\") : result;
 }
 
 export function fileUrlToLocalPath(src: string): string {
   try {
     const url = new URL(src);
-    if (url.protocol !== 'file:') return '';
+    if (url.protocol !== "file:") return "";
     const path = decodeURIComponent(url.pathname);
     if (url.hostname) return localPath(`//${url.hostname}${path}`);
     return localPath(/^\/[a-z]:[\\/]/i.test(path) ? path.slice(1) : path);
   } catch {
-    return '';
+    return "";
+  }
+}
+
+function decodePathRef(ref: string): string {
+  try {
+    return decodeURIComponent(ref);
+  } catch {
+    // 文件名里可能本来就有百分号，按原名查找。
+    return ref;
   }
 }
 
@@ -87,15 +96,11 @@ export function fileUrlToLocalPath(src: string): string {
 export function resolveLocalPath(docPath: string | null, rawRef: string): string {
   if (/^file:\/\//i.test(rawRef)) return fileUrlToLocalPath(rawRef);
   const [ref] = rawRef.split(/[?#]/, 1);
-  if (!ref) return '';
-  if (rootOf(slash(ref))) return localPath(ref);
-  if (!docPath || /^[a-z][a-z\d+.-]*:/i.test(ref)) return '';
-  let relative = ref;
-  try {
-    relative = decodeURIComponent(ref);
-  } catch {
-    // 文件名里可能本来就有百分号，按原名查找。
-  }
-  const dir = /[\\/]/.test(docPath) ? dirname(docPath) : '.';
+  if (!ref) return "";
+  // 绝对路径同样先按 URL 编码还原，兼容 Typora 导出的 %20 空格和中文文件名。
+  if (rootOf(slash(ref))) return localPath(decodePathRef(ref));
+  if (!docPath || /^[a-z][a-z\d+.-]*:/i.test(ref)) return "";
+  const relative = decodePathRef(ref);
+  const dir = /[\\/]/.test(docPath) ? dirname(docPath) : ".";
   return localPath(withSlash(slash(dir)) + relative);
 }

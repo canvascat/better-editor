@@ -935,16 +935,29 @@ body.is-resizing-col {
 
 @media screen {
   .ProseMirror .tableWrapper,
-  .split-preview .table-scroll,
-  :is(.ProseMirror, .split-preview) :is(.math-inline, .katex, .katex-display) {
+  .split-preview .table-scroll {
     max-width: 100%;
     overflow-x: auto;
   }
-  :is(.ProseMirror, .split-preview) .katex {
+  .ProseMirror .math-inline,
+  .split-preview .katex-display,
+  .split-preview :not(.katex-display) > .katex {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .ProseMirror .math-inline,
+  .split-preview :not(.katex-display) > .katex {
     display: inline-block;
+    padding-block: 0.15em;
+    margin-block: -0.15em;
     vertical-align: middle;
   }
-  .ProseMirror .math-inline .katex {
+  .split-preview .katex-display {
+    padding-block: 0.25em;
+  }
+  .ProseMirror .math-block .katex-display,
+  :is(.ProseMirror, .split-preview) :is(.math-inline, .math-block, .katex-display) .katex {
     overflow: visible;
   }
 }
@@ -1568,9 +1581,10 @@ body.is-resizing-col {
 
 .math-block {
   margin: 1.6em 0;
-  padding: 0.55em 0;
+  padding: 0.75em 0;
   text-align: center;
   overflow-x: auto;
+  overflow-y: hidden;
   cursor: pointer;
   border: 1px solid transparent;
   transition: border-color 140ms ease;

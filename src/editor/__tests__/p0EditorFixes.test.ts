@@ -220,6 +220,7 @@ it("H02 子目录、锚点和常见协议保留完整地址，危险协议拒绝
     "docs/guide.md",
     "./docs/guide.md",
     "../a.md",
+    "file:///a.md",
     "sub/page.html#sec",
     "#anchor",
     "mailto:a@example.org",
@@ -232,6 +233,11 @@ it("H02 子目录、锚点和常见协议保留完整地址，危险协议拒绝
   const { host, view, saved, onOpenLink } = roundTrip(body);
   expect(saved).toContain(body);
   expect([...view.dom.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(links);
+  expect(
+    [...view.dom.querySelectorAll("a")].every(
+      (a) => !a.hasAttribute("target") && !a.hasAttribute("rel"),
+    ),
+  ).toBe(true);
   const target = view.dom.querySelector('a[href="//example.org/docs/test.md"]');
   const click = { target, ctrlKey: true, preventDefault: vi.fn() } as unknown as MouseEvent;
   view.props.handleClick!.call(view, view, 1, click);
@@ -242,7 +248,7 @@ it("H02 子目录、锚点和常见协议保留完整地址，危险协议拒绝
     "JaVaScRiPt:bad",
     "vbscript:bad",
     "data:text/html,bad",
-    "file:///a.md",
+    "file://",
     "//",
     "///bad",
     "//bad host/a",

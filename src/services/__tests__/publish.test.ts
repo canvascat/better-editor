@@ -9,7 +9,10 @@ vi.mock("../bridge", () => ({
 }));
 
 import { unzipSync, strFromU8 } from "fflate";
+import { createBlueEditor } from "../../editor/createEditor";
+import { renderSplitPreview } from "../markdown";
 import {
+  buildPlatformArticle,
   buildPlatformHtml,
   buildPrintHtml,
   buildStandaloneHtml,
@@ -17,7 +20,86 @@ import {
   renderQuoteCard,
 } from "../publish";
 
+it("括号公式在分屏、网页、打印、三平台与 Word 中保留数学结构", async () => {
+  const md = String.raw`行内 \(x^2\)
+
+\[ e\sim\pi_\theta(e\mid s) \]
+
+\[
+\frac{a}{\sqrt{b}}
+\]`;
+  const pages = [await buildStandaloneHtml("", md, null), await buildPrintHtml("", md, null)];
+  for (const root of [
+    renderSplitPreview(md).fragment,
+    ...pages.map((html) => new DOMParser().parseFromString(html, "text/html").body),
+  ]) {
+    expect(root.querySelectorAll(".katex")).toHaveLength(3);
+    expect(root.querySelectorAll(".katex-display")).toHaveLength(2);
+  }
+  for (const platform of ["wechat", "zhihu", "juejin"] as const) {
+    const article = await buildPlatformArticle(md, platform, "blue");
+    const body = new DOMParser().parseFromString(article.html, "text/html").body;
+    expect(body.querySelectorAll("math")).toHaveLength(3);
+    expect(body.querySelectorAll('math[display="block"]')).toHaveLength(2);
+  }
+  const xml = strFromU8(unzipSync(await exportDocxBytes(md))["word/document.xml"]);
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  expect(doc.getElementsByTagName("m:oMath")).toHaveLength(3);
+  for (const tag of ["m:sSup", "m:sSub", "m:f", "m:rad"])
+    expect(doc.getElementsByTagName(tag)).toHaveLength(1);
+  expect(doc.getElementsByTagName("m:oMath")[1].textContent).toBe("e∼πθ(e∣s)");
+});
+
+it("Word 原生公式区分数学字母、粗体和正体", async () => {
+  const md = String.raw`\(\mathbb{R}=R\) \(\mathbf{v}=v\) \(\mathrm{x}=x\) \(\mathcal{R}\mathfrak{R}\mathsf{R}\mathtt{R}\)`;
+  const xml = strFromU8(unzipSync(await exportDocxBytes(md))["word/document.xml"]);
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  const equations = [...doc.getElementsByTagName("m:oMath")];
+  expect(equations.map((eq) => eq.textContent)).toEqual(["ℝ=R", "v=v", "x=x", "ℛℜ𝖱𝚁"]);
+  for (const [i, style] of [
+    [1, "b"],
+    [2, "p"],
+  ] as const) {
+    const runs = equations[i].getElementsByTagName("m:r");
+    expect(runs[0].getElementsByTagName("m:sty")[0].getAttribute("m:val")).toBe(style);
+    expect(runs[2].getElementsByTagName("m:sty")).toHaveLength(0);
+  }
+});
+
 describe("buildPlatformHtml", () => {
+  it("公众号脚注把网址里的标签当作原文显示", () => {
+    const md = '<div><a href="https://example.com/&lt;em&gt;x&lt;/em&gt;">链接</a></div>';
+    const { html } = buildPlatformHtml(md, "wechat", "blue");
+    const body = new DOMParser().parseFromString(html, "text/html").body;
+    expect(body.querySelector("h3 + p")?.textContent).toBe("[1] https://example.com/<em>x</em>");
+    expect(body.querySelector("em")).toBeNull();
+  });
+
+  it("公众号去掉外链时保留分数结构和脚注", () => {
+    const { html } = buildPlatformHtml(
+      String.raw`[\(\frac{a}{b}\)](https://example.com)`,
+      "wechat",
+      "blue",
+    );
+    const body = new DOMParser().parseFromString(html, "text/html").body;
+    expect(body.querySelector("a")).toBeNull();
+    expect(body.querySelectorAll("math mfrac")).toHaveLength(1);
+    expect(body.querySelector("math")?.parentElement?.nextElementSibling?.textContent).toBe("[1]");
+    expect(body.textContent).toContain("https://example.com");
+  });
+
+  it.each(["wechat", "zhihu", "juejin"] as const)(
+    "%s：任务列表的完成与未完成状态在富文本和纯文本里都保留",
+    (platform) => {
+      const { html, plain } = buildPlatformHtml("- [x] 复核\n- [ ] 复核", platform, "blue");
+      expect(html).toContain("[x] 复核");
+      expect(html).toContain("[ ] 复核");
+      expect(plain).toContain("[x] 复核");
+      expect(plain).toContain("[ ] 复核");
+      expect(html).not.toContain("data-checked");
+      expect(html).not.toContain('data-type="taskList"');
+    },
+  );
   it.each(["wechat", "zhihu", "juejin"] as const)(
     "%s：公式只输出一份原生 MathML，块级公式可横向滚动",
     (platform) => {
@@ -170,6 +252,48 @@ it("打印保留正文和源码公式，移除 HTML 编辑控件", async () => {
   expect(html).toContain("list-style-type: decimal");
   expect(html).toContain("font-weight: 700");
   expect(await buildPrintHtml("", "$x$", null)).toContain('class="katex"');
+});
+
+describe("buildPrintHtml 富文本任务列表", () => {
+  it("打印稿保留编辑器里的真实勾选状态", async () => {
+    const md = "- [x] 复核\n- [ ] 复核";
+    const div = () => document.createElement("div");
+    const host = createBlueEditor({
+      element: div(),
+      scrollContainer: div(),
+      slashMenuEl: div(),
+      tableBarEl: div(),
+      bubbleBarEl: div(),
+      getDocPath: () => null,
+      isTypewriter: () => false,
+      isFocusMode: () => false,
+      getSoftLineBreaks: () => true,
+      onChange: vi.fn(),
+      onSelectionChange: vi.fn(),
+      onOpenCard: vi.fn(),
+      onOpenLink: vi.fn(),
+      onToast: vi.fn(),
+    });
+    try {
+      host.setMarkdown(md);
+      const editorDom = host.editor.view.dom;
+      const liveInputs = [
+        ...editorDom.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+      ];
+      expect(liveInputs.map((input) => input.checked)).toEqual([true, false]);
+      expect(liveInputs.map((input) => input.hasAttribute("checked"))).toEqual([false, false]);
+      const html = await buildPrintHtml("标题", md, null, editorDom);
+      const printed = [
+        ...new DOMParser()
+          .parseFromString(html, "text/html")
+          .querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+      ];
+      expect(printed).toHaveLength(2);
+      expect(printed.map((input) => input.hasAttribute("checked"))).toEqual([true, false]);
+    } finally {
+      host.destroy();
+    }
+  });
 });
 
 describe("renderQuoteCard", () => {

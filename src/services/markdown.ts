@@ -1,10 +1,23 @@
 // 高保真 Markdown ↔ TipTap/ProseMirror 双向转换层（毫秒级解析与序列化）
 
 import MarkdownIt from "markdown-it";
+import htmlBlocks from "markdown-it/lib/common/html_blocks.mjs";
 import katex from "katex";
 import type { JSONContent } from "@tiptap/core";
-import { isAllowedImage, sanitizeSafeHtml } from "./htmlSanitizer";
-export { isAllowedImage };
+import { isAllowedImage as isSafeImage, sanitizeSafeHtml } from "./htmlSanitizer";
+import { fileUrlToLocalPath } from "../ui/paths";
+
+// Markdown 图片保留文件 URL，只有显示时才按本地路径读取。原始 HTML 仍用原来的白名单。
+export function isAllowedImage(src: string): boolean {
+  if (!/^file:\/\//i.test(src)) return isSafeImage(src);
+  // oxlint-disable-next-line no-control-regex
+  if (src.trim() !== src || /[\x00-\x1f\x7f-\x9f]/.test(src)) return false;
+  const path = fileUrlToLocalPath(src);
+  // 文件名须有扩展名，避免把无后缀的系统文件当图片。按解码后的名字判断，允许未知图片格式。
+  const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+  // oxlint-disable-next-line no-control-regex
+  return name.lastIndexOf(".") > 0 && !name.endsWith(".") && !/[\x00-\x1f\x7f-\x9f]/.test(path);
+}
 
 const mdHtmlParser = new MarkdownIt({
   html: true,
@@ -12,15 +25,40 @@ const mdHtmlParser = new MarkdownIt({
   breaks: false,
 });
 
+const imageExt = /\.(?:png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i;
+const documentExt = /\.(?:md|markdown|mdown|txt)$/i;
+
 // 只还原空格和中文等字符的编码，保留原有百分号转义和域名规范化结果。
 // oxlint-disable-next-line typescript/unbound-method
 const normalizeLink = mdHtmlParser.normalizeLink.bind(mdHtmlParser);
 mdHtmlParser.normalizeLink = (url) => {
+  // 无空格的 Windows 路径也能被原生规则读到，先统一目录分隔符，避免编码成 %5C。
+  if (
+    url.includes("\\") &&
+    !/^[\\/]{2}/.test(url) &&
+    (!url.includes(":") || /^[a-z]:[\\/]/i.test(url))
+  ) {
+    const path = url.split(/[?#]/, 1)[0];
+    if (imageExt.test(path) || documentExt.test(path)) url = url.replace(/\\/g, "/");
+  }
   const normalized = normalizeLink(url);
   if (url === normalized || (!url.startsWith("//") && !url.includes(" "))) return normalized;
   // oxlint-disable-next-line no-control-regex
   const encoded = url.replace(/ |[^\x00-\x9f\ud800-\udfff]/gu, (ch) => encodeURIComponent(ch));
   return encoded === normalized ? url : normalized;
+};
+
+// markdown-it 默认拒绝整个 file: 协议；文档内 file:// 本地链接和路径解析统一交给
+// handleOpenLink 与 resolveLocalPath，图片还会继续经过 isAllowedImage 校验。
+// oxlint-disable-next-line typescript/unbound-method
+const defaultValidateLink = mdHtmlParser.validateLink.bind(mdHtmlParser);
+mdHtmlParser.validateLink = (url) => {
+  const raw = String(url).trim();
+  if (/^file:\/\//i.test(raw)) {
+    // oxlint-disable-next-line no-control-regex
+    return !/[\x00-\x1f\x7f-\x9f]/.test(raw) && raw.replace(/\s+/g, "").length > 7;
+  }
+  return defaultValidateLink(url);
 };
 
 interface RenderEnv {
@@ -127,17 +165,19 @@ mdHtmlParser.renderer.rules.html_inline = (tokens, idx) => {
 
 // 由分词器识别公式。代码、HTML 块和链接目标由各自的规则直接读取。
 mdHtmlParser.inline.ruler.before("escape", "math_inline", (state, silent) => {
-  if (!state.env.mathToNodes || state.src[state.pos] !== "$") return false;
   const { src, pos, posMax } = state;
-  let end = pos + 1;
-  for (; end < posMax && src[end] !== "$"; end++) {
-    if (src[end] === "\n") return false;
-    if (src[end] === "\\" && /[\\$`[\]]/.test(src[end + 1])) {
+  if (!state.env.mathToNodes || (src[pos] !== "$" && !src.startsWith("\\(", pos))) return false;
+  const close = src[pos] === "$" ? "$" : "\\)";
+  const start = pos + close.length;
+  let end = start;
+  for (; end < posMax && !src.startsWith(close, end); end++) {
+    if (src[end] === "\n" || (close === "\\)" && src.startsWith("\\(", end))) return false;
+    if (src[end] === "\\" && end + 1 < posMax && /[\\$`[\]]/.test(src[end + 1])) {
       end++;
       continue;
     }
     // 试读链接文字时，解析范围还包括后面的地址和标题。
-    if (src.startsWith("](", end)) return false;
+    if (end + 1 < posMax && src.startsWith("](", end)) return false;
     if (src[end] === "`" || src[end] === "[" || src[end] === "<") {
       // 试读完整的代码或链接，保留公式中的普通方括号和不等式。
       state.pos = end;
@@ -152,48 +192,69 @@ mdHtmlParser.inline.ruler.before("escape", "math_inline", (state, silent) => {
       end = markerEnd - 1;
     }
   }
-  if (end >= posMax || end === pos + 1) return false;
-  const latex = src.slice(pos + 1, end);
-  if (/^\s|\s$/.test(latex)) return false;
-  if (!silent) state.push("math_inline", "span", 0).content = `$${latex}$`;
-  state.pos = end + 1;
+  if (end + close.length > posMax || end === start) return false;
+  const latex = src.slice(start, end);
+  if (close === "$" ? /^\s|\s$/.test(latex) : !latex.trim()) return false;
+  state.pos = end + close.length;
+  if (!silent) {
+    const token = state.push("math_inline", "span", 0);
+    token.content = src.slice(pos, state.pos);
+    token.markup = close;
+  }
   return true;
 });
-mdHtmlParser.renderer.rules.math_inline = (tokens, i) =>
-  `<span data-type="math-inline" data-latex="${escapeAttr(tokens[i].content.slice(1, -1))}"></span>`;
+mdHtmlParser.renderer.rules.math_inline = (tokens, i) => {
+  const { markup, content } = tokens[i];
+  const delim = markup === "$" ? "" : ' data-delim="paren"';
+  return `<span data-type="math-inline"${delim} data-latex="${escapeAttr(content.slice(markup.length, -markup.length))}"></span>`;
+};
+
+const blockTag = new RegExp(
+  `^</?(?:${(htmlBlocks as string[]).join("|")}|pre|script|style|textarea)(?:\\s|/?>|$)`,
+  "i",
+);
+
+function bracketBoundary(line: string): boolean {
+  return (
+    line.startsWith("\\[") ||
+    blockTag.test(line) ||
+    /^(?:`{3,}|~{3,}|@@BLUE_HTML_BLOCK_|<!--|<\?|<!DOCTYPE\b|<!\[CDATA\[)/i.test(line)
+  );
+}
 
 mdHtmlParser.block.ruler.before(
   "fence",
   "math_block",
   (state, start, end, silent) => {
     const from = state.bMarks[start] + state.tShift[start];
-    if (
-      !state.env.mathToNodes ||
-      state.sCount[start] - state.blkIndent >= 4 ||
-      !state.src.startsWith("$$", from)
-    )
-      return false;
+    if (!state.env.mathToNodes || state.sCount[start] - state.blkIndent >= 4) return false;
+    const bracket = state.src.startsWith("\\[", from);
+    if (!bracket && !state.src.startsWith("$$", from)) return false;
+    const close = bracket ? "\\]" : "$$";
     const first = state.src.slice(from, state.eMarks[start]).trimEnd();
     let last = start;
-    let latex = first.match(/^\$\$([^$]+)\$\$$/)?.[1];
-    if (first === "$$") {
+    if (bracket && first !== "\\[" && state.parentType === "paragraph") return false;
+    let latex = bracket
+      ? first.match(/^\\\[((?:(?!\\[[\]]).)+)\\\]$/)?.[1]
+      : first.match(/^\$\$([^$]+)\$\$$/)?.[1];
+    if (first === (bracket ? "\\[" : "$$")) {
       for (last++; last < end; last++) {
         const pos = state.bMarks[last] + state.tShift[last];
         if (pos < state.eMarks[last] && state.sCount[last] < state.blkIndent) return false;
-        if (
-          state.sCount[last] - state.blkIndent < 4 &&
-          state.src.slice(pos, state.eMarks[last]).trimEnd() === "$$"
-        )
-          break;
+        if (state.sCount[last] - state.blkIndent >= 4) continue;
+        const line = state.src.slice(pos, state.eMarks[last]).trimEnd();
+        if (line === close) break;
+        if (bracket && bracketBoundary(line)) return false;
       }
       if (last === end) return false;
       // 引用和列表只调整各行的起点，原始字符串里仍有前缀。
       latex = state.getLines(start + 1, last, state.sCount[start], false);
     }
-    if (latex === undefined) return false;
+    if (latex === undefined || (bracket && !latex.trim())) return false;
     if (silent) return true;
     const token = state.push("math_block", "div", 0);
     token.content = latex.trim();
+    token.markup = close;
     state.line = last + 1;
     token.map = [start, state.line];
     return true;
@@ -201,9 +262,91 @@ mdHtmlParser.block.ruler.before(
   { alt: ["paragraph"] },
 );
 mdHtmlParser.renderer.rules.math_block = (tokens, i) =>
-  `<div data-type="math-block" data-latex="${escapeAttr(tokens[i].content)}"></div>`;
+  `<div data-type="math-block"${tokens[i].markup === "$$" ? "" : ' data-delim="bracket"'} data-latex="${escapeAttr(tokens[i].content)}"></div>`;
 
-// 图片描述保留转义后的符号和带美元符号的公式原文。
+// 原生链接、图片规则都没匹配时，才兼容 Typora 未包裹的含空格本地路径。
+// 只读当前行内目标，标签和标题的转义、嵌套及代码边界均由 markdown-it 处理。
+mdHtmlParser.inline.ruler.after("image", "local_path", (state, silent) => {
+  const { src, pos, posMax, md } = state;
+  const image = src[pos] === "!";
+  const open = image ? pos + 1 : pos;
+  if (src[open] !== "[" || (!image && src[pos - 1] === "!")) return false;
+  const labelEnd = md.helpers.parseLinkLabel(state, open, !image);
+  if (labelEnd < 0 || labelEnd + 1 >= posMax || src[labelEnd + 1] !== "(") return false;
+
+  const skipSpaces = (i: number) => {
+    while (i < posMax && (src[i] === " " || src[i] === "\t")) i++;
+    return i;
+  };
+  const start = skipSpaces(labelEnd + 2);
+  let end = start,
+    depth = 0,
+    close = -1,
+    title = "";
+  for (; end < posMax; end++) {
+    const ch = src[end];
+    if (ch === "\n" || ch === "<" || ch === ">") return false;
+    if (!depth && ch === ")") {
+      close = end;
+      break;
+    }
+    if (!depth && (ch === '"' || ch === "'" || ch === "(") && /[ \t]/.test(src[end - 1])) {
+      const parsed = md.helpers.parseLinkTitle(src, end, posMax);
+      const afterTitle = parsed.ok ? skipSpaces(parsed.pos) : posMax;
+      if (afterTitle < posMax && src[afterTitle] === ")") {
+        close = afterTitle;
+        title = parsed.str;
+        break;
+      }
+      if (ch === '"') return false;
+    }
+    if (ch === "(" && ++depth > 32) return false;
+    if (ch === ")") depth--;
+  }
+  if (close < 0) return false;
+  const dest = src.slice(start, end).trimEnd();
+  const path = dest.split(/[?#]/, 1)[0];
+  const fileImage = image && /^file:\/\//i.test(dest);
+  if (!dest.includes(" ") || (!fileImage && !(image ? imageExt : documentExt).test(path)))
+    return false;
+  // oxlint-disable-next-line no-control-regex
+  if (/[\x00-\x1f\x7f-\x9f]/.test(dest) || /^[\\/]{2}/.test(dest)) return false;
+  if (path.includes(":") && !/^(?:[a-z]:[\\/]|file:\/\/)/i.test(path)) return false;
+  // 兼容 Typora 未包裹的纯本地空格路径。带编码、参数或片段的地址必须完整保存。
+  const plainPath =
+    fileImage &&
+    /^file:\/\/\/[^/]/i.test(dest) &&
+    !/[%?#:\\]/.test(dest.slice(7)) &&
+    imageExt.test(path);
+  const href = md.normalizeLink(plainPath ? dest.slice(7) : dest);
+  if (!md.validateLink(href)) return false;
+  if (!silent) {
+    if (image) {
+      const token = state.push("image", "img", 0);
+      token.attrs = [
+        ["src", href],
+        ["alt", ""],
+      ];
+      if (title) token.attrSet("title", title);
+      token.content = src.slice(open + 1, labelEnd);
+      token.children = [];
+      md.inline.parse(token.content, md, state.env, token.children);
+    } else {
+      const token = state.push("link_open", "a", 1);
+      token.attrSet("href", href);
+      if (title) token.attrSet("title", title);
+      state.pos = open + 1;
+      state.posMax = labelEnd;
+      md.inline.tokenize(state);
+      state.posMax = posMax;
+      state.push("link_close", "a", -1);
+    }
+  }
+  state.pos = close + 1;
+  return true;
+});
+
+// 图片描述保留转义后的符号和公式原文。
 const renderImage = mdHtmlParser.renderer.rules.image!;
 mdHtmlParser.renderer.rules.image = (tokens, i, options, env, renderer) => {
   for (const child of tokens[i].children ?? []) {
@@ -217,7 +360,13 @@ mdHtmlParser.renderer.rules.image = (tokens, i, options, env, renderer) => {
   // markdown-it 会把 Windows 盘符后的反斜线编码为 %5C。
   const src = tokens[i].attrGet("src") ?? "";
   const path = /^[a-z]:%5c/i.test(src) ? src.replace(/%5c/gi, "/") : src;
-  if (!isAllowedImage(path)) return mdHtmlParser.utils.escapeHtml(tokens[i].content);
+  if (!isAllowedImage(path)) {
+    const alt = tokens[i].content;
+    const text = /^file:\/\//i.test(src)
+      ? imageMarkdown({ attrs: { src, alt, title: tokens[i].attrGet("title") } })
+      : alt;
+    return mdHtmlParser.utils.escapeHtml(text);
+  }
   if (path !== src) tokens[i].attrSet("src", path);
   return renderImage(tokens, i, options, env, renderer);
 };
@@ -246,7 +395,7 @@ function renderMarkdownCore(
   track = false,
   softBreakMode: RenderEnv["softBreakMode"] = "legacy",
 ): string {
-  let pre = markdown.replace(/\r\n/g, "\n");
+  let pre = markdown.replace(/\r\n?/g, "\n");
   // 每次替换只扫描一次原串。临时空行归到块首，块后的换行接回原文末行。
   let lines = track ? pre.split("\n").map((_, i) => i) : [];
   function replace(
@@ -291,7 +440,17 @@ function renderMarkdownCore(
     return `@@BLUE_CODE_${codeSlots.length - 1}@@`;
   };
 
-  replace(/(^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\2(?=\n|$)/g, stashCode);
+  // 直接使用块解析器在列表、引用和缩进中识别的范围。逐行替换不改变源码行号。
+  if (/<(?:details|a)\b/i.test(pre)) {
+    const blocks: ReturnType<typeof mdHtmlParser.parse> = [];
+    mdHtmlParser.block.parse(pre, mdHtmlParser, { mathToNodes }, blocks);
+    const rows = pre.split("\n");
+    for (const { type, map } of blocks) {
+      if (!map || (type !== "fence" && type !== "code_block")) continue;
+      for (let row = map[0]; row < map[1]; row++) rows[row] = stashCode(rows[row]);
+    }
+    pre = rows.join("\n");
+  }
   replace(/`+[^`\n]+`+/g, stashCode);
 
   // 2. 步骤 A：代码保护之后，提取成对块级 <details> 与独立空锚点
@@ -340,26 +499,12 @@ function renderMarkdownCore(
   return html;
 }
 
-/**
- * 将 Markdown 转为 TipTap 可直接挂载的语义 HTML
- * 支持：GFM 表格、任务列表、行内/块级数学公式、Callout 提示框、语言代码块、安全 raw HTML 块
- */
-export function markdownToEditorHtml(markdown: string): string {
-  const html = renderMarkdownCore(markdown, true, false, "preserve");
-
-  // DOM 后处理：识别任务列表与 GitHub/Obsidian 风格 Callout
-  const tpl = document.createElement("template");
-  tpl.innerHTML = html;
-
-  // 图片是块节点；单图外再套段落会在每次重载时多出一个空段。
-  tpl.content.querySelectorAll("p > img:only-child").forEach((img) => {
-    if (img.parentElement?.childNodes.length === 1) img.parentElement.replaceWith(img);
-  });
-
-  // 松散列表的正文包在段落里，前面可能有换行。只认本项开头的标记。
+// 松散列表的正文包在段落里，前面可能有换行。只认本项开头的标记。
+// 编辑器、纯净 HTML 与导出端共用同一套任务列表识别规则。
+export function upgradeTaskLists(root: ParentNode): void {
   const firstContent = (el: Element) =>
     [...el.childNodes].find((node) => node.nodeType !== Node.TEXT_NODE || node.nodeValue?.trim());
-  tpl.content.querySelectorAll("ul").forEach((ul) => {
+  root.querySelectorAll("ul").forEach((ul) => {
     const items = [...ul.children]
       .filter((c) => c.tagName === "LI")
       .map((li) => {
@@ -385,6 +530,26 @@ export function markdownToEditorHtml(markdown: string): string {
       }
     });
   });
+}
+
+/**
+ * 将 Markdown 转为 TipTap 可直接挂载的语义 HTML
+ * 支持：GFM 表格、任务列表、行内/块级数学公式、Callout 提示框、语言代码块、安全 raw HTML 块
+ */
+export function markdownToEditorHtml(markdown: string): string {
+  const html = renderMarkdownCore(markdown, true, false, "preserve");
+
+  // DOM 后处理：识别任务列表与 GitHub/Obsidian 风格 Callout
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+
+  // 图片是块节点；单图外再套段落会在每次重载时多出一个空段。
+  tpl.content.querySelectorAll("p > img:only-child").forEach((img) => {
+    if (img.parentElement?.childNodes.length === 1) img.parentElement.replaceWith(img);
+  });
+
+  // 松散列表的正文包在段落里，前面可能有换行。只认本项开头的标记。
+  upgradeTaskLists(tpl.content);
 
   upgradeCallouts(tpl.content, true);
   // 显式 P 在解析结束时仍会被裁掉尾空格。让解析器在保留空白的块中自动生成段落。
@@ -651,8 +816,50 @@ function serializeInline(
       result = result.replace(/[\p{L}\p{N}]$/u, entity);
     }
     updateMarks(next);
-    if (n.type === "mathInline") result += `$${String(n.attrs?.latex ?? "")}$`;
-    else if (n.type === "image") result += imageMarkdown(n);
+    if (n.type === "mathInline") {
+      const source = String(n.attrs?.latex ?? "");
+      // 合并多行前跳过转义字符与 \verb 片段，去掉每行第一个未转义百分号起的注释。
+      const latex = /[\r\n]/.test(source)
+        ? source
+            .split(/\r\n?|\n/)
+            .map((line) => {
+              for (let i = 0; i < line.length; i++) {
+                if (line[i] === "\\") {
+                  const verb = line.slice(i).match(/^\\verb(?:\*([^\s\r\n])|([^A-Za-z*\s\r\n]))/);
+                  const delim = verb?.[1] ?? verb?.[2];
+                  if (verb && delim) {
+                    const close = line.indexOf(delim, i + verb[0].length);
+                    if (close >= 0) {
+                      i = close;
+                      continue;
+                    }
+                    break;
+                  }
+                  i++;
+                } else if (line[i] === "%") return line.slice(0, i);
+              }
+              return line;
+            })
+            .join(" ")
+        : source;
+      const paren = `\\(${latex}\\)`;
+      const dollar = `$${latex}$`;
+      // 用同一套分词规则检查转义和结束符，避免保存后只读回半个公式。
+      const intact = (src: string) => {
+        const tokens = mdHtmlParser.parseInline(src, { mathToNodes: true })[0].children;
+        return (
+          tokens?.length === 1 && tokens[0].type === "math_inline" && tokens[0].content === src
+        );
+      };
+      const preferred = n.attrs?.delim === "paren" ? paren : dollar;
+      const alternate = preferred === paren ? dollar : paren;
+      // 两种界定符都冲突时保留字面源码，避免其中的链接或 HTML 被当成正文标记。
+      result += intact(preferred)
+        ? preferred
+        : intact(alternate)
+          ? alternate
+          : latex.replace(/[\p{P}\p{S}]/gu, entity);
+    } else if (n.type === "image") result += imageMarkdown(n);
     else if (n.type !== "text") result += serializeInline(n.content, mode);
     else {
       let text = String(n.text ?? "");
@@ -694,12 +901,16 @@ function serializeInline(
 
 function serializeParagraph(nodes?: JSONContent[], blockStart = true): string {
   // 分隔行和 $$ 可能由相邻的多个节点拼成，等一段写完后再处理。
-  const candidate = serializeInline(nodes, "paragraph", blockStart);
+  // 转义普通方括号时可能拼出块公式的起始符，改用实体保留字面含义。
+  const candidate = serializeInline(nodes, "paragraph", blockStart).replace(
+    /^( {0,3})\\\[(?=(?:.*\\\])?[ \t]*$)/gm,
+    "$1&#91;",
+  );
   const body = candidate.replace(
     /^( {0,3})(?=\$\$|(?=[-:| \t]*\|)(?=[-:| \t]*-)[-:| \t]+$)/gm,
     "$1\\",
   );
-  if (!candidate.includes("\n") || !/^(?:[ \t|:#>+*=_`~$<[[\]-]|\d{1,9}[.)]|$)/m.test(candidate))
+  if (!candidate.includes("\n") || !/^(?:[ \t|:#>+*=_`~$<[\]-]|\d{1,9}[.)]|$)/m.test(candidate))
     return body;
   // 只试读可能改变块结构的段落。单列表格甚至可以用没有竖线的分隔行。
   const tokens = mdHtmlParser.parse(body, { mathToNodes: true });
@@ -783,7 +994,20 @@ function serializeBlocks(nodes?: JSONContent[], indent = "", blockLines?: BlockL
         break;
       }
       case "mathBlock": {
-        parts.push(`$$\n${String(n.attrs?.latex ?? "")}\n$$`);
+        const lines = String(n.attrs?.latex ?? "").split(/\r\n?|\n/);
+        // 与解析器一致，缩进四列的行不会结束公式。
+        const visible = lines
+          .filter((line) => !/^ {0,3}(?:\t| {4})/.test(line))
+          .map((line) => line.trim());
+        const dollarConflict = visible.includes("$$");
+        const bracket =
+          (n.attrs?.delim === "bracket" || dollarConflict) &&
+          !visible.some((line) => line === "\\]" || bracketBoundary(line));
+        const latex =
+          !bracket && dollarConflict
+            ? lines.map((line) => (/^ {0,3}\$\$\s*$/.test(line) ? `    ${line}` : line)).join("\n")
+            : lines.join("\n");
+        parts.push(bracket ? `\\[\n${latex}\n\\]` : `$$\n${latex}\n$$`);
         break;
       }
       case "horizontalRule": {
