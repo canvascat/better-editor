@@ -90,6 +90,7 @@ async function boot(settings: AppSettings = {}) {
   delete win.__blueV1;
   await import("../../main");
   await vi.waitFor(() => expect(win.__blueV1).toBeTruthy());
+  const { unmountApp } = await import("../../components/mountApp");
   const { unmountAppDialogs } = await import("../../components/mountAppDialogs");
   const { dialogStore } = await import("../../store/dialogStore");
   const { getSettings } = await import("../../store/settingsStore");
@@ -97,6 +98,7 @@ async function boot(settings: AppSettings = {}) {
   editor.editor.view.setProps({ handleScrollToSelection: () => true });
   cleanup.push(() => {
     unmountAppDialogs();
+    unmountApp();
     dialogStore.reset();
     editor.destroy();
   });

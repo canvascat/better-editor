@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -17,6 +16,7 @@ import {
   startInlineTreeRename,
   type FileTreeDeps,
 } from "../fileTree";
+import { mountApp, unmountApp } from "../../components/mountApp";
 import { unmountAppDialogs } from "../../components/mountAppDialogs";
 import { dialogStore } from "../../store/dialogStore";
 import {
@@ -33,23 +33,14 @@ import type { DocTab } from "../types";
 
 vi.mock("../skinEngine", () => ({}));
 
-const page = new DOMParser().parseFromString(readFileSync("index.html", "utf8"), "text/html");
 beforeEach(() => {
-  document.body.replaceChildren(...page.body.cloneNode(true).childNodes);
-  document.querySelectorAll("dialog").forEach((dialog) => {
-    dialog.showModal = () => {
-      dialog.open = true;
-    };
-    dialog.close = () => {
-      dialog.open = false;
-      dialog.dispatchEvent(new Event("close"));
-    };
-  });
+  mountApp();
 });
 
 afterEach(() => {
   closePublishDialog();
   unmountAppDialogs();
+  unmountApp();
   dialogStore.reset();
   vi.useRealTimers();
   vi.restoreAllMocks();

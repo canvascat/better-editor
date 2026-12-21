@@ -1,5 +1,6 @@
 import { mountReactIsland } from "@/ui/reactMount";
 import { AppDialogs } from "./AppDialogs";
+import { isAppMounted } from "./mountApp";
 
 let mountedRoot: HTMLElement | null = null;
 let unmountFn: (() => void) | null = null;
@@ -33,6 +34,7 @@ export function mountAppDialogs(): () => void {
 }
 
 export function ensureAppDialogsMounted(): void {
+  if (isAppMounted()) return;
   if (!mountedRoot || !mountedRoot.isConnected) {
     mountAppDialogs();
   }

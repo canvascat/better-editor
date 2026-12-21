@@ -129,12 +129,14 @@ async function boot(
     click(`confirm-btn-${options.draftChoice ?? "primary"}`);
   }
   await vi.waitFor(() => expect(win.__blueV1).toBeTruthy());
+  const { unmountApp } = await import("../../components/mountApp");
   const { unmountAppDialogs } = await import("../../components/mountAppDialogs");
   const { dialogStore } = await import("../../store/dialogStore");
   const app = win.__blueV1!;
   app.editor.editor.view.setProps({ handleScrollToSelection: () => true });
   cleanup.push(() => {
     unmountAppDialogs();
+    unmountApp();
     dialogStore.reset();
     app.editor.destroy();
   });

@@ -268,6 +268,8 @@ it("真实入口：版心预设与设置页同步，弹窗和查找优先，Esc 
     open();
     expect(menu.hidden).toBe(false);
   } finally {
+    const { unmountApp } = await import("../../components/mountApp");
+    unmountApp();
     localStorage.removeItem("blue-editor-v1-settings");
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

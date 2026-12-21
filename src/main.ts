@@ -36,9 +36,8 @@ import { attachSplitResizer, createSplitScroll } from "./ui/splitScroll";
 import { createImmersivePeek, extractPeekTargets, type PeekTarget } from "./ui/immersivePeek";
 import { sourceMirror } from "./ui/sourceMirror";
 import { applyCnTypographyToEditor, countDocumentWords } from "./services/typography";
-import { mountAppDialogs } from "./components/mountAppDialogs";
-import { mountExternalBanner } from "./components/mountExternalBanner";
-import { mountTabBar } from "./components/mountTabBar";
+import { setAppShellHandlers } from "./components/appShellHandlers";
+import { mountApp, unmountApp } from "./components/mountApp";
 import { flushReactUpdate } from "./ui/reactMount";
 import { showConfirmDialog, showInputDialog } from "./ui/dialogs";
 import { $ } from "./ui/dom";
@@ -238,7 +237,8 @@ function showToast(msg: string): void {
   presentToast($("toast"), msg);
 }
 
-// ---------- 初始化编辑器 ----------
+// ---------- 挂载单一 React 根组件并初始化编辑器 ----------
+mountApp();
 const blueEd = createBlueEditor({
   element: $("editor-mount"),
   scrollContainer: $("wysiwyg-scroll"),
@@ -2640,24 +2640,19 @@ async function recoverDrafts(): Promise<void> {
 async function bootstrap(): Promise<void> {
   sessionSaver.pause();
   applyPlatformClasses();
-  const unmountTabBar = mountTabBar($("tabbar"), {
-    onActivate: (id) => activateTab(id),
-    onClose: (id) => void closeTab(id),
+  setAppShellHandlers({
+    onActivateTab: (id) => activateTab(id),
+    onCloseTab: (id) => void closeTab(id),
+    onExternalPrimary: handleExternalPrimaryAction,
+    onExternalDiff: () => void showExternalConflictDiff(),
+    onExternalIgnore: ignoreExternalChange,
   });
-  const unmountDialogs = mountAppDialogs();
   setExternalBannerReactMode(true);
-  const unmountBanner = mountExternalBanner($("external-banner-root"), {
-    onPrimary: handleExternalPrimaryAction,
-    onDiff: () => void showExternalConflictDiff(),
-    onIgnore: ignoreExternalChange,
-  });
   window.addEventListener(
     "pagehide",
     () => {
-      unmountTabBar();
-      unmountDialogs();
-      unmountBanner();
       setExternalBannerReactMode(false);
+      unmountApp();
     },
     { once: true },
   );
