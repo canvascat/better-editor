@@ -3968,6 +3968,25 @@ input[type="checkbox"]:focus-visible {
   margin-top: 4px;
 }
 
+/* 桌面端 PWA 无标题栏一体化顶栏（Window Controls Overlay） */
+@media (display-mode: window-controls-overlay) {
+  #topbar {
+    height: max(44px, env(titlebar-area-height, 44px));
+    padding-left: max(10px, calc(env(titlebar-area-x, 0px) + 8px));
+    padding-right: max(
+      10px,
+      calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%) + 8px)
+    );
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  #topbar :is(button, a, input, select, .tab-item, .tab-close) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+}
+
 /* 打印 / 导出 PDF */
 #publish-print {
   display: none;

@@ -176,4 +176,23 @@ describe("App single-root shell", () => {
     expect(css).toMatch(/\.pub-preview\s*:where\(ul\)\s*\{\s*list-style-type:\s*disc;\s*\}/);
     expect(css).toMatch(/\.pub-preview\s*:where\(ol\)\s*\{\s*list-style-type:\s*decimal;\s*\}/);
   });
+
+  it("enables Window Controls Overlay safe-area and drag regions after mobile media rules", () => {
+    const css = readFileSync("src/styles/app.css", "utf8");
+    const narrowIdx = css.indexOf("@media screen and (max-width: 610px)");
+    const wcoIdx = css.indexOf("@media (display-mode: window-controls-overlay)");
+    expect(narrowIdx).toBeGreaterThan(-1);
+    expect(wcoIdx).toBeGreaterThan(narrowIdx);
+
+    const printIdx = css.indexOf("@media print", wcoIdx);
+    const wcoCss = css.slice(wcoIdx, printIdx > -1 ? printIdx : undefined);
+    expect(wcoCss).toContain("env(titlebar-area-height, 44px)");
+    expect(wcoCss).toContain("env(titlebar-area-x, 0px)");
+    expect(wcoCss).toContain("env(titlebar-area-width, 100%)");
+    expect(wcoCss).toMatch(/-webkit-app-region:\s*drag;\s*app-region:\s*drag;/);
+    expect(wcoCss).toMatch(/-webkit-app-region:\s*no-drag;\s*app-region:\s*no-drag;/);
+
+    const viteConfig = readFileSync("vite.config.ts", "utf8");
+    expect(viteConfig).toMatch(/display_override:\s*\["window-controls-overlay",\s*"standalone"\]/);
+  });
 });

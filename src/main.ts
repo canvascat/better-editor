@@ -130,6 +130,7 @@ import {
   initSkinEngine,
   resetCustomAppearance,
   sampleWindowChrome,
+  scheduleSyncWindowChrome,
   setThemeMode,
   toggleLightDarkSkin,
   type SkinEngineDeps,
@@ -508,6 +509,7 @@ function toggleImmersive(animate = true) {
   const nextImmersive = !getViewState().immersiveMode;
   setImmersiveMode(nextImmersive);
   document.body.classList.toggle("immersive-mode", nextImmersive);
+  scheduleSyncWindowChrome();
   $("sidebar").inert = nextImmersive;
   const label = nextImmersive ? "退出沉浸" : "沉浸";
   $("btn-immersive").querySelector("span")!.textContent = label;
@@ -617,6 +619,9 @@ function bindStage() {
   for (const el of [panes, $("editor-stage"), $("primary-pane"), $("external-change-banner")])
     resize.observe(el);
   window.addEventListener("resize", refreshLayout);
+  const wco = (navigator as Navigator & { windowControlsOverlay?: EventTarget })
+    .windowControlsOverlay;
+  wco?.addEventListener("geometrychange", refreshLayout);
   document.fonts?.addEventListener("loadingdone", () => blueEd.refreshFloatingTools());
   const appearance = new MutationObserver(() => {
     blueEd.refreshFloatingTools();
@@ -641,6 +646,7 @@ function bindStage() {
     if (scheme?.removeEventListener) scheme.removeEventListener("change", scheduleDiagramThemeRead);
     else scheme?.removeListener(scheduleDiagramThemeRead);
     window.removeEventListener("focus", checkDiagramDate);
+    wco?.removeEventListener("geometrychange", refreshLayout);
   });
   richScroll.addEventListener("focusin", () => {
     lastSource = null;
