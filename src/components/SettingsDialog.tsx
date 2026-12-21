@@ -13,7 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { wasSettingsLoadFailed } from "@/services/bridge";
 import type { SettingsDialogState } from "@/store/dialogStore";
-import { useDialogStore, useSettingsStore, useViewStore } from "@/store/useStore";
+import { useDialogStore, useSettingsStore } from "@/store/useStore";
 import { SKINS, migrateSkinId, type SkinId } from "@/styles/skins";
 import {
   assetDirectoryError,
@@ -35,17 +35,15 @@ import {
   handleEditorWidthCommit,
   handleEditorWidthInput,
   handleEditorWidthReset,
-  handleFocusModeChange,
   handleImmersiveWingChange,
+  handleLaunchImmersiveChange,
   handleRestoreSessionChange,
   handleShowPublishChange,
-  handleSidebarChange,
   handleThemeCreateTemplate,
   handleThemeExport,
   handleThemeFollowSystemChange,
   handleThemeImport,
   handleThemeRefresh,
-  handleTypewriterModeChange,
   setAutoSave,
   setReadingTime,
   setSoftLineBreaks,
@@ -66,7 +64,7 @@ import { fmtVer } from "@/ui/updateDialog";
 
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
   { id: "appearance", label: "外观与主题" },
-  { id: "writing", label: "界面与写作" },
+  { id: "writing", label: "写作与文件" },
   { id: "about", label: "更新与关于" },
 ];
 
@@ -160,9 +158,6 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
   const editorLineHeight = useSettingsStore((s) => s.editorLineHeight);
   const editorWidth = useSettingsStore((s) => s.editorWidth);
   const editorFullWidth = useSettingsStore((s) => s.editorFullWidth);
-  const focusMode = useViewStore((s) => s.focusMode);
-  const typewriterMode = useViewStore((s) => s.typewriterMode);
-  const sidebarOpen = useViewStore((s) => s.sidebarOpen);
 
   const activeSkin: SkinId = migrateSkinId(document.documentElement.dataset.skin || settings.skin);
   const lightSkin = normalizeLightSkin(settings.lightSkin);
@@ -183,11 +178,9 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
   const showPublishRef = useRef<HTMLInputElement | null>(null);
   const showReadingRef = useRef<HTMLInputElement | null>(null);
   const softBreaksRef = useRef<HTMLInputElement | null>(null);
-  const focusRef = useRef<HTMLInputElement | null>(null);
-  const typewriterRef = useRef<HTMLInputElement | null>(null);
-  const sidebarRef = useRef<HTMLInputElement | null>(null);
   const autoSaveRef = useRef<HTMLInputElement | null>(null);
   const restoreSessionRef = useRef<HTMLInputElement | null>(null);
+  const launchImmersiveRef = useRef<HTMLInputElement | null>(null);
   const assetNameRef = useRef<HTMLInputElement | null>(null);
   const assetErrorRef = useRef<HTMLParagraphElement | null>(null);
   const autoUpdateRef = useRef<HTMLInputElement | null>(null);
@@ -219,15 +212,15 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
       showPublishRef.current.checked = settings.showPublishButton !== false;
     if (showReadingRef.current) showReadingRef.current.checked = settings.showReadingTime !== false;
     if (softBreaksRef.current) softBreaksRef.current.checked = settings.softLineBreaks !== false;
-    if (focusRef.current) focusRef.current.checked = focusMode;
-    if (typewriterRef.current) typewriterRef.current.checked = typewriterMode;
-    if (sidebarRef.current) sidebarRef.current.checked = sidebarOpen;
     if (autoSaveRef.current) {
       autoSaveRef.current.disabled = autoSaveDisabled;
       autoSaveRef.current.checked = !autoSaveDisabled && settings.autoSave !== false;
     }
     if (restoreSessionRef.current) {
       restoreSessionRef.current.checked = settings.restoreSession === true;
+    }
+    if (launchImmersiveRef.current) {
+      launchImmersiveRef.current.checked = settings.launchImmersive === true;
     }
     if (autoUpdateRef.current) {
       autoUpdateRef.current.checked = settings.autoCheckUpdate !== false;
@@ -242,12 +235,11 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
     settings.customThemeId,
     settings.showPublishButton,
     settings.showReadingTime,
+    settings.softLineBreaks,
     settings.autoSave,
     settings.restoreSession,
+    settings.launchImmersive,
     settings.autoCheckUpdate,
-    focusMode,
-    typewriterMode,
-    sidebarOpen,
     autoSaveDisabled,
     dialog.customThemes,
   ]);
@@ -313,18 +305,12 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
     listen(softBreaksRef.current, "change", () =>
       setSoftLineBreaks(Boolean(softBreaksRef.current?.checked)),
     );
-    listen(focusRef.current, "change", () =>
-      handleFocusModeChange(Boolean(focusRef.current?.checked)),
-    );
-    listen(typewriterRef.current, "change", () =>
-      handleTypewriterModeChange(Boolean(typewriterRef.current?.checked)),
-    );
-    listen(sidebarRef.current, "change", () =>
-      handleSidebarChange(Boolean(sidebarRef.current?.checked)),
-    );
     listen(autoSaveRef.current, "change", () => setAutoSave(Boolean(autoSaveRef.current?.checked)));
     listen(restoreSessionRef.current, "change", () =>
       handleRestoreSessionChange(Boolean(restoreSessionRef.current?.checked)),
+    );
+    listen(launchImmersiveRef.current, "change", () =>
+      handleLaunchImmersiveChange(Boolean(launchImmersiveRef.current?.checked)),
     );
     listen(assetNameRef.current, "input", () => {
       validateAssetInput();
@@ -391,380 +377,400 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
           id="set-pane-appearance"
           className={cn("set-pane", dialog.tab !== "appearance" && "hidden")}
         >
-          <div className="set-group">
-            <h2>精选皮肤（6 套原生质感主题）</h2>
-            <div className="skin-cards">
-              {SKINS.map((s) => {
-                const active = !settings.customThemeId && activeSkin === s.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    className={cn("skin-card", active && "active")}
-                    data-skin-card={s.id}
-                    onClick={() => applySkin(s.id)}
-                  >
-                    <span className="skin-thumb" aria-hidden="true">
-                      <span className="st-top" />
-                      <span className="st-body">
-                        <span className="st-side" />
-                        <span className="st-page">
-                          <span className="st-h" />
-                          <span className="st-l" />
-                          <span className="st-l short" />
+          <section className="set-section" aria-labelledby="set-sec-skin">
+            <h3 id="set-sec-skin" className="set-section-title">
+              皮肤与明暗
+            </h3>
+            <div className="set-group">
+              <h2>精选皮肤（6 套原生质感主题）</h2>
+              <div className="skin-cards">
+                {SKINS.map((s) => {
+                  const active = !settings.customThemeId && activeSkin === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className={cn("skin-card", active && "active")}
+                      data-skin-card={s.id}
+                      onClick={() => applySkin(s.id)}
+                    >
+                      <span className="skin-thumb" aria-hidden="true">
+                        <span className="st-top" />
+                        <span className="st-body">
+                          <span className="st-side" />
+                          <span className="st-page">
+                            <span className="st-h" />
+                            <span className="st-l" />
+                            <span className="st-l short" />
+                          </span>
                         </span>
                       </span>
-                    </span>
-                    <span className="skin-card-info">
-                      <span className="skin-card-name">
-                        {s.name} <small className="skin-card-en">{s.enName}</small>
+                      <span className="skin-card-info">
+                        <span className="skin-card-name">
+                          {s.name} <small className="skin-card-en">{s.enName}</small>
+                        </span>
+                        <small>{s.desc}</small>
                       </span>
-                      <small>{s.desc}</small>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="set-group">
-            <h2>明暗模式与自动切换</h2>
-            <SettingsToggle
-              id="set-theme-follow-system"
-              inputRef={followRef}
-              compact
-              defaultChecked={followSystem}
-              title="跟随系统深浅色自动切换"
-              description="开启后会随操作系统外观在下方首选浅色与深色皮肤间切换"
-            />
-            <div className="theme-auto-picks">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="set-light-skin" className="text-muted-foreground">
-                  首选浅色皮肤
-                </Label>
-                <NativeSelect
-                  id="set-light-skin"
-                  ref={lightSelRef}
-                  defaultValue={lightSkin}
-                  wrapperClassName="w-full"
-                >
-                  {lightSkins.map((s) => (
-                    <NativeSelectOption key={s.id} value={s.id}>
-                      {s.name} · {s.enName}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="set-dark-skin" className="text-muted-foreground">
-                  首选深色皮肤
-                </Label>
-                <NativeSelect
-                  id="set-dark-skin"
-                  ref={darkSelRef}
-                  defaultValue={darkSkin}
-                  wrapperClassName="w-full"
-                >
-                  {darkSkins.map((s) => (
-                    <NativeSelectOption key={s.id} value={s.id}>
-                      {s.name} · {s.enName}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-          </div>
 
-          <div className="set-group">
-            <h2>编辑区默认字号</h2>
-            <div className="font-row">
-              <Slider
-                id="set-font-size"
-                ref={fontRangeRef}
-                min={12}
-                max={28}
-                step={0.5}
-                defaultValue={editorFontSize}
-                aria-label="编辑区字号"
+            <div className="set-group">
+              <h2>明暗模式与自动切换</h2>
+              <SettingsToggle
+                id="set-theme-follow-system"
+                inputRef={followRef}
+                compact
+                defaultChecked={followSystem}
+                title="跟随系统深浅色自动切换"
+                description="开启后会随操作系统外观在下方首选浅色与深色皮肤间切换"
               />
-              <span id="set-font-size-val" className="font-val">
-                {formatSettingsFontSize(editorFontSize)}
-              </span>
-              <Button
-                id="btn-font-size-reset"
-                variant="outline"
-                size="sm"
-                onClick={handleEditorFontSizeReset}
-              >
-                恢复默认字号
-              </Button>
-            </div>
-          </div>
-
-          <div className="set-group">
-            <h2>正文默认行距</h2>
-            <ToggleGroup aria-label="正文默认行距" className="w-fit">
-              {LINE_HEIGHT_PRESETS.map((preset) => {
-                const active = Math.abs(preset.value - editorLineHeight) < 0.005;
-                return (
-                  <ToggleGroupItem
-                    key={preset.value}
-                    data-set-lh={String(preset.value)}
-                    active={active}
-                    onClick={() => handleEditorLineHeightSelect(preset.value)}
+              <div className="theme-auto-picks">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="set-light-skin" className="text-muted-foreground">
+                    首选浅色皮肤
+                  </Label>
+                  <NativeSelect
+                    id="set-light-skin"
+                    ref={lightSelRef}
+                    defaultValue={lightSkin}
+                    wrapperClassName="w-full"
                   >
-                    {preset.label}
-                  </ToggleGroupItem>
-                );
-              })}
-            </ToggleGroup>
-          </div>
-
-          <div className="set-group">
-            <h2>正文版心宽度</h2>
-            <div className="font-row">
-              <Slider
-                id="set-editor-width"
-                ref={widthRangeRef}
-                min={560}
-                max={1600}
-                step={20}
-                defaultValue={editorWidth}
-                disabled={editorFullWidth}
-                aria-label="正文版心宽度"
-              />
-              <span id="set-editor-width-val" className="font-val">
-                {widthLabel(editorWidth, editorFullWidth)}
-              </span>
-              <Button
-                id="btn-editor-width-reset"
-                variant="outline"
-                size="sm"
-                onClick={handleEditorWidthReset}
-              >
-                恢复默认
-              </Button>
+                    {lightSkins.map((s) => (
+                      <NativeSelectOption key={s.id} value={s.id}>
+                        {s.name} · {s.enName}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="set-dark-skin" className="text-muted-foreground">
+                    首选深色皮肤
+                  </Label>
+                  <NativeSelect
+                    id="set-dark-skin"
+                    ref={darkSelRef}
+                    defaultValue={darkSkin}
+                    wrapperClassName="w-full"
+                  >
+                    {darkSkins.map((s) => (
+                      <NativeSelectOption key={s.id} value={s.id}>
+                        {s.name} · {s.enName}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </div>
+              </div>
             </div>
-            <SettingsToggle
-              id="set-editor-full-width"
-              inputRef={fullWidthRef}
-              compact
-              defaultChecked={editorFullWidth}
-              title="铺满全宽"
-              description="看宽表格或大屏阅读时推荐"
-            />
-          </div>
 
-          <div className="set-group">
-            <h2>自定义 CSS 主题</h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <NativeSelect
-                id="set-theme-select"
-                ref={themeSelRef}
-                defaultValue={settings.customThemeId || ""}
-                aria-label="已安装主题"
-                wrapperClassName="min-w-[160px]"
-              >
-                <NativeSelectOption value="">不使用外部主题</NativeSelectOption>
-                {dialog.customThemes.map((theme) => (
-                  <NativeSelectOption key={theme.id} value={theme.id}>
-                    {theme.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-              <Button
-                id="btn-theme-import"
-                variant="outline"
-                size="sm"
-                onClick={() => void handleThemeImport()}
-              >
-                导入 .css
-              </Button>
-              <Button
-                id="btn-theme-template"
-                variant="outline"
-                size="sm"
-                onClick={() => void handleThemeCreateTemplate()}
-              >
-                新建示例模板
-              </Button>
-              <Button
-                id="btn-theme-open"
-                variant="outline"
-                size="sm"
-                onClick={() => void handleThemeExport(themeSelRef.current?.value)}
-              >
-                导出主题 .css
-              </Button>
-              <Button
-                id="btn-theme-refresh"
-                variant="outline"
-                size="sm"
-                onClick={() => void handleThemeRefresh()}
-              >
-                刷新
-              </Button>
-            </div>
-            <p id="set-theme-hint" className={cn("muted-tip", dialog.themeHintLevel)}>
-              {dialog.themeHintMessage}
-            </p>
-          </div>
-
-          <div className="set-group">
-            <h2>附加自定义 CSS</h2>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="插入常用 CSS 代码片段">
-              {CSS_SNIPPET_BUTTONS.map((btn) => (
+            <div className="set-group">
+              <h2>编辑区默认字号</h2>
+              <div className="font-row">
+                <Slider
+                  id="set-font-size"
+                  ref={fontRangeRef}
+                  min={12}
+                  max={28}
+                  step={0.5}
+                  defaultValue={editorFontSize}
+                  aria-label="编辑区字号"
+                />
+                <span id="set-font-size-val" className="font-val">
+                  {formatSettingsFontSize(editorFontSize)}
+                </span>
                 <Button
-                  key={btn.key}
+                  id="btn-font-size-reset"
                   variant="outline"
                   size="sm"
-                  className="css-snippet-btn h-6 px-2 text-[11px]"
-                  data-css-snippet={btn.key}
-                  onClick={() => {
-                    const ta = customCssRef.current;
-                    if (!ta) return;
-                    const next = insertCustomCssSnippet(btn.key, ta.value);
-                    if (next === null) return;
-                    ta.value = next;
-                    ta.focus();
-                    ta.scrollTop = ta.scrollHeight;
-                  }}
+                  onClick={handleEditorFontSizeReset}
                 >
-                  {btn.label}
-                </Button>
-              ))}
-            </div>
-            <Textarea
-              id="set-custom-css"
-              ref={customCssRef}
-              className="css-editor min-h-[112px] font-mono text-xs"
-              spellCheck={false}
-              defaultValue={settings.customCss || ""}
-              placeholder="在这里输入自定义样式，或点击上方按钮插入示例。"
-            />
-            <div className="set-actions">
-              <p
-                id="set-custom-css-status"
-                className={cn("css-status muted-tip", dialog.cssStatusLevel)}
-                role="status"
-                aria-live="polite"
-              >
-                {dialog.cssStatusMessage}
-              </p>
-              <div className="set-actions-btns">
-                <Button
-                  id="btn-custom-css-sample"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const ta = customCssRef.current;
-                    if (!ta) return;
-                    const next = applySampleCustomCss(ta.value);
-                    if (next !== null) ta.value = next;
-                  }}
-                >
-                  填入示例
-                </Button>
-                <Button
-                  id="btn-custom-css-clear"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if (customCssRef.current) customCssRef.current.value = "";
-                    clearCustomCss();
-                  }}
-                >
-                  清空 CSS
+                  恢复默认字号
                 </Button>
               </div>
             </div>
-          </div>
+
+            <div className="set-group">
+              <h2>正文默认行距</h2>
+              <ToggleGroup aria-label="正文默认行距" className="w-fit">
+                {LINE_HEIGHT_PRESETS.map((preset) => {
+                  const active = Math.abs(preset.value - editorLineHeight) < 0.005;
+                  return (
+                    <ToggleGroupItem
+                      key={preset.value}
+                      data-set-lh={String(preset.value)}
+                      active={active}
+                      onClick={() => handleEditorLineHeightSelect(preset.value)}
+                    >
+                      {preset.label}
+                    </ToggleGroupItem>
+                  );
+                })}
+              </ToggleGroup>
+            </div>
+
+            <div className="set-group">
+              <h2>正文版心宽度</h2>
+              <div className="font-row">
+                <Slider
+                  id="set-editor-width"
+                  ref={widthRangeRef}
+                  min={560}
+                  max={1600}
+                  step={20}
+                  defaultValue={editorWidth}
+                  disabled={editorFullWidth}
+                  aria-label="正文版心宽度"
+                />
+                <span id="set-editor-width-val" className="font-val">
+                  {widthLabel(editorWidth, editorFullWidth)}
+                </span>
+                <Button
+                  id="btn-editor-width-reset"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleEditorWidthReset}
+                >
+                  恢复默认
+                </Button>
+              </div>
+              <SettingsToggle
+                id="set-editor-full-width"
+                inputRef={fullWidthRef}
+                compact
+                defaultChecked={editorFullWidth}
+                title="铺满全宽"
+                description="看宽表格或大屏阅读时推荐"
+              />
+            </div>
+
+            <details className="set-fold">
+              <summary>高级：自定义 CSS 主题与样式</summary>
+              <div className="set-fold-body">
+                <div className="set-group">
+                  <h2>自定义 CSS 主题</h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <NativeSelect
+                      id="set-theme-select"
+                      ref={themeSelRef}
+                      defaultValue={settings.customThemeId || ""}
+                      aria-label="已安装主题"
+                      wrapperClassName="min-w-[160px]"
+                    >
+                      <NativeSelectOption value="">不使用外部主题</NativeSelectOption>
+                      {dialog.customThemes.map((theme) => (
+                        <NativeSelectOption key={theme.id} value={theme.id}>
+                          {theme.name}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                    <Button
+                      id="btn-theme-import"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleThemeImport()}
+                    >
+                      导入 .css
+                    </Button>
+                    <Button
+                      id="btn-theme-template"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleThemeCreateTemplate()}
+                    >
+                      新建示例模板
+                    </Button>
+                    <Button
+                      id="btn-theme-open"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleThemeExport(themeSelRef.current?.value)}
+                    >
+                      导出主题 .css
+                    </Button>
+                    <Button
+                      id="btn-theme-refresh"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleThemeRefresh()}
+                    >
+                      刷新
+                    </Button>
+                  </div>
+                  <p id="set-theme-hint" className={cn("muted-tip", dialog.themeHintLevel)}>
+                    {dialog.themeHintMessage}
+                  </p>
+                </div>
+
+                <div className="set-group">
+                  <h2>附加自定义 CSS</h2>
+                  <div
+                    className="flex flex-wrap gap-1.5"
+                    role="group"
+                    aria-label="插入常用 CSS 代码片段"
+                  >
+                    {CSS_SNIPPET_BUTTONS.map((btn) => (
+                      <Button
+                        key={btn.key}
+                        variant="outline"
+                        size="sm"
+                        className="css-snippet-btn h-6 px-2 text-[11px]"
+                        data-css-snippet={btn.key}
+                        onClick={() => {
+                          const ta = customCssRef.current;
+                          if (!ta) return;
+                          const next = insertCustomCssSnippet(btn.key, ta.value);
+                          if (next === null) return;
+                          ta.value = next;
+                          ta.focus();
+                          ta.scrollTop = ta.scrollHeight;
+                        }}
+                      >
+                        {btn.label}
+                      </Button>
+                    ))}
+                  </div>
+                  <Textarea
+                    id="set-custom-css"
+                    ref={customCssRef}
+                    className="css-editor min-h-[112px] font-mono text-xs"
+                    spellCheck={false}
+                    defaultValue={settings.customCss || ""}
+                    placeholder="在这里输入自定义样式，或点击上方按钮插入示例。"
+                  />
+                  <div className="set-actions">
+                    <p
+                      id="set-custom-css-status"
+                      className={cn("css-status muted-tip", dialog.cssStatusLevel)}
+                      role="status"
+                      aria-live="polite"
+                    >
+                      {dialog.cssStatusMessage}
+                    </p>
+                    <div className="set-actions-btns">
+                      <Button
+                        id="btn-custom-css-sample"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          const ta = customCssRef.current;
+                          if (!ta) return;
+                          const next = applySampleCustomCss(ta.value);
+                          if (next !== null) ta.value = next;
+                        }}
+                      >
+                        填入示例
+                      </Button>
+                      <Button
+                        id="btn-custom-css-clear"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          if (customCssRef.current) customCssRef.current.value = "";
+                          clearCustomCss();
+                        }}
+                      >
+                        清空 CSS
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </details>
+          </section>
         </section>
 
         <section
           id="set-pane-writing"
           className={cn("set-pane", dialog.tab !== "writing" && "hidden")}
         >
-          <div className="set-group wing-choice">
-            <span>沉浸两翼</span>
-            <ToggleGroup aria-label="沉浸两翼" className="w-fit">
-              <ToggleGroupItem
-                data-wing="mist"
-                active={wing === "mist"}
-                onClick={() => handleImmersiveWingChange("mist")}
-              >
-                晨雾
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                data-wing="desk"
-                active={wing === "desk"}
-                onClick={() => handleImmersiveWingChange("desk")}
-              >
-                书案
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-          <SettingsToggle
-            id="set-show-publish"
-            inputRef={showPublishRef}
-            defaultChecked={settings.showPublishButton !== false}
-            title="在顶栏显示「发布 / 导出」按钮"
-            description="隐藏后仍可按 Ctrl+Shift+C 或 Ctrl+K 随时打开发布工作台"
-          />
-          <SettingsToggle
-            id="set-show-reading-time"
-            inputRef={showReadingRef}
-            defaultChecked={settings.showReadingTime !== false}
-            title="在底栏显示预计阅读时间"
-          />
-          <SettingsToggle
-            id="set-soft-line-breaks"
-            inputRef={softBreaksRef}
-            defaultChecked={settings.softLineBreaks !== false}
-            title="单回车直接换行"
-            description="和 Typora 一样，段落里按一次回车就换行显示。关闭后按标准 Markdown 合并成一段。富文本里按 Shift+Enter 始终换行。"
-          />
-          <SettingsToggle
-            id="set-focus-mode"
-            inputRef={focusRef}
-            defaultChecked={focusMode}
-            title="专注模式"
-            description="只高亮当前段落，其余内容柔化淡出，打字时工具栏自动调暗"
-          />
-          <SettingsToggle
-            id="set-typewriter-mode"
-            inputRef={typewriterRef}
-            defaultChecked={typewriterMode}
-            title="打字机模式"
-            description="当前输入行始终保持在屏幕中央"
-          />
-          <SettingsToggle
-            id="set-sidebar"
-            inputRef={sidebarRef}
-            defaultChecked={sidebarOpen}
-            title="显示左侧边栏"
-            description="文件树 / 大纲 / 全文件夹搜索"
-          />
-          <SettingsToggle
-            id="set-auto-save"
-            inputRef={autoSaveRef}
-            defaultChecked={!autoSaveDisabled && settings.autoSave !== false}
-            disabled={autoSaveDisabled}
-            title="自动保存"
-            descriptionId="set-auto-save-hint"
-            description={
-              autoSaveDisabled
-                ? "设置读取失败，本次已暂停自动保存"
-                : "停笔 2 秒后自动保存，未命名文档只保留草稿"
-            }
-          />
-          <SettingsToggle
-            id="set-restore-session"
-            inputRef={restoreSessionRef}
-            defaultChecked={settings.restoreSession === true}
-            title="启动时恢复上次会话"
-            description="记住关闭前打开的文件夹与文档标签，下次启动自动回到上次位置"
-          />
+          <section className="set-section" aria-labelledby="set-sec-writing-env">
+            <h3 id="set-sec-writing-env" className="set-section-title">
+              编辑与阅读
+            </h3>
+            <div className="set-group wing-choice">
+              <span>沉浸两翼</span>
+              <ToggleGroup aria-label="沉浸两翼" className="w-fit">
+                <ToggleGroupItem
+                  data-wing="mist"
+                  active={wing === "mist"}
+                  onClick={() => handleImmersiveWingChange("mist")}
+                >
+                  晨雾
+                </ToggleGroupItem>
+                <ToggleGroupItem
+                  data-wing="desk"
+                  active={wing === "desk"}
+                  onClick={() => handleImmersiveWingChange("desk")}
+                >
+                  书案
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+            <SettingsToggle
+              id="set-show-publish"
+              inputRef={showPublishRef}
+              defaultChecked={settings.showPublishButton !== false}
+              title="在顶栏显示「发布 / 导出」按钮"
+              description="隐藏后仍可按 Ctrl+Shift+C 或 Ctrl+K 随时打开发布工作台"
+            />
+            <SettingsToggle
+              id="set-show-reading-time"
+              inputRef={showReadingRef}
+              defaultChecked={settings.showReadingTime !== false}
+              title="在底栏显示预计阅读时间"
+            />
+            <SettingsToggle
+              id="set-soft-line-breaks"
+              inputRef={softBreaksRef}
+              defaultChecked={settings.softLineBreaks !== false}
+              title="单回车直接换行"
+              description="和 Typora 一样，段落里按一次回车就换行显示。关闭后按标准 Markdown 合并成一段。富文本里按 Shift+Enter 始终换行。"
+            />
+            <p className="set-note">
+              专注模式、打字机模式与侧栏可在状态栏「写作偏好」或顶栏随时切换。
+            </p>
+          </section>
+
+          <section className="set-section" aria-labelledby="set-sec-startup">
+            <h3 id="set-sec-startup" className="set-section-title">
+              启动与关闭
+            </h3>
+            <SettingsToggle
+              id="set-launch-immersive"
+              inputRef={launchImmersiveRef}
+              defaultChecked={settings.launchImmersive === true}
+              title="启动时默认进入沉浸模式"
+              description="打开应用后直接隐藏顶栏、底栏与侧栏，按 F11 可随时退出沉浸"
+            />
+            <SettingsToggle
+              id="set-restore-session"
+              inputRef={restoreSessionRef}
+              defaultChecked={settings.restoreSession === true}
+              title="启动时恢复上次会话"
+              description="记住关闭前打开的文件夹与文档标签，下次启动自动回到上次位置"
+            />
+          </section>
+
+          <section className="set-section" aria-labelledby="set-sec-files">
+            <h3 id="set-sec-files" className="set-section-title">
+              文件与图片
+            </h3>
+            <SettingsToggle
+              id="set-auto-save"
+              inputRef={autoSaveRef}
+              defaultChecked={!autoSaveDisabled && settings.autoSave !== false}
+              disabled={autoSaveDisabled}
+              title="自动保存"
+              descriptionId="set-auto-save-hint"
+              description={
+                autoSaveDisabled
+                  ? "设置读取失败，本次已暂停自动保存"
+                  : "停笔 2 秒后自动保存，未命名文档只保留草稿"
+              }
+            />
+          </section>
           <div className="set-group">
             <h2 id="asset-dir-heading">图片保存目录</h2>
             <ToggleGroup aria-labelledby="asset-dir-heading" className="w-fit">

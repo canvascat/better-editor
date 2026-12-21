@@ -43,13 +43,9 @@ export interface SettingsDialogDeps {
   getEditorWidth: () => number;
   applyEditorWidth: (px: number, opts?: { fullWidth?: boolean; persist?: boolean }) => void;
   getDefaultEditorWidth: () => number;
-  // 模式与侧栏
+  // 沉浸两翼与启动偏好
   setImmersiveWing: (wing: "mist" | "desk") => void;
-  setFocusMode: (on: boolean) => void;
-  isFocusMode: () => boolean;
-  setTypewriterMode: (on: boolean) => void;
-  isTypewriterMode: () => boolean;
-  toggleSidebar: (force?: boolean) => void;
+  onLaunchImmersiveChange: (on: boolean) => void;
 }
 
 let deps: SettingsDialogDeps | null = null;
@@ -284,20 +280,12 @@ export function handleShowPublishChange(show: boolean): void {
   d().showToast(show ? "已显示顶栏「发布 / 导出」按钮" : "已隐藏顶栏「发布 / 导出」按钮");
 }
 
-export function handleFocusModeChange(on: boolean): void {
-  flushIfOpen(() => d().setFocusMode(on));
-}
-
-export function handleTypewriterModeChange(on: boolean): void {
-  flushIfOpen(() => d().setTypewriterMode(on));
-}
-
-export function handleSidebarChange(on: boolean): void {
-  flushIfOpen(() => d().toggleSidebar(on));
-}
-
 export function handleRestoreSessionChange(on: boolean): void {
   flushIfOpen(() => d().onRestoreSessionChange(on));
+}
+
+export function handleLaunchImmersiveChange(on: boolean): void {
+  flushIfOpen(() => d().onLaunchImmersiveChange(on));
 }
 
 export function handleAssetModeChange(mode: "per-doc" | "shared"): void {

@@ -93,6 +93,8 @@ export interface AppSettings {
   /** 首选深色皮肤（默认 midnight） */
   darkSkin?: SkinId;
   sidebar?: boolean;
+  /** 启动时默认进入沉浸模式 */
+  launchImmersive?: boolean;
   focusMode?: boolean;
   typewriterMode?: boolean;
   splitSyncScroll?: boolean;
