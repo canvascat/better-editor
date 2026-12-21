@@ -151,4 +151,29 @@ describe("App single-root shell", () => {
 
     expect(validateCustomCss("#root { display: none; }").level).toBe("warn");
   });
+
+  it("restores rich-text and preview defaults overridden by Tailwind Preflight", () => {
+    const css = readFileSync("src/styles/app.css", "utf8");
+    expect(css).toMatch(
+      /:is\(\.ProseMirror,\s*\.split-preview\)\s*:where\(h1,\s*h2,\s*h3,\s*h4,\s*h5,\s*h6\)\s*\{[\s\S]*?font-weight:\s*700;/,
+    );
+    expect(css).toMatch(
+      /:is\(\.ProseMirror,\s*\.split-preview\)\s*:where\(ul\)\s*\{\s*list-style-type:\s*disc;\s*\}/,
+    );
+    expect(css).toMatch(
+      /:is\(\.ProseMirror,\s*\.split-preview\)\s*:where\(ul ul\)\s*\{\s*list-style-type:\s*circle;\s*\}/,
+    );
+    expect(css).toMatch(
+      /:is\(\.ProseMirror,\s*\.split-preview\)\s*:where\(ul ul ul\)\s*\{\s*list-style-type:\s*square;\s*\}/,
+    );
+    expect(css).toMatch(
+      /:is\(\.ProseMirror,\s*\.split-preview\)\s*:where\(ol\)\s*\{\s*list-style-type:\s*decimal;\s*\}/,
+    );
+    expect(css).toMatch(
+      /:is\(\.ProseMirror,\s*\.split-preview\)\s*:where\(img\)\s*\{[\s\S]*?display:\s*inline-block;/,
+    );
+    expect(css).toMatch(/\.ProseMirror ul\[data-type="taskList"\]\s*\{\s*list-style:\s*none;/);
+    expect(css).toMatch(/\.pub-preview\s*:where\(ul\)\s*\{\s*list-style-type:\s*disc;\s*\}/);
+    expect(css).toMatch(/\.pub-preview\s*:where\(ol\)\s*\{\s*list-style-type:\s*decimal;\s*\}/);
+  });
 });

@@ -1106,7 +1106,7 @@ export async function buildPrintHtml(
   h2 { font-size: 1.42em; line-height: 1.35; margin: 1.2em 0 0.45em; }
   h3 { font-size: 1.16em; line-height: 1.4; margin: 1em 0 0.35em; }
   h4 { font-size: 1.02em; font-weight: 700; margin: 0.85em 0 0.3em; }
-  h1, h2, h3, h4, h5, h6 { break-after: avoid; page-break-after: avoid; }
+  h1, h2, h3, h4, h5, h6 { font-weight: 700; break-after: avoid; page-break-after: avoid; }
   p { margin: 0.55em 0; }
   a { color: #2563eb; text-decoration: none; }
   code { font-family: "JetBrains Mono", Consolas, Menlo, monospace; font-size: 0.88em; background: #f3f5fa; padding: 0.14em 0.4em; border-radius: 4px; color: #1e293b; }
@@ -1128,13 +1128,18 @@ export async function buildPrintHtml(
   th, td { overflow-wrap: anywhere; word-break: break-word; border: 1px solid #d4dbe4; padding: 7px 10px; text-align: left; vertical-align: top; }
   th { background: #f3f6fb; font-weight: 600; }
   ul, ol { padding-left: 1.55em; margin: 0.5em 0; }
+  ul { list-style-type: disc; }
+  ul ul { list-style-type: circle; }
+  ul ul ul { list-style-type: square; }
+  ol { list-style-type: decimal; }
+  li > ul, li > ol { margin: 0; }
   li { margin: 0.22em 0; }
   li > p { margin: 0.15em 0; }
   ul[data-type="taskList"] { list-style: none; padding-left: 0.2em; }
   ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: 7px; }
   ul[data-type="taskList"] li > div > p { margin: 0; }
   hr { border: 0; border-top: 1px solid #d4dbe4; margin: 1.4em 0; }
-  img { max-width: 100%; height: auto; border-radius: 6px; break-inside: avoid; }
+  img { display: inline-block; vertical-align: middle; max-width: 100%; height: auto; border-radius: 6px; break-inside: avoid; }
   .math-block { margin: 0.9em 0; padding: 10px 14px; background: #f8fafc; border-radius: 6px; text-align: center; break-inside: avoid; }
   /* 浅色语法高亮 */
   .hljs-comment, .hljs-quote { color: #6a737d; font-style: italic; }

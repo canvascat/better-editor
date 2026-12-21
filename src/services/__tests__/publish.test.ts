@@ -166,6 +166,9 @@ it("打印保留正文和源码公式，移除 HTML 编辑控件", async () => {
   expect(html).not.toContain("raw-html-edit");
   expect(html).toContain("table-layout: auto");
   expect(html).toContain("th, td { overflow-wrap: anywhere");
+  expect(html).toContain("list-style-type: disc");
+  expect(html).toContain("list-style-type: decimal");
+  expect(html).toContain("font-weight: 700");
   expect(await buildPrintHtml("", "$x$", null)).toContain('class="katex"');
 });
 
