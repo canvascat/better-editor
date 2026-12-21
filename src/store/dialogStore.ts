@@ -1,6 +1,8 @@
+import type { CustomThemeMeta } from "../services/bridge";
 import type { PublishPlatform, PublishThemeKey } from "../services/publish";
 import type { UpdateInfo } from "../services/updater";
 import type { SkinId } from "../styles/skins";
+import type { SettingsTab } from "../ui/types";
 import { createStore } from "./createStore";
 
 export interface ConfirmDialogOptions {
@@ -75,6 +77,21 @@ export interface PublishDialogState {
   openSeq: number;
 }
 
+export type CssStatusLevel = "ok" | "warn" | "error";
+
+export interface SettingsDialogState {
+  open: boolean;
+  tab: SettingsTab;
+  appVersion: string;
+  customThemes: CustomThemeMeta[];
+  cssStatusLevel: CssStatusLevel;
+  cssStatusMessage: string;
+  themeHintLevel: CssStatusLevel;
+  themeHintMessage: string;
+  openSeq: number;
+  customCssResetSeq: number;
+}
+
 export interface CmdPaletteState {
   open: boolean;
   initialQuery: string;
@@ -97,6 +114,7 @@ export interface DialogState {
   history: HistoryDialogState;
   cmd: CmdPaletteState;
   publish: PublishDialogState;
+  settings: SettingsDialogState;
 }
 
 function createInitialDialogState(): DialogState {
@@ -148,6 +166,18 @@ function createInitialDialogState(): DialogState {
       cardAuthor: "",
       cardSkin: "porcelain",
       openSeq: 0,
+    },
+    settings: {
+      open: false,
+      tab: "appearance",
+      appVersion: "",
+      customThemes: [],
+      cssStatusLevel: "ok",
+      cssStatusMessage: "输入后防抖 220ms 实时生效并保存；写坏了可按 Ctrl+Alt+Shift+0 一键重置",
+      themeHintLevel: "ok",
+      themeHintMessage: "主题叠加在当前基础皮肤之上，可随时切回内置皮肤。",
+      openSeq: 0,
+      customCssResetSeq: 0,
     },
   };
 }
@@ -262,13 +292,25 @@ export function closePublishDialogState(): void {
   }));
 }
 
+export function setSettingsDialogState(patch: Partial<SettingsDialogState>): void {
+  dialogStore.setState((state) => ({
+    settings: { ...state.settings, ...patch },
+  }));
+}
+
+export function closeSettingsDialogState(): void {
+  dialogStore.setState((state) => ({
+    settings: { ...state.settings, open: false },
+  }));
+}
+
 export function isConfirmOrInputDialogOpen(): boolean {
   const { confirm, input } = dialogStore.getState();
   return Boolean(confirm || input);
 }
 
 export function hasOpenModalDialog(): boolean {
-  const { confirm, input, helpOpen, update, progress, conflict, history, cmd, publish } =
+  const { confirm, input, helpOpen, update, progress, conflict, history, cmd, publish, settings } =
     dialogStore.getState();
   if (
     confirm ||
@@ -279,7 +321,8 @@ export function hasOpenModalDialog(): boolean {
     conflict.open ||
     history.open ||
     cmd.open ||
-    publish.open
+    publish.open ||
+    settings.open
   ) {
     return true;
   }

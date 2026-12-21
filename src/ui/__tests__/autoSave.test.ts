@@ -129,9 +129,15 @@ async function boot(
     click(`confirm-btn-${options.draftChoice ?? "primary"}`);
   }
   await vi.waitFor(() => expect(win.__blueV1).toBeTruthy());
+  const { unmountAppDialogs } = await import("../../components/mountAppDialogs");
+  const { dialogStore } = await import("../../store/dialogStore");
   const app = win.__blueV1!;
   app.editor.editor.view.setProps({ handleScrollToSelection: () => true });
-  cleanup.push(() => app.editor.destroy());
+  cleanup.push(() => {
+    unmountAppDialogs();
+    dialogStore.reset();
+    app.editor.destroy();
+  });
   vi.useFakeTimers();
   return { app, bridge, updater, write, read, draft, clear, snap, destroy, exit, external };
 }
@@ -909,12 +915,15 @@ it("关闭用退出保存，销毁窗口失败后恢复编辑和计时", async (
   expect(["stat-read", "stat-read-sep"].every((id) => el(id).classList.contains("hidden"))).toBe(
     true,
   );
+  const { openSettingsDialog, closeSettingsDialog } = await import("../settingsDialog");
+  await openSettingsDialog("writing");
   const box = el("set-show-reading-time") as HTMLInputElement;
   box.checked = true;
   box.dispatchEvent(new Event("change"));
   expect(["stat-read", "stat-read-sep"].some((id) => el(id).classList.contains("hidden"))).toBe(
     false,
   );
+  closeSettingsDialog();
   destroy.mockRejectedValueOnce("失败");
   click("btn-source");
   edit("关闭");

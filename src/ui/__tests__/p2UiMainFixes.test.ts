@@ -164,7 +164,8 @@ describe("M6 至 M10 设置与皮肤", () => {
     "设置中放行 %s 急救键，输入法和保存快捷键仍受保护",
     async (mod) => {
       const { getPrefs, saveSettings } = await boot({ customCss: "body{color:red}" });
-      $<HTMLDialogElement>("settings-dialog").showModal();
+      const { openSettingsDialog } = await import("../settingsDialog");
+      await openSettingsDialog();
       const press = (args: KeyboardEventInit) =>
         $("set-custom-css").dispatchEvent(
           new KeyboardEvent("keydown", {
@@ -190,6 +191,8 @@ describe("M6 至 M10 设置与皮肤", () => {
   it("浅色下选深色首选，再反向选择，两套偏好和下拉框始终一致", async () => {
     const { getPrefs, saveSettings } = await boot({ themeMode: "light", skin: "porcelain" });
     const skin = await import("../skinEngine");
+    const { openSettingsDialog } = await import("../settingsDialog");
+    await openSettingsDialog();
     for (const [tone, id, before] of [
       ["dark", "dusk", "porcelain"],
       ["light", "paper", "dusk"],
@@ -238,6 +241,8 @@ describe("M6 至 M10 设置与皮肤", () => {
   it.each(["成功", "失败"])("先选的主题保存较慢，返回%s也不能改动新选择", async (result) => {
     const { saveSettings, getPrefs } = await boot();
     const skin = await import("../skinEngine");
+    const { openSettingsDialog } = await import("../settingsDialog");
+    await openSettingsDialog();
     const saving = pending<void>();
     saveSettings.mockReturnValueOnce(saving.promise);
     const first = skin.activateCustomTheme("a");
@@ -258,6 +263,8 @@ describe("M6 至 M10 设置与皮肤", () => {
     async (action) => {
       const { readTheme, saveSettings, getPrefs } = await boot();
       const skin = await import("../skinEngine");
+      const { openSettingsDialog } = await import("../settingsDialog");
+      await openSettingsDialog();
       const old = pending<string>();
       readTheme.mockReturnValueOnce(old.promise);
       const first = skin.activateCustomTheme("a");

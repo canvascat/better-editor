@@ -1,0 +1,235 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { bridge } from "@/services/bridge";
+import { dialogStore, hasOpenModalDialog, settingsStore, viewStore } from "@/store";
+import {
+  closeSettingsDialog,
+  initSettingsDialog,
+  openSettingsDialog,
+  setCachedAppVersion,
+} from "@/ui/settingsDialog";
+import { flushReactUpdate } from "@/ui/reactMount";
+import { initSkinEngine } from "@/ui/skinEngine";
+import { unmountAppDialogs } from "../mountAppDialogs";
+
+function setupSettings() {
+  const showToast = vi.fn();
+  const applyEditorFontSize = vi.fn((size: number) => {
+    settingsStore.setState((s) => ({
+      editorFontSize: size,
+      settings: { ...s.settings, editorFontSize: size },
+    }));
+  });
+  const resetEditorFontSize = vi.fn(() => applyEditorFontSize(15.5));
+  const applyEditorLineHeight = vi.fn((lh: number) => {
+    settingsStore.setState((s) => ({
+      editorLineHeight: lh,
+      settings: { ...s.settings, editorLineHeight: lh },
+    }));
+  });
+  const applyEditorWidth = vi.fn((px: number, opts?: { fullWidth?: boolean }) => {
+    settingsStore.setState((s) => ({
+      editorWidth: px,
+      editorFullWidth: opts?.fullWidth ?? s.editorFullWidth,
+      settings: {
+        ...s.settings,
+        editorWidth: px,
+        editorFullWidth: opts?.fullWidth ?? s.editorFullWidth,
+      },
+    }));
+  });
+  const setFocusMode = vi.fn((on: boolean) => viewStore.setState({ focusMode: on }));
+  const setTypewriterMode = vi.fn((on: boolean) => viewStore.setState({ typewriterMode: on }));
+  const toggleSidebar = vi.fn((force?: boolean) =>
+    viewStore.setState((s) => ({ sidebarOpen: force ?? !s.sidebarOpen })),
+  );
+  const setImmersiveWing = vi.fn((wing: "mist" | "desk") =>
+    settingsStore.setState((s) => ({ settings: { ...s.settings, immersiveWing: wing } })),
+  );
+
+  initSkinEngine({
+    getSettings: () => settingsStore.getState().settings,
+    patchSettings: (patch) =>
+      settingsStore.setState((s) => ({ settings: { ...s.settings, ...patch } })),
+    showToast,
+  });
+  initSettingsDialog({
+    getSettings: () => settingsStore.getState().settings,
+    patchSettings: (patch) =>
+      settingsStore.setState((s) => ({ settings: { ...s.settings, ...patch } })),
+    onAutoSaveChange: vi.fn(),
+    onRestoreSessionChange: vi.fn(),
+    showToast,
+    getEditorFontSize: () => settingsStore.getState().editorFontSize,
+    applyEditorFontSize,
+    resetEditorFontSize,
+    formatFontSizeLabel: (size) => (Number.isInteger(size) ? String(size) : size.toFixed(1)),
+    getEditorLineHeight: () => settingsStore.getState().editorLineHeight,
+    applyEditorLineHeight,
+    getEditorWidth: () => settingsStore.getState().editorWidth,
+    applyEditorWidth,
+    getDefaultEditorWidth: () => 780,
+    setImmersiveWing,
+    setFocusMode,
+    isFocusMode: () => viewStore.getState().focusMode,
+    setTypewriterMode,
+    isTypewriterMode: () => viewStore.getState().typewriterMode,
+    toggleSidebar,
+  });
+  vi.spyOn(bridge, "settingsSet").mockResolvedValue(undefined);
+  vi.spyOn(bridge, "getAppVersion").mockResolvedValue("1.9.0");
+  return {
+    showToast,
+    applyEditorFontSize,
+    resetEditorFontSize,
+    applyEditorLineHeight,
+    applyEditorWidth,
+  };
+}
+
+beforeEach(() => {
+  dialogStore.reset();
+  settingsStore.reset();
+  viewStore.reset();
+  setCachedAppVersion("");
+  document.documentElement.dataset.skin = "porcelain";
+  vi.stubGlobal("matchMedia", () =>
+    Object.assign(new EventTarget(), {
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
+  );
+});
+
+afterEach(() => {
+  closeSettingsDialog();
+  unmountAppDialogs();
+  dialogStore.reset();
+  document.getElementById("app-dialogs-root")?.remove();
+  document
+    .querySelectorAll("#blue-custom-theme-style, #blue-custom-css-style")
+    .forEach((el) => el.remove());
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("SettingsDialog (React + shadcn/ui)", () => {
+  it("opens on requested tab, switches tabs, and displays fetched version", async () => {
+    setupSettings();
+    await openSettingsDialog("about");
+    expect(document.getElementById("set-pane-about")?.classList.contains("hidden")).toBe(false);
+    expect(document.getElementById("set-pane-appearance")?.classList.contains("hidden")).toBe(true);
+    expect(document.getElementById("set-version")?.textContent).toBe("v1.9.0");
+    expect(hasOpenModalDialog()).toBe(true);
+
+    flushReactUpdate(() => {
+      document.querySelector<HTMLButtonElement>('[data-set="writing"]')!.click();
+    });
+    expect(document.getElementById("set-pane-writing")?.classList.contains("hidden")).toBe(false);
+    expect(document.getElementById("set-pane-about")?.classList.contains("hidden")).toBe(true);
+  });
+
+  it("applies skin cards and toggles follow-system mode and preferred selects", async () => {
+    setupSettings();
+    await openSettingsDialog("appearance");
+
+    flushReactUpdate(() => {
+      document.querySelector<HTMLButtonElement>('[data-skin-card="paper"]')!.click();
+    });
+    expect(document.documentElement.dataset.skin).toBe("paper");
+    expect(settingsStore.getState().settings.skin).toBe("paper");
+
+    const followBox = document.getElementById("set-theme-follow-system") as HTMLInputElement;
+    followBox.checked = true;
+    followBox.dispatchEvent(new Event("change"));
+    expect(settingsStore.getState().settings.themeMode).toBe("system");
+
+    const darkSel = document.getElementById("set-dark-skin") as HTMLSelectElement;
+    darkSel.value = "dusk";
+    darkSel.dispatchEvent(new Event("change"));
+    expect(settingsStore.getState().settings.darkSkin).toBe("dusk");
+  });
+
+  it("updates font size, line height presets, and editor width/full-width", async () => {
+    const { applyEditorFontSize, resetEditorFontSize, applyEditorLineHeight, applyEditorWidth } =
+      setupSettings();
+    await openSettingsDialog("appearance");
+
+    const fontRange = document.getElementById("set-font-size") as HTMLInputElement;
+    fontRange.value = "18";
+    fontRange.dispatchEvent(new Event("input"));
+    expect(applyEditorFontSize).toHaveBeenCalledWith(18, { toast: false });
+    expect(document.getElementById("set-font-size-val")?.textContent).toBe("18");
+
+    document.getElementById("btn-font-size-reset")!.click();
+    expect(resetEditorFontSize).toHaveBeenCalledOnce();
+
+    document.querySelector<HTMLButtonElement>('[data-set-lh="2"]')!.click();
+    expect(applyEditorLineHeight).toHaveBeenCalledWith(2, { toast: false });
+
+    const fullBox = document.getElementById("set-editor-full-width") as HTMLInputElement;
+    fullBox.checked = true;
+    fullBox.dispatchEvent(new Event("change"));
+    expect(applyEditorWidth).toHaveBeenCalledWith(780, { fullWidth: true });
+    expect(document.getElementById("set-editor-width-val")?.textContent).toBe("全宽");
+    expect((document.getElementById("set-editor-width") as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("handles custom CSS snippets, sample fill, clear, and error status", async () => {
+    vi.useFakeTimers();
+    setupSettings();
+    await openSettingsDialog("appearance");
+
+    const ta = document.getElementById("set-custom-css") as HTMLTextAreaElement;
+    document.getElementById("btn-custom-css-sample")!.click();
+    expect(ta.value).toContain("--ui-accent");
+
+    document.querySelector<HTMLButtonElement>('[data-css-snippet="bg"]')!.click();
+    expect(ta.value).toContain("--ui-bg: #f6f8fb;");
+
+    ta.value = "body { color: red;";
+    ta.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(250);
+    const status = document.getElementById("set-custom-css-status")!;
+    expect(status.classList.contains("error")).toBe(true);
+    expect(status.textContent).toContain("花括号不匹配");
+
+    document.getElementById("btn-custom-css-clear")!.click();
+    expect(ta.value).toBe("");
+    expect(status.classList.contains("ok")).toBe(true);
+  });
+
+  it("toggles asset dir mode and validates shared folder name", async () => {
+    setupSettings();
+    await openSettingsDialog("writing");
+
+    const sharedBox = document.getElementById("set-asset-shared")!;
+    expect(sharedBox.classList.contains("hidden")).toBe(true);
+
+    document.querySelector<HTMLButtonElement>('[data-asset-mode="shared"]')!.click();
+    expect(sharedBox.classList.contains("hidden")).toBe(false);
+
+    const nameInput = document.getElementById("set-asset-name") as HTMLInputElement;
+    nameInput.value = "bad/name";
+    nameInput.dispatchEvent(new Event("input"));
+    expect(nameInput.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById("set-asset-error")?.textContent).toContain("不能含路径符号");
+
+    nameInput.value = "images";
+    nameInput.dispatchEvent(new Event("change"));
+    expect(nameInput.getAttribute("aria-invalid")).toBe("false");
+    expect(settingsStore.getState().settings.assetDirName).toBe("images");
+  });
+
+  it("closes cleanly and updates hasOpenModalDialog()", async () => {
+    setupSettings();
+    await openSettingsDialog("appearance");
+    expect(dialogStore.getState().settings.open).toBe(true);
+
+    closeSettingsDialog();
+    expect(dialogStore.getState().settings.open).toBe(false);
+    expect(hasOpenModalDialog()).toBe(false);
+    expect(document.getElementById("settings-dialog")).toBeNull();
+  });
+});

@@ -6,6 +6,7 @@ import { HistoryDialog } from "./HistoryDialog";
 import { InputDialog } from "./InputDialog";
 import { ProgressDialog } from "./ProgressDialog";
 import { PublishDialog } from "./PublishDialog";
+import { SettingsDialog } from "./SettingsDialog";
 import { UpdateDialog } from "./UpdateDialog";
 
 export function AppDialogs() {
@@ -13,6 +14,7 @@ export function AppDialogs() {
     <>
       <CommandPalette />
       <PublishDialog />
+      <SettingsDialog />
       <HistoryDialog />
       <ConflictDialog />
       <ProgressDialog />

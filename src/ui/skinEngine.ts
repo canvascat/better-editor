@@ -1,6 +1,7 @@
 // 皮肤引擎：6 套内置皮肤、明暗模式、自定义 CSS 与外部主题、原生顶栏采色
 
 import { bridge, type AppSettings, type CustomThemeMeta } from "../services/bridge";
+import { dialogStore, setSettingsDialogState } from "../store/dialogStore";
 import {
   DEFAULT_DARK_SKIN,
   DEFAULT_LIGHT_SKIN,
@@ -12,6 +13,7 @@ import {
 } from "../styles/skins";
 import { iconSvg } from "../utils/icons";
 import { $ } from "./dom";
+import { flushReactUpdate } from "./reactMount";
 
 export interface SkinEngineDeps {
   /** 设置状态读取与可选不可变更新回调 */
@@ -27,9 +29,19 @@ function d(): SkinEngineDeps {
   return deps;
 }
 
+function flushIfSettingsOpen(fn: () => void): void {
+  if (dialogStore.getState().settings.open) {
+    flushReactUpdate(fn);
+  } else {
+    fn();
+  }
+}
+
 function writeSettings(patch: Partial<AppSettings>): void {
-  if (d().patchSettings) d().patchSettings!(patch);
-  else Object.assign(d().getSettings(), patch);
+  flushIfSettingsOpen(() => {
+    if (d().patchSettings) d().patchSettings!(patch);
+    else Object.assign(d().getSettings(), patch);
+  });
 }
 
 export function initSkinEngine(next: SkinEngineDeps): void {
@@ -43,9 +55,10 @@ export interface CssCheck {
   message: string;
 }
 
-const DEFAULT_CSS_STATUS = "输入后防抖 220ms 实时生效并保存；写坏了可按 Ctrl+Alt+Shift+0 一键重置";
-const DEFAULT_THEME_HINT = "主题叠加在当前基础皮肤之上，可随时切回内置皮肤。";
-const SAMPLE_CUSTOM_CSS = `/* 示例：主色、背景与正文行高，可随手改数值 */
+export const DEFAULT_CSS_STATUS =
+  "输入后防抖 220ms 实时生效并保存；写坏了可按 Ctrl+Alt+Shift+0 一键重置";
+export const DEFAULT_THEME_HINT = "主题叠加在当前基础皮肤之上，可随时切回内置皮肤。";
+export const SAMPLE_CUSTOM_CSS = `/* 示例：主色、背景与正文行高，可随手改数值 */
 :root {
   --ui-accent: #1f7a5c;
   --ui-bg: #fbfcfd;
@@ -54,7 +67,7 @@ const SAMPLE_CUSTOM_CSS = `/* 示例：主色、背景与正文行高，可随�
   line-height: 1.9;
 }
 `;
-const CSS_SNIPPETS: Record<string, string> = {
+export const CSS_SNIPPETS: Record<string, string> = {
   accent: `/* 自定义强调色 */
 :root {
   --ui-accent: #1f7a5c;
@@ -263,14 +276,6 @@ function syncThemeToggleBtn(isDarkOverride?: boolean): void {
   btn.setAttribute("aria-label", label);
 }
 
-function syncSettingsSkinCards(): void {
-  const settings = d().getSettings();
-  const activeSkin = migrateSkinId(document.documentElement.dataset.skin || settings.skin);
-  document.querySelectorAll<HTMLElement>(".skin-card").forEach((btn) => {
-    btn.classList.toggle("active", !settings.customThemeId && btn.dataset.skinCard === activeSkin);
-  });
-}
-
 export function syncSkinUi(): void {
   const settings = d().getSettings();
   const activeSkin = migrateSkinId(document.documentElement.dataset.skin || settings.skin);
@@ -298,14 +303,6 @@ export function syncSkinUi(): void {
       btn.classList.toggle("active", isCur);
       btn.querySelector(".skin-custom-check")?.classList.toggle("hidden", !isCur);
     });
-
-  syncSettingsSkinCards();
-  const followBox = document.getElementById("set-theme-follow-system") as HTMLInputElement | null;
-  if (followBox) followBox.checked = currentThemeMode === "system";
-  const lightSel = document.getElementById("set-light-skin") as HTMLSelectElement | null;
-  if (lightSel) lightSel.value = currentLightSkin;
-  const darkSel = document.getElementById("set-dark-skin") as HTMLSelectElement | null;
-  if (darkSel) darkSel.value = currentDarkSkin;
 
   if (!activeCustom) syncThemeToggleBtn(meta.tone === "dark");
 }
@@ -531,8 +528,6 @@ export function applySkin(
     patch.customThemeId = "";
     removeStyleById("blue-custom-theme-style");
     setThemeHint(DEFAULT_THEME_HINT, "ok");
-    const sel = document.getElementById("set-theme-select") as HTMLSelectElement | null;
-    if (sel) sel.value = "";
   }
   writeSettings(patch);
 
@@ -609,19 +604,16 @@ function removeStyleById(id: string): void {
 }
 
 export function setCssStatus(check: CssCheck): void {
-  const el = document.getElementById("set-custom-css-status");
-  if (!el) return;
-  el.classList.remove("ok", "warn", "error");
-  el.textContent = check.level === "ok" ? DEFAULT_CSS_STATUS : check.message;
-  el.classList.add(check.level);
+  const message = check.level === "ok" ? DEFAULT_CSS_STATUS : check.message;
+  flushIfSettingsOpen(() => {
+    setSettingsDialogState({ cssStatusLevel: check.level, cssStatusMessage: message });
+  });
 }
 
 function setThemeHint(message: string, level: CssCheckLevel = "ok"): void {
-  const el = document.getElementById("set-theme-hint");
-  if (!el) return;
-  el.classList.remove("ok", "warn", "error");
-  el.textContent = message;
-  el.classList.add(level);
+  flushIfSettingsOpen(() => {
+    setSettingsDialogState({ themeHintLevel: level, themeHintMessage: message });
+  });
 }
 
 function setCustomThemeCss(css: string): void {
@@ -668,8 +660,6 @@ export function clearCustomTheme(persist = true): void {
   removeStyleById("blue-custom-theme-style");
   setThemeHint(DEFAULT_THEME_HINT, "ok");
   if (persist) void bridge.settingsSet({ customThemeId: "" });
-  const sel = document.getElementById("set-theme-select") as HTMLSelectElement | null;
-  if (sel) sel.value = "";
   if (skinPopoverOpen) skinPopoverCommittedSnap = captureAppearanceSnapshot();
   syncSkinUi();
   scheduleSyncWindowChrome();
@@ -701,8 +691,6 @@ export async function activateCustomTheme(id: string, persist = true): Promise<b
     if (skinPopoverOpen) skinPopoverCommittedSnap = captureAppearanceSnapshot();
     if (persist) await bridge.settingsSet({ customThemeId: id });
     if (selection !== themeSelection) return false;
-    const sel = document.getElementById("set-theme-select") as HTMLSelectElement | null;
-    if (sel) sel.value = id;
     syncSkinUi();
     return true;
   } catch (err) {
@@ -723,12 +711,13 @@ export function resetCustomAppearance(): void {
   writeSettings({ customThemeId: "", customCss: "" });
   removeStyleById("blue-custom-theme-style");
   removeStyleById("blue-custom-css-style");
-  const ta = document.getElementById("set-custom-css") as HTMLTextAreaElement | null;
-  if (ta) ta.value = "";
-  const sel = document.getElementById("set-theme-select") as HTMLSelectElement | null;
-  if (sel) sel.value = "";
   if (customCssTimer !== null) window.clearTimeout(customCssTimer);
   customCssTimer = null;
+  flushIfSettingsOpen(() => {
+    setSettingsDialogState({
+      customCssResetSeq: dialogStore.getState().settings.customCssResetSeq + 1,
+    });
+  });
   setCssStatus({ level: "ok", message: "" });
   setThemeHint(DEFAULT_THEME_HINT, "ok");
   void bridge.settingsSet({ customThemeId: "", customCss: "" });
@@ -807,21 +796,9 @@ function renderSkinPopoverContents(): void {
 }
 
 export function renderSettingsThemeOptions(): void {
-  const settings = d().getSettings();
-  const sel = $<HTMLSelectElement>("set-theme-select");
-  if (!sel) return;
-  sel.innerHTML = "";
-  const none = document.createElement("option");
-  none.value = "";
-  none.textContent = "不使用外部主题";
-  sel.appendChild(none);
-  for (const theme of customThemes) {
-    const opt = document.createElement("option");
-    opt.value = theme.id;
-    opt.textContent = theme.name;
-    sel.appendChild(opt);
-  }
-  sel.value = settings.customThemeId || "";
+  flushIfSettingsOpen(() => {
+    setSettingsDialogState({ customThemes: [...customThemes] });
+  });
 }
 
 export async function refreshCustomThemes(): Promise<void> {
@@ -917,60 +894,53 @@ export function bindSkinControls(): void {
 /** 顶栏「发布 / 导出」按钮显隐：隐藏只影响入口，快捷键与命令面板照常可用 */
 export function applyShowPublishButton(show: boolean, persist = true): void {
   writeSettings({ showPublishButton: show });
-  $("btn-publish").classList.toggle("hidden", !show);
-  const box = $<HTMLInputElement>("set-show-publish");
-  if (box) box.checked = show;
+  document.getElementById("btn-publish")?.classList.toggle("hidden", !show);
   if (persist) void bridge.settingsSet({ showPublishButton: show });
 }
 
-/** 设置中心里的自定义 CSS 片段、示例与清空按钮 */
-export function bindCustomCssControls(): void {
-  document.querySelectorAll<HTMLElement>(".css-snippets [data-css-snippet]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const key = btn.dataset.cssSnippet || "";
-      const snippet = CSS_SNIPPETS[key];
-      if (!snippet) return;
-      const ta = $<HTMLTextAreaElement>("set-custom-css");
-      const prev = ta.value.trimEnd();
-      ta.value = prev ? `${prev}\n\n${snippet}\n` : `${snippet}\n`;
-      if (customCssTimer !== null) {
-        window.clearTimeout(customCssTimer);
-        customCssTimer = null;
-      }
-      applyCustomCss(ta.value);
-      ta.focus();
-      ta.scrollTop = ta.scrollHeight;
-      d().showToast("已追加 CSS 片段并生效");
-    });
-  });
-  $<HTMLTextAreaElement>("set-custom-css").addEventListener("input", (e) => {
-    const css = (e.target as HTMLTextAreaElement).value;
-    if (customCssTimer !== null) window.clearTimeout(customCssTimer);
-    customCssTimer = window.setTimeout(() => {
-      customCssTimer = null;
-      applyCustomCss(css);
-    }, 220);
-  });
-  $("btn-custom-css-sample").addEventListener("click", () => {
-    const ta = $<HTMLTextAreaElement>("set-custom-css");
-    if (ta.value.trim()) {
-      d().showToast("当前已有自定义 CSS，请先清空后再填入示例");
-      return;
-    }
-    if (customCssTimer !== null) window.clearTimeout(customCssTimer);
+export function scheduleCustomCssInput(css: string): void {
+  if (customCssTimer !== null) window.clearTimeout(customCssTimer);
+  customCssTimer = window.setTimeout(() => {
     customCssTimer = null;
-    ta.value = SAMPLE_CUSTOM_CSS;
-    applyCustomCss(SAMPLE_CUSTOM_CSS);
-  });
-  $("btn-custom-css-clear").addEventListener("click", () => {
-    if (customCssTimer !== null) window.clearTimeout(customCssTimer);
-    customCssTimer = null;
-    $<HTMLTextAreaElement>("set-custom-css").value = "";
-    applyCustomCss("");
-    setCssStatus({ level: "ok", message: "" });
-    d().showToast("已清空附加自定义 CSS");
-  });
+    applyCustomCss(css);
+  }, 220);
 }
+
+export function insertCustomCssSnippet(key: string, currentCss: string): string | null {
+  const snippet = CSS_SNIPPETS[key];
+  if (!snippet) return null;
+  const prev = currentCss.trimEnd();
+  const next = prev ? `${prev}\n\n${snippet}\n` : `${snippet}\n`;
+  if (customCssTimer !== null) {
+    window.clearTimeout(customCssTimer);
+    customCssTimer = null;
+  }
+  applyCustomCss(next);
+  d().showToast("已追加 CSS 片段并生效");
+  return next;
+}
+
+export function applySampleCustomCss(currentCss: string): string | null {
+  if (currentCss.trim()) {
+    d().showToast("当前已有自定义 CSS，请先清空后再填入示例");
+    return null;
+  }
+  if (customCssTimer !== null) window.clearTimeout(customCssTimer);
+  customCssTimer = null;
+  applyCustomCss(SAMPLE_CUSTOM_CSS);
+  return SAMPLE_CUSTOM_CSS;
+}
+
+export function clearCustomCss(): void {
+  if (customCssTimer !== null) window.clearTimeout(customCssTimer);
+  customCssTimer = null;
+  applyCustomCss("");
+  setCssStatus({ level: "ok", message: "" });
+  d().showToast("已清空附加自定义 CSS");
+}
+
+/** 保持兼容的初始化入口（自定义 CSS 交互已迁入 SettingsDialog React 组件） */
+export function bindCustomCssControls(): void {}
 
 /** 启动时恢复整套外观：皮肤、明暗、外部主题与内联 CSS */
 export async function bootstrapAppearance(): Promise<void> {
@@ -990,6 +960,11 @@ export async function bootstrapAppearance(): Promise<void> {
         ? currentDarkSkin
         : currentLightSkin
       : migratedSkin;
+  writeSettings({
+    lightSkin: currentLightSkin,
+    darkSkin: currentDarkSkin,
+    themeMode: currentThemeMode,
+  });
 
   await refreshCustomThemes();
   applySkin(initialSkin, { persist: false, clearCustom: false, preserveMode: true });

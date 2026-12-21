@@ -59,7 +59,7 @@ export function deferToDialog(e: KeyboardEvent): boolean {
     e.altKey &&
     e.shiftKey &&
     (e.code === "Digit0" || e.key === "0") &&
-    document.querySelector("#settings-dialog[open]")
+    document.querySelector('#settings-dialog[open], #settings-dialog[data-state="open"]')
   )
     return false;
   if (

@@ -797,8 +797,6 @@ function setFocusMode(on: boolean): void {
   if (!on) clearTypingState();
   patchSettings({ focusMode: on });
   $("btn-focus").setAttribute("aria-checked", String(on));
-  const box = $<HTMLInputElement>("set-focus-mode");
-  if (box) box.checked = on;
   blueEd.refreshFocusBlock();
   void bridge.settingsSet({ focusMode: on });
 }
@@ -808,8 +806,6 @@ function setTypewriterMode(on: boolean): void {
   document.body.classList.toggle("typewriter-mode", on);
   patchSettings({ typewriterMode: on });
   $("btn-typewriter").setAttribute("aria-checked", String(on));
-  const box = $<HTMLInputElement>("set-typewriter-mode");
-  if (box) box.checked = on;
   blueEd.refreshFocusBlock();
   void bridge.settingsSet({ typewriterMode: on });
 }
@@ -840,9 +836,6 @@ function applyEditorLineHeight(
   document.querySelectorAll<HTMLElement>("#width-popover [data-line-height]").forEach((btn) => {
     btn.classList.toggle("active", Math.abs(Number(btn.dataset.lineHeight) - clamped) < 0.005);
   });
-  document.querySelectorAll<HTMLElement>("[data-set-lh]").forEach((btn) => {
-    btn.classList.toggle("active", Math.abs(Number(btn.dataset.setLh) - clamped) < 0.005);
-  });
 
   if (persist) {
     if (lineHeightSaveTimer !== null) window.clearTimeout(lineHeightSaveTimer);
@@ -871,11 +864,7 @@ function applyEditorFontSize(
   const { persist = true, toast = true, isReset = false } = opts;
   const { next, changed } = setEditorFontSize(size);
   document.documentElement.style.setProperty("--editor-font-size", `${next}px`);
-  const range = document.getElementById("set-font-size") as HTMLInputElement | null;
-  if (range) range.value = String(next);
   const labelText = formatFontSizeLabel(next);
-  const labelEl = document.getElementById("set-font-size-val");
-  if (labelEl) labelEl.textContent = labelText;
   const popFontVal = document.getElementById("pop-font-val");
   if (popFontVal) popFontVal.textContent = labelText;
 
@@ -921,17 +910,10 @@ function applyEditorWidth(px: number, opts: { persist?: boolean; fullWidth?: boo
   document.documentElement.style.setProperty("--editor-max-width", `${next}px`);
   document.body.classList.toggle("editor-full-width", nextFullWidth);
 
-  const range = document.getElementById("set-editor-width") as HTMLInputElement | null;
-  if (range) {
-    range.value = String(next);
-    range.disabled = nextFullWidth;
-  }
   const preset = document.querySelector<HTMLElement>(`.width-preset[data-width-preset="${next}"]`);
   const label = nextFullWidth ? "全宽" : preset?.textContent.trim() || "自定义";
-  $("set-editor-width-val").textContent = $("pop-editor-width-val").textContent = label;
+  $("pop-editor-width-val").textContent = label;
   $("pop-full-width").setAttribute("aria-pressed", String(nextFullWidth));
-  const box = document.getElementById("set-editor-full-width") as HTMLInputElement | null;
-  if (box) box.checked = nextFullWidth;
 
   $<HTMLInputElement>("pop-editor-width").value = String(next);
   document.querySelectorAll<HTMLElement>(".width-preset[data-width-preset]").forEach((btn) => {
@@ -1069,8 +1051,6 @@ function toggleSidebar(force?: boolean, persist = true): void {
   sb.classList.toggle("hidden", !next);
   $("btn-sidebar").classList.toggle("active", next);
   refreshLayout();
-  const box = $<HTMLInputElement>("set-sidebar");
-  if (box) box.checked = next;
   if (persist) {
     patchSettings({ sidebar: next });
     void bridge.settingsSet({ sidebar: next });
