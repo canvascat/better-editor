@@ -2,6 +2,7 @@
 
 import "katex/dist/katex.min.css";
 import "./styles/themes.css";
+import "./styles/shadcn.css";
 import "./styles/app.css";
 
 import { createBlueEditor } from "./editor/createEditor";
@@ -35,7 +36,8 @@ import { attachSplitResizer, createSplitScroll } from "./ui/splitScroll";
 import { createImmersivePeek, extractPeekTargets, type PeekTarget } from "./ui/immersivePeek";
 import { sourceMirror } from "./ui/sourceMirror";
 import { applyCnTypographyToEditor, countDocumentWords } from "./services/typography";
-import { iconSvg } from "./utils/icons";
+import { mountTabBar } from "./components/mountTabBar";
+import { flushReactUpdate } from "./ui/reactMount";
 import { showConfirmDialog, showInputDialog } from "./ui/dialogs";
 import { $ } from "./ui/dom";
 import {
@@ -1143,57 +1145,9 @@ function syncActiveTabContent(): void {
 }
 
 function renderTabBar(): void {
-  notifyTabsChanged();
-  const tabs = getTabs();
-  const activeTabId = getActiveTabId();
-  const bar = $("tabbar");
-  bar.innerHTML = "";
-  for (const tab of tabs) {
-    const item = document.createElement("div");
-    item.className = `tab-item${tab.id === activeTabId ? " active" : ""}`;
-    item.setAttribute("role", "tab");
-    item.setAttribute("aria-selected", String(tab.id === activeTabId));
-    item.title = tab.path || tab.title;
-
-    const titleSpan = document.createElement("span");
-    titleSpan.className = "tab-title";
-    titleSpan.textContent = tab.title;
-    item.appendChild(titleSpan);
-
-    // 未保存指示统一覆盖「用户改过」与「磁盘文件已消失」两种待处理状态
-    if (tab.dirty || tab.missingOnDisk) {
-      const dot = document.createElement("span");
-      dot.className = "tab-dirty";
-      item.appendChild(dot);
-    }
-
-    const closeBtn = document.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.className = "tab-close";
-    closeBtn.innerHTML = iconSvg("close", 11);
-    closeBtn.title = "关闭标签页";
-    closeBtn.setAttribute("aria-label", "关闭标签页");
-    closeBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      void closeTab(tab.id);
-    });
-    item.appendChild(closeBtn);
-
-    item.addEventListener("click", () => activateTab(tab.id));
-    item.addEventListener("auxclick", (e) => {
-      if (e.button === 1) void closeTab(tab.id);
-    });
-    bar.appendChild(item);
-  }
-  if (bar.dataset.activeId !== activeTabId) {
-    bar.dataset.activeId = activeTabId;
-    const item = bar.querySelector<HTMLElement>(".tab-item.active");
-    const bounds = bar.getBoundingClientRect();
-    const rect = item?.getBoundingClientRect();
-    if (rect && (rect.left < bounds.left || rect.right > bounds.right)) {
-      item?.scrollIntoView({ inline: "nearest", block: "nearest" });
-    }
-  }
+  flushReactUpdate(() => {
+    notifyTabsChanged();
+  });
   const active = getActiveTab();
   if (active) {
     const pending = active.dirty || active.missingOnDisk;
@@ -2706,6 +2660,11 @@ async function recoverDrafts(): Promise<void> {
 async function bootstrap(): Promise<void> {
   sessionSaver.pause();
   applyPlatformClasses();
+  const unmountTabBar = mountTabBar($("tabbar"), {
+    onActivate: (id) => activateTab(id),
+    onClose: (id) => void closeTab(id),
+  });
+  window.addEventListener("pagehide", unmountTabBar, { once: true });
   bindEvents();
 
   // macOS 上用系统习惯的 ⌘K 展示命令面板快捷键

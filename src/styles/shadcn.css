@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+/*
+ * 将 shadcn/ui 语义 Token 直接桥接到 Blue Editor 既有六套文房皮肤变量，
+ * 确保新增 React 组件在浅色 / 暗色 / 用户自定义 CSS 皮肤下自动保持「开卷」书页感。
+ */
+@theme inline {
+  --color-background: var(--ui-bg);
+  --color-foreground: var(--ui-text);
+  --color-card: var(--ui-card);
+  --color-card-foreground: var(--ui-text);
+  --color-popover: var(--ui-card);
+  --color-popover-foreground: var(--ui-text);
+  --color-primary: var(--ui-accent);
+  --color-primary-foreground: var(--ui-accent-text);
+  --color-secondary: var(--ui-panel);
+  --color-secondary-foreground: var(--ui-heading);
+  --color-muted: var(--ui-code-bg);
+  --color-muted-foreground: var(--ui-muted);
+  --color-accent: var(--ui-hover);
+  --color-accent-foreground: var(--ui-heading);
+  --color-destructive: var(--ui-danger);
+  --color-destructive-foreground: #ffffff;
+  --color-border: var(--ui-border);
+  --color-input: var(--ui-border);
+  --color-ring: var(--ui-accent);
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-mono);
+  --radius-sm: var(--ui-radius-sm);
+  --radius-md: var(--ui-radius-md);
+  --radius-lg: var(--ui-radius-lg);
+}

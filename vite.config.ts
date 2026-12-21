@@ -1,3 +1,6 @@
+import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin, lazyPlugins } from "vite-plus";
 import { VitePWA } from "vite-plugin-pwa";
 
@@ -36,7 +39,14 @@ export default defineConfig({
     "*.{ts,tsx,mts,js,mjs,cjs,css,json,html}": "vp check --fix",
   },
   base: resolveBase(),
+  resolve: {
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+    },
+  },
   plugins: lazyPlugins(() => [
+    react(),
+    tailwindcss(),
     katexWoff2Only(),
     VitePWA({
       disable: Boolean(process.env.VITEST),
@@ -90,13 +100,18 @@ export default defineConfig({
   ]),
   test: {
     environment: "jsdom",
-    include: ["src/**/__tests__/*.test.ts"],
+    include: ["src/**/__tests__/*.test.{ts,tsx}"],
   },
   build: {
     rolldownOptions: {
       output: {
         codeSplitting: {
           groups: [
+            {
+              name: "react",
+              test: /node_modules[/\\](?:react|react-dom|scheduler)[/\\]/,
+              priority: 35,
+            },
             {
               name: "editor",
               test: /node_modules[/\\]@tiptap[/\\]/,
