@@ -12,7 +12,7 @@ export const FindBar = memo(function FindBar() {
         type="search"
         placeholder="查找…"
         aria-label="查找关键词"
-        className="h-7 text-xs"
+        className="h-7 w-[132px] text-xs"
       />
       <Badge variant="secondary" id="find-count" className="font-mono text-[11px] font-normal">
         0/0
@@ -28,7 +28,7 @@ export const FindBar = memo(function FindBar() {
         type="text"
         placeholder="替换为…"
         aria-label="替换文本"
-        className="h-7 text-xs"
+        className="h-7 w-[132px] text-xs"
       />
       <Button id="replace-one" variant="outline" size="sm" className="h-7 px-2 text-xs">
         替换

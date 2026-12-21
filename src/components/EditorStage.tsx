@@ -77,7 +77,7 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
           spellCheck={false}
           placeholder="输入 LaTeX 公式，例如 E = mc^2"
           aria-label="LaTeX 公式源码"
-          className="font-mono text-xs"
+          className="min-h-[68px] font-mono text-xs"
         />
         <div id="math-preview" className="math-preview" aria-live="polite" />
         <div className="math-pop-foot">

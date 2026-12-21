@@ -631,7 +631,7 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
             <Textarea
               id="set-custom-css"
               ref={customCssRef}
-              className="css-editor font-mono text-xs"
+              className="css-editor min-h-[112px] font-mono text-xs"
               spellCheck={false}
               defaultValue={settings.customCss || ""}
               placeholder="在这里输入自定义样式，或点击上方按钮插入示例。"
@@ -873,7 +873,7 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
         </section>
       </div>
 
-      <div className="modal-foot settings-foot">
+      <div className="flex items-center justify-between gap-2 border-t border-border bg-secondary/40 px-5 py-3">
         <span className="muted-tip">
           设置即时保存 · 随时 Ctrl+, 打开 · CSS 写坏可按 Ctrl+Alt+Shift+0 急救
         </span>
