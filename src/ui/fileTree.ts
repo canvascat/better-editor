@@ -14,6 +14,21 @@ import {
   replacePathPrefix,
 } from "./paths";
 import { readWithTimeout } from "./session";
+import {
+  clearDirCache,
+  deleteDirCacheEntry,
+  invalidateDirCacheBySamePath,
+  pruneExpandedDirsInside,
+  remapExpandedDirsPrefix,
+  setDirCacheEntry,
+  setDirExpanded,
+  setPendingWorkspaceInfo,
+  setTreeSelectionState,
+  setWorkspaceFilesFlat,
+  setWorkspaceRoot,
+  toggleDirExpanded,
+  workspaceStore,
+} from "../store/workspaceStore";
 import type { DocTab } from "./types";
 
 export interface FileTreeDeps {
@@ -23,6 +38,8 @@ export interface FileTreeDeps {
   getTabs: () => DocTab[];
   getActiveTab: () => DocTab | null;
   getActiveTabId: () => string;
+  removeTabById?: (id: string) => DocTab | undefined;
+  notifyTabsChanged?: () => void;
   /** 清空当前激活 id 后按普通流程激活，用于删除后的兜底切换 */
   activateTabFresh: (id: string) => void;
   createTab: () => DocTab;
@@ -51,48 +68,40 @@ export function initFileTree(next: FileTreeDeps): void {
   deps = next;
 }
 
-let workspaceDir: string | null = null;
-let workspaceVersion = 0;
-let pendingWorkspaceInfo: PendingWorkspaceInfo | null = null;
 let pendingResumeHandler: (() => Promise<void>) | null = null;
 let treeRequest = 0;
 let searchRequest = 0;
-const expandedDirs = new Set<string>();
-const dirCache = new Map<string, { dirs: DirEntryItem[]; files: DirEntryItem[] }>();
-let workspaceFilesFlat: DirEntryItem[] = [];
 
-let selectedTreePath: string | null = null;
-let selectedTreeKind: "file" | "dir" | null = null;
 let treeMenuTargetDir = "";
 let treeMenuItemPath: string | null = null;
 let treeMenuItemKind: "file" | "dir" | null = null;
 
 export function invalidateAssetParent(docPath: string): void {
-  const parent = dirname(docPath);
-  for (const path of dirCache.keys()) if (isSamePath(path, parent)) dirCache.delete(path);
+  invalidateDirCacheBySamePath(dirname(docPath));
 }
 
 export function getWorkspaceDir(): string | null {
-  return workspaceDir;
+  return workspaceStore.getState().workspaceDir;
 }
 
 export function hasWorkspaceDir(): boolean {
-  return Boolean(workspaceDir);
+  return Boolean(workspaceStore.getState().workspaceDir);
 }
 
 export function setPendingWorkspace(
   info: PendingWorkspaceInfo | null,
   onResume?: () => Promise<void>,
 ): void {
-  pendingWorkspaceInfo = info;
+  setPendingWorkspaceInfo(info);
   pendingResumeHandler = info && onResume ? onResume : null;
 }
 
 export function getWorkspaceFilesFlat(): DirEntryItem[] {
-  return workspaceFilesFlat;
+  return workspaceStore.getState().workspaceFilesFlat;
 }
 
 export function getSelectedTree(): { path: string | null; kind: "file" | "dir" | null } {
+  const { selectedTreePath, selectedTreeKind } = workspaceStore.getState();
   return { path: selectedTreePath, kind: selectedTreeKind };
 }
 
@@ -105,6 +114,7 @@ function validateFileName(raw: string): string | null {
 }
 
 function getNewItemTargetDir(): string | null {
+  const { workspaceDir, selectedTreePath, selectedTreeKind } = workspaceStore.getState();
   if (!workspaceDir) return null;
   if (selectedTreePath && selectedTreeKind === "dir") return selectedTreePath;
   if (selectedTreePath && selectedTreeKind === "file") return dirname(selectedTreePath);
@@ -112,8 +122,7 @@ function getNewItemTargetDir(): string | null {
 }
 
 function setTreeSelection(path: string | null, kind: "file" | "dir" | null): void {
-  selectedTreePath = path;
-  selectedTreeKind = kind;
+  setTreeSelectionState(path, kind);
   $("file-tree")
     .querySelectorAll<HTMLElement>("li[data-path]")
     .forEach((li) => {
@@ -132,11 +141,15 @@ function findTreeLiByPath(targetPath: string): HTMLElement | null {
 export async function restoreWorkspaceDir(dir: string) {
   dir = normalizeLegacyDriveRoot(dir);
   // 只给读取操作计时，迟到的结果不能再改动界面。
-  const request = workspaceDir ? null : ++treeRequest;
+  const request = workspaceStore.getState().workspaceDir ? null : ++treeRequest;
   const result = await readWithTimeout(() => bridge.listDir(dir));
-  if (result.status === "ok" && request === treeRequest && !workspaceDir) {
+  if (
+    result.status === "ok" &&
+    request === treeRequest &&
+    !workspaceStore.getState().workspaceDir
+  ) {
     selectWorkspace(dir);
-    dirCache.set(dir, result.value);
+    setDirCacheEntry(dir, result.value);
     await refreshFileTree();
   }
   return result;
@@ -144,17 +157,11 @@ export async function restoreWorkspaceDir(dir: string) {
 
 function selectWorkspace(dir: string) {
   closeTreeContextMenu();
-  workspaceVersion++;
-  workspaceDir = dir;
-  pendingWorkspaceInfo = null;
+  setWorkspaceRoot(dir);
   pendingResumeHandler = null;
   $<HTMLInputElement>("ws-search-input").value = "";
   resetWorkspaceSearch();
   $("file-tree").replaceChildren();
-  workspaceFilesFlat = [];
-  selectedTreePath = null;
-  selectedTreeKind = null;
-  dirCache.clear();
   $("workspace-dir").textContent = basename(dir) || dir;
   $("workspace-dir").title = dir;
 }
@@ -183,9 +190,9 @@ function emptyTip(title: string, hint: string): HTMLLIElement {
 export async function refreshFileTree(targetPath?: string): Promise<void> {
   if (targetPath) invalidateAssetParent(targetPath);
   const request = ++treeRequest;
-  const root = workspaceDir;
+  const { workspaceDir: root, pendingWorkspace: pendingWorkspaceInfo } = workspaceStore.getState();
   const tree: TreeRefresh = {
-    current: () => request === treeRequest && root === workspaceDir,
+    current: () => request === treeRequest && root === workspaceStore.getState().workspaceDir,
     fragment: document.createDocumentFragment(),
     files: [],
   };
@@ -226,20 +233,21 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
       tree.fragment.append(emptyTip("这里还没有 Markdown 文件", "可以新建一篇笔记"));
     }
   }
-  workspaceFilesFlat = tree.files;
+  setWorkspaceFilesFlat(tree.files);
   $("file-tree").replaceChildren(tree.fragment);
   if (!root) return;
   highlightCurrentInTree();
+  const { selectedTreePath, selectedTreeKind } = workspaceStore.getState();
   if (selectedTreePath) setTreeSelection(selectedTreePath, selectedTreeKind);
 }
 
 async function appendTreeNodes(tree: TreeRefresh, dir: string, depth: number): Promise<void> {
   const ul = tree.fragment;
-  let entries = dirCache.get(dir);
+  let entries = workspaceStore.getState().dirCache.get(dir);
   if (!entries) {
     entries = await bridge.listDir(dir).catch(() => undefined);
     if (!tree.current()) return;
-    if (entries) dirCache.set(dir, entries);
+    if (entries) setDirCacheEntry(dir, entries);
   }
   if (!entries) {
     const tip = emptyTip("暂时打不开这个文件夹", "请检查连接，或重新选择文件夹");
@@ -249,7 +257,7 @@ async function appendTreeNodes(tree: TreeRefresh, dir: string, depth: number): P
   }
   const { dirs, files } = entries;
   for (const item of dirs) {
-    const expanded = expandedDirs.has(item.path);
+    const expanded = workspaceStore.getState().expandedDirs.has(item.path);
     const li = document.createElement("li");
     li.tabIndex = -1;
     li.dataset.path = item.path;
@@ -272,8 +280,7 @@ async function appendTreeNodes(tree: TreeRefresh, dir: string, depth: number): P
     li.addEventListener("click", (e) => {
       if ((e.target as HTMLElement | null)?.closest(".tree-inline-input")) return;
       setTreeSelection(item.path, "dir");
-      if (expandedDirs.has(item.path)) expandedDirs.delete(item.path);
-      else expandedDirs.add(item.path);
+      toggleDirExpanded(item.path);
       void refreshFileTree();
     });
     li.addEventListener("contextmenu", (e) => {
@@ -377,14 +384,15 @@ export async function startInlineTreeCreate(
   kind: "file" | "dir",
   targetDir: string,
 ): Promise<void> {
-  if (!workspaceDir) return;
+  const root = workspaceStore.getState().workspaceDir;
+  if (!root) return;
   if ($("sidebar").classList.contains("hidden")) d().toggleSidebar(true, false);
   d().switchSidebarPane("files", { persist: false, autoFocus: false });
 
-  if (!isSamePath(targetDir, workspaceDir)) {
-    expandedDirs.add(targetDir);
+  if (!isSamePath(targetDir, root)) {
+    setDirExpanded(targetDir, true);
   }
-  dirCache.delete(targetDir);
+  deleteDirCacheEntry(targetDir);
   await refreshFileTree();
 
   const ul = $("file-tree");
@@ -393,7 +401,7 @@ export async function startInlineTreeCreate(
 
   let depth = 0;
   let anchor: HTMLElement | null = null;
-  if (!isSamePath(targetDir, workspaceDir)) {
+  if (!isSamePath(targetDir, root)) {
     anchor = findTreeLiByPath(targetDir);
     if (anchor) depth = Number(anchor.dataset.depth || 0) + 1;
   }
@@ -447,7 +455,7 @@ export async function startInlineTreeCreate(
     try {
       if (kind === "file") {
         const created = await bridge.createFile(targetDir, raw);
-        dirCache.delete(targetDir);
+        deleteDirCacheEntry(targetDir);
         setTreeSelection(created, "file");
         await refreshFileTree();
         if (/\.(md|markdown|mdown|txt)$/i.test(created)) {
@@ -455,8 +463,8 @@ export async function startInlineTreeCreate(
         }
       } else {
         const created = await bridge.createDir(targetDir, raw);
-        dirCache.delete(targetDir);
-        expandedDirs.add(created);
+        deleteDirCacheEntry(targetDir);
+        setDirExpanded(created, true);
         setTreeSelection(created, "dir");
         await refreshFileTree();
       }
@@ -551,12 +559,7 @@ export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): v
           }
         }
       } else {
-        const nextExpanded = new Set<string>();
-        for (const p of expandedDirs) {
-          nextExpanded.add(isPathInside(p, itemPath) ? replacePathPrefix(p, itemPath, newPath) : p);
-        }
-        expandedDirs.clear();
-        nextExpanded.forEach((p) => expandedDirs.add(p));
+        remapExpandedDirsPrefix(itemPath, newPath);
         for (const tab of tabs) {
           if (tab.path && isPathInside(tab.path, itemPath)) {
             tab.path = replacePathPrefix(tab.path, itemPath, newPath);
@@ -565,8 +568,9 @@ export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): v
       }
       for (const tab of affected) d().retainWatch(tab.path);
       watchesRestored = true;
+      d().notifyTabsChanged?.();
       d().onSessionChange();
-      dirCache.clear();
+      clearDirCache();
       setTreeSelection(newPath, kind);
       d().renderTabBar();
       await refreshFileTree();
@@ -607,8 +611,7 @@ export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): v
 }
 
 export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Promise<void> {
-  const root = workspaceDir;
-  const version = workspaceVersion;
+  const { workspaceDir: root, workspaceVersion: version } = workspaceStore.getState();
   if (
     !root ||
     isSamePath(itemPath, root) ||
@@ -628,7 +631,7 @@ export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Pr
     cancelText: "取消",
     danger: true,
   });
-  if (choice !== "primary" || version !== workspaceVersion) return;
+  if (choice !== "primary" || version !== workspaceStore.getState().workspaceVersion) return;
 
   const tabs = d().getTabs();
   const affected = tabs.filter((tab) =>
@@ -642,22 +645,20 @@ export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Pr
   if (!resume) return;
   let deleted = false;
   try {
-    if (version !== workspaceVersion) return;
+    if (version !== workspaceStore.getState().workspaceVersion) return;
     // 等待撤销监听时也可能切换工作区，此时恢复监听并中止删除。
     await Promise.all(affected.map((tab) => d().releaseWatch(tab.path)));
-    if (version !== workspaceVersion) {
+    if (version !== workspaceStore.getState().workspaceVersion) {
       for (const tab of affected) d().retainWatch(tab.path);
       return;
     }
     await bridge.deleteItem(itemPath);
     deleted = true;
     if (kind === "dir") {
-      for (const p of [...expandedDirs]) {
-        if (isPathInside(p, itemPath)) expandedDirs.delete(p);
-      }
-      dirCache.clear();
+      pruneExpandedDirsInside(itemPath);
+      clearDirCache();
     } else {
-      dirCache.delete(dirname(itemPath));
+      deleteDirCacheEntry(dirname(itemPath));
     }
 
     const toCloseIds: string[] = [];
@@ -674,25 +675,32 @@ export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Pr
       }
     }
     for (const id of toCloseIds) {
-      const idx = tabs.findIndex((t) => t.id === id);
-      if (idx !== -1) {
-        const [removed] = tabs.splice(idx, 1);
-        d().clearTabDraft(removed);
+      if (d().removeTabById) {
+        const removed = d().removeTabById!(id);
+        if (removed) d().clearTabDraft(removed);
+      } else {
+        const idx = tabs.findIndex((t) => t.id === id);
+        if (idx !== -1) {
+          const [removed] = tabs.splice(idx, 1);
+          d().clearTabDraft(removed);
+        }
       }
     }
-    if (!tabs.length) {
+    d().notifyTabsChanged?.();
+    const remainingTabs = d().getTabs();
+    if (!remainingTabs.length) {
       d().createTab();
-    } else if (!tabs.some((t) => t.id === d().getActiveTabId())) {
-      d().activateTabFresh(tabs[0].id);
+    } else if (!remainingTabs.some((t) => t.id === d().getActiveTabId())) {
+      d().activateTabFresh(remainingTabs[0].id);
     } else {
       d().renderTabBar();
       d().refreshExternalBanner();
     }
 
     d().onSessionChange();
+    const { selectedTreePath } = workspaceStore.getState();
     if (selectedTreePath && isPathInside(selectedTreePath, itemPath)) {
-      selectedTreePath = null;
-      selectedTreeKind = null;
+      setTreeSelectionState(null, null);
     }
     await refreshFileTree();
     d().showToast(`已删除 ${basename(itemPath)}`);
@@ -712,11 +720,13 @@ function resetWorkspaceSearch(): void {
 
 export async function runWorkspaceSearch(): Promise<void> {
   const request = ++searchRequest;
-  const root = workspaceDir;
+  const root = workspaceStore.getState().workspaceDir;
   const input = $<HTMLInputElement>("ws-search-input");
   const q = input.value.trim();
   const current = () =>
-    request === searchRequest && root === workspaceDir && q === input.value.trim();
+    request === searchRequest &&
+    root === workspaceStore.getState().workspaceDir &&
+    q === input.value.trim();
   const list = $("ws-search-results");
   const meta = $("ws-search-meta");
   list.replaceChildren();
@@ -767,19 +777,21 @@ export async function runWorkspaceSearch(): Promise<void> {
 /** 侧栏文件树专属事件：新建按钮、空白右键、右键菜单动作与键盘删除/重命名 */
 export function bindFileTreeEvents(): void {
   $("btn-new-file").addEventListener("click", async () => {
-    if (!workspaceDir) {
+    const root = workspaceStore.getState().workspaceDir;
+    if (!root) {
       d().createTab();
       return;
     }
-    const targetDir = getNewItemTargetDir() || workspaceDir;
+    const targetDir = getNewItemTargetDir() || root;
     await startInlineTreeCreate("file", targetDir);
   });
   $("btn-new-folder").addEventListener("click", async () => {
-    if (!workspaceDir) {
+    const root = workspaceStore.getState().workspaceDir;
+    if (!root) {
       d().showToast("请先打开一个本地文件夹，再新建子文件夹");
       return;
     }
-    const targetDir = getNewItemTargetDir() || workspaceDir;
+    const targetDir = getNewItemTargetDir() || root;
     await startInlineTreeCreate("dir", targetDir);
   });
 
@@ -787,9 +799,10 @@ export function bindFileTreeEvents(): void {
   const paneFilesEl = $("pane-files");
   paneFilesEl.addEventListener("contextmenu", (e) => {
     if ((e.target as HTMLElement | null)?.closest("#file-tree li[data-path], .pane-head")) return;
-    if (!workspaceDir) return;
+    const root = workspaceStore.getState().workspaceDir;
+    if (!root) return;
     e.preventDefault();
-    openTreeContextMenu(e.clientX, e.clientY, workspaceDir, null, null);
+    openTreeContextMenu(e.clientX, e.clientY, root, null, null);
   });
   paneFilesEl.addEventListener("scroll", closeTreeContextMenu);
 
@@ -797,7 +810,7 @@ export function bindFileTreeEvents(): void {
   treeCtxMenu.querySelectorAll<HTMLElement>("[data-tree-act]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const act = btn.dataset.treeAct;
-      const targetDir = treeMenuTargetDir || workspaceDir || "";
+      const targetDir = treeMenuTargetDir || workspaceStore.getState().workspaceDir || "";
       const itemPath = treeMenuItemPath;
       const itemKind = treeMenuItemKind;
       closeTreeContextMenu();
@@ -820,6 +833,7 @@ export function bindFileTreeEvents(): void {
   window.addEventListener("blur", closeTreeContextMenu);
   fileTreeEl.addEventListener("keydown", (e) => {
     if ((e.target as HTMLElement | null)?.closest(".tree-inline-input")) return;
+    const { selectedTreePath, selectedTreeKind } = workspaceStore.getState();
     if (!selectedTreePath || !selectedTreeKind) return;
     if (e.key === "F2") {
       e.preventDefault();

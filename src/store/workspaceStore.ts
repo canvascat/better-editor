@@ -1,0 +1,158 @@
+import type { DirEntryItem, PendingWorkspaceInfo } from "../services/bridge";
+import { isPathInside, isSamePath, replacePathPrefix } from "../ui/paths";
+import { createStore } from "./createStore";
+
+export interface WorkspaceDirEntries {
+  dirs: DirEntryItem[];
+  files: DirEntryItem[];
+}
+
+export interface WorkspaceState {
+  workspaceDir: string | null;
+  workspaceVersion: number;
+  pendingWorkspace: PendingWorkspaceInfo | null;
+  workspaceFilesFlat: DirEntryItem[];
+  expandedDirs: Set<string>;
+  dirCache: Map<string, WorkspaceDirEntries>;
+  selectedTreePath: string | null;
+  selectedTreeKind: "file" | "dir" | null;
+}
+
+function createInitialWorkspaceState(): WorkspaceState {
+  return {
+    workspaceDir: null,
+    workspaceVersion: 0,
+    pendingWorkspace: null,
+    workspaceFilesFlat: [],
+    expandedDirs: new Set<string>(),
+    dirCache: new Map<string, WorkspaceDirEntries>(),
+    selectedTreePath: null,
+    selectedTreeKind: null,
+  };
+}
+
+export const workspaceStore = createStore<WorkspaceState>(createInitialWorkspaceState);
+
+export function setWorkspaceRoot(dir: string | null): number {
+  let nextVersion = 0;
+  workspaceStore.setState((state) => {
+    nextVersion = state.workspaceVersion + 1;
+    return {
+      workspaceDir: dir,
+      workspaceVersion: nextVersion,
+      pendingWorkspace: null,
+      workspaceFilesFlat: [],
+      expandedDirs: new Set<string>(),
+      dirCache: new Map<string, WorkspaceDirEntries>(),
+      selectedTreePath: null,
+      selectedTreeKind: null,
+    };
+  });
+  return nextVersion;
+}
+
+export function setPendingWorkspaceInfo(pendingWorkspace: PendingWorkspaceInfo | null): void {
+  workspaceStore.setState({ pendingWorkspace });
+}
+
+export function setWorkspaceFilesFlat(workspaceFilesFlat: DirEntryItem[]): void {
+  workspaceStore.setState({ workspaceFilesFlat });
+}
+
+export function setTreeSelectionState(
+  selectedTreePath: string | null,
+  selectedTreeKind: "file" | "dir" | null,
+): void {
+  workspaceStore.setState({ selectedTreePath, selectedTreeKind });
+}
+
+export function setDirExpanded(path: string, expanded: boolean): void {
+  workspaceStore.setState((state) => {
+    if (state.expandedDirs.has(path) === expanded) return {};
+    const next = new Set(state.expandedDirs);
+    if (expanded) next.add(path);
+    else next.delete(path);
+    return { expandedDirs: next };
+  });
+}
+
+export function toggleDirExpanded(path: string): boolean {
+  let expanded = false;
+  workspaceStore.setState((state) => {
+    const next = new Set(state.expandedDirs);
+    if (next.has(path)) {
+      next.delete(path);
+      expanded = false;
+    } else {
+      next.add(path);
+      expanded = true;
+    }
+    return { expandedDirs: next };
+  });
+  return expanded;
+}
+
+export function pruneExpandedDirsInside(dirPath: string): void {
+  workspaceStore.setState((state) => {
+    let changed = false;
+    const next = new Set<string>();
+    for (const p of state.expandedDirs) {
+      if (isPathInside(p, dirPath)) changed = true;
+      else next.add(p);
+    }
+    return changed ? { expandedDirs: next } : {};
+  });
+}
+
+export function remapExpandedDirsPrefix(oldPrefix: string, newPrefix: string): void {
+  workspaceStore.setState((state) => {
+    let changed = false;
+    const next = new Set<string>();
+    for (const p of state.expandedDirs) {
+      if (isPathInside(p, oldPrefix)) {
+        next.add(replacePathPrefix(p, oldPrefix, newPrefix));
+        changed = true;
+      } else {
+        next.add(p);
+      }
+    }
+    return changed ? { expandedDirs: next } : {};
+  });
+}
+
+export function setDirCacheEntry(dir: string, entries: WorkspaceDirEntries): void {
+  workspaceStore.setState((state) => {
+    const next = new Map(state.dirCache);
+    next.set(dir, entries);
+    return { dirCache: next };
+  });
+}
+
+export function deleteDirCacheEntry(dir: string): void {
+  workspaceStore.setState((state) => {
+    if (!state.dirCache.has(dir)) return {};
+    const next = new Map(state.dirCache);
+    next.delete(dir);
+    return { dirCache: next };
+  });
+}
+
+export function invalidateDirCacheBySamePath(parentDir: string): void {
+  workspaceStore.setState((state) => {
+    let changed = false;
+    const next = new Map(state.dirCache);
+    for (const key of next.keys()) {
+      if (isSamePath(key, parentDir)) {
+        next.delete(key);
+        changed = true;
+      }
+    }
+    return changed ? { dirCache: next } : {};
+  });
+}
+
+export function clearDirCache(): void {
+  workspaceStore.setState((state) =>
+    state.dirCache.size ? { dirCache: new Map<string, WorkspaceDirEntries>() } : {},
+  );
+}

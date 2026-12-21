@@ -14,13 +14,11 @@ import {
   wasSettingsLoadFailed,
   type SaveMode,
   type ReadFileResp,
-  type AppSettings,
   type DraftRecord,
 } from "./services/bridge";
 import { initPwaUpdater } from "./services/updater";
 import {
   DEFAULT_SIDEBAR_WIDTH,
-  clampSidebarPreference,
   normalizeSidebarPane,
   sidebarDragPreference,
   type SidebarPane,
@@ -49,7 +47,6 @@ import {
   releaseWatch,
   retainWatch,
   showExternalConflictDiff,
-  type SyncTab,
   type ExternalSyncDeps,
 } from "./ui/externalSync";
 import {
@@ -128,6 +125,46 @@ import {
 } from "./ui/tabSafety";
 import { WELCOME_MD } from "./ui/welcome";
 import {
+  DEFAULT_EDITOR_FONT_SIZE,
+  DEFAULT_EDITOR_LINE_HEIGHT,
+  DEFAULT_EDITOR_WIDTH,
+  EDITOR_FONT_STEP,
+  appendTabRecord,
+  decrementFileChanges,
+  formatFontSizeLabel,
+  getActiveTab,
+  getActiveTabId,
+  getSettings,
+  getTabs,
+  getViewState,
+  hydrateSettings,
+  incrementFileChanges,
+  notifyTabsChanged,
+  patchSettings,
+  removeTabById,
+  setActiveTabId,
+  setBootReady,
+  setClosingTab,
+  setClosingWindow,
+  setEditorFontSize,
+  setEditorLineHeight,
+  setEditorWidth,
+  setFocusMode as setFocusModeState,
+  setImmersiveMode,
+  setSessionOwner,
+  setSidebarOpen,
+  setSidebarPane,
+  setSidebarWidth,
+  setSourceMode,
+  setSplitOpen,
+  setTypewriterMode as setTypewriterModeState,
+  setWidthPopoverOpen,
+  settingsStore,
+  tabsStore,
+  type AppendTabOptions,
+  type DocTab,
+} from "./store";
+import {
   chooseActiveTab,
   createSessionSaver,
   isMissingFileError,
@@ -140,25 +177,24 @@ import {
 } from "./ui/session";
 
 // ---------- 全局状态 ----------
-let settings: AppSettings = {};
-let bootReady = false;
-let isSessionOwner = false;
 let settingWrite = Promise.resolve();
 let settingRevision = 0;
 const sessionSaver = createSessionSaver(async (session) => {
+  const { bootReady, isSessionOwner, settings } = settingsStore.getState();
   if (!bootReady || !isSessionOwner || settings.restoreSession !== true) return false;
   const revision = settingRevision;
   const saved = await bridge.sessionSave(session);
-  if (saved && revision === settingRevision) settings.lastSession = session;
+  if (saved && revision === settingRevision) patchSettings({ lastSession: session });
   return saved;
 });
 
 function onSessionChange(): void {
+  const { bootReady, isSessionOwner, settings } = settingsStore.getState();
   if (!bootReady || !isSessionOwner || settings.restoreSession !== true) return;
   sessionSaver.schedule(
     normalizeSession({
       workspaceDir: getWorkspaceDir(),
-      files: tabs.map((tab) => tab.path),
+      files: getTabs().map((tab) => tab.path),
       activePath: getActiveTab()?.path,
     }),
   );
@@ -167,11 +203,12 @@ function onSessionChange(): void {
 function onRestoreSessionChange(on: boolean): void {
   const revision = ++settingRevision;
   const patch = restoreSetting(on);
-  Object.assign(settings, patch);
+  patchSettings(patch);
   sessionSaver.cancel();
   settingWrite = settingWrite
     .then(async () => {
       await bridge.settingsSet(patch);
+      const { bootReady, isSessionOwner } = settingsStore.getState();
       if (on && revision === settingRevision && bootReady && isSessionOwner) {
         onSessionChange();
         await sessionSaver.flush();
@@ -185,41 +222,11 @@ async function flushSessionSave(): Promise<void> {
   await sessionSaver.flush();
 }
 
-type DocTab = SyncTab & {
-  editRevision: number;
-  savedContent: string;
-  decoding?: Pick<ReadFileResp, "fingerprint" | "hadErrors">;
-  savedDoc?: typeof blueEd.editor.state.doc;
-  editorLoadedSource?: string;
-  editorLoadedDoc?: typeof blueEd.editor.state.doc;
-  currentDoc?: typeof blueEd.editor.state.doc;
-  recoveredFromDraft?: boolean;
-  autoTimer?: number;
-  autoFailed?: boolean;
-  fileBusy?: boolean;
-  writing?: boolean;
-  draftId?: string;
-  draftQueue?: Promise<void>;
-};
-let tabs: DocTab[] = [];
-let isClosingWindow = false;
-let closingTab: DocTab | null = null;
-let fileChanges = 0;
 const draftWrites = new Set<Promise<void>>();
-let activeTabId = "";
-let sourceMode = false;
-let splitOpen = false;
-let immersiveMode = false;
-let focusMode = false;
-let typewriterMode = false;
 // 草稿防抖按标签独立计时，快速切标签不会互相顶掉未落盘的草稿
 const draftTimers = new Map<string, { idle: number; deadline: number }>();
 function showToast(msg: string): void {
   presentToast($("toast"), msg);
-}
-
-function getActiveTab(): DocTab | null {
-  return activeTabId ? (tabs.find((t) => t.id === activeTabId) ?? null) : null;
 }
 
 // ---------- 初始化编辑器 ----------
@@ -230,15 +237,21 @@ const blueEd = createBlueEditor({
   tableBarEl: $("table-bar"),
   bubbleBarEl: $("bubble-bar"),
   getDocPath: () => getActiveTab()?.path || null,
-  getTabId: () => activeTabId,
-  canInsertImage: () => !isClosingWindow && !closingTab && !sourceMode,
-  getAssetOptions: () => ({
-    assetDirMode: settings.assetDirMode ?? "per-doc",
-    assetDirName: settings.assetDirName || "assets",
-  }),
+  getTabId: getActiveTabId,
+  canInsertImage: () => {
+    const { isClosingWindow, closingTab } = tabsStore.getState();
+    return !isClosingWindow && !closingTab && !getViewState().sourceMode;
+  },
+  getAssetOptions: () => {
+    const settings = getSettings();
+    return {
+      assetDirMode: settings.assetDirMode ?? "per-doc",
+      assetDirName: settings.assetDirName || "assets",
+    };
+  },
   onSharedAsset: invalidateAssetParent,
-  isTypewriter: () => typewriterMode,
-  isFocusMode: () => focusMode,
+  isTypewriter: () => getViewState().typewriterMode,
+  isFocusMode: () => getViewState().focusMode,
   onChange: () => {
     const tab = getActiveTab();
     if (!tab) return;
@@ -297,12 +310,13 @@ const peekHost = $("immersive-peek-host");
 const peekTrigger = $("btn-peek-chapter");
 let lastSource: HTMLTextAreaElement | null = null;
 function currentSource() {
+  const { sourceMode, splitOpen } = getViewState();
   return sourceMode ? primarySource : splitOpen && lastSource === splitSource ? splitSource : null;
 }
 function capturePlace() {
   const src = currentSource();
   const { doc, selection } = blueEd.editor.state;
-  return { id: activeTabId, doc, selection, src, start: src?.selectionStart ?? 0 };
+  return { id: getActiveTabId(), doc, selection, src, start: src?.selectionStart ?? 0 };
 }
 function lineStarts(text: string) {
   const starts = [0];
@@ -373,15 +387,16 @@ function toggleImmersive() {
       ? sourceMirror(place.src).offset(place.start) - place.src.scrollTop
       : blueEd.editor.view.coordsAtPos(place.selection.from).top;
   const y = anchorY();
-  immersiveMode = !immersiveMode;
-  document.body.classList.toggle("immersive-mode", immersiveMode);
-  $("sidebar").inert = immersiveMode;
-  const label = immersiveMode ? "退出沉浸" : "沉浸";
+  const nextImmersive = !getViewState().immersiveMode;
+  setImmersiveMode(nextImmersive);
+  document.body.classList.toggle("immersive-mode", nextImmersive);
+  $("sidebar").inert = nextImmersive;
+  const label = nextImmersive ? "退出沉浸" : "沉浸";
   $("btn-immersive").querySelector("span")!.textContent = label;
   $("btn-immersive").setAttribute("aria-label", label);
   const correct = () => {
     if (
-      place.id !== activeTabId ||
+      place.id !== getActiveTabId() ||
       place.doc !== blueEd.editor.state.doc ||
       currentSource() !== place.src
     )
@@ -409,7 +424,8 @@ function toggleImmersive() {
   });
 }
 function setImmersiveWing(wing: "mist" | "desk", persist = true) {
-  settings.immersiveWing = document.documentElement.dataset.immersiveWing = wing;
+  document.documentElement.dataset.immersiveWing = wing;
+  patchSettings({ immersiveWing: wing });
   document.querySelectorAll<HTMLElement>("[data-wing]").forEach((btn) => {
     const active = btn.dataset.wing === wing;
     btn.classList.toggle("active", active);
@@ -419,12 +435,12 @@ function setImmersiveWing(wing: "mist" | "desk", persist = true) {
   if (persist) {
     void bridge.settingsSet({ immersiveWing: wing });
     const name = wing === "desk" ? "书案" : "晨雾";
-    if (!immersiveMode) {
+    if (!getViewState().immersiveMode) {
       showToast(`沉浸两翼已设为「${name}」，进入沉浸模式后生效`);
     } else if (!$("editor-stage").classList.contains("has-wings")) {
-      const reason = settings.editorFullWidth
+      const reason = getSettings().editorFullWidth
         ? "铺满全宽"
-        : splitOpen
+        : getViewState().splitOpen
           ? "双栏分屏"
           : "当前窗口较窄";
       showToast(`沉浸两翼已设为「${name}」（${reason}时自动收起两翼）`);
@@ -432,6 +448,7 @@ function setImmersiveWing(wing: "mist" | "desk", persist = true) {
   }
 }
 function syncStage() {
+  const { sourceMode, splitOpen } = getViewState();
   const stage = $("editor-stage");
   const text = sourceMode ? primarySource : blueEd.editor.view.dom;
   const rect = text.getBoundingClientRect();
@@ -443,15 +460,19 @@ function syncStage() {
   const opening = width < 980 ? Math.max(1048, Math.ceil(width) + 96) : Math.ceil(width) + 48;
   const wingWidth = Math.floor((host.width - opening) / 2);
   stage.style.setProperty("--wing-opening", `${opening}px`);
-  stage.classList.toggle("has-wings", !splitOpen && !settings.editorFullWidth && wingWidth >= 32);
+  stage.classList.toggle(
+    "has-wings",
+    !splitOpen && !getSettings().editorFullWidth && wingWidth >= 32,
+  );
 }
 
 // 只切换外层布局，宽块由 CSS 随正文和字体变化自动调整。
 function updateWideBlocks() {
+  const { sourceMode, splitOpen } = getViewState();
   const wide =
     !splitOpen &&
     !sourceMode &&
-    !settings.editorFullWidth &&
+    !getSettings().editorFullWidth &&
     richScroll.clientWidth >= 880 &&
     blueEd.editor.view.dom.clientWidth < 980;
   panes.classList.toggle("wide-blocks", wide);
@@ -469,9 +490,9 @@ function bindStage() {
     resizer: $("split-resizer"),
     minRatio: 0.28,
     maxRatio: 0.72,
-    initialRatio: settings.splitRatio ?? 0.5,
+    initialRatio: getSettings().splitRatio ?? 0.5,
     onCommit(ratio) {
-      settings.splitRatio = ratio;
+      patchSettings({ splitRatio: ratio });
       void bridge.settingsSet({ splitRatio: ratio });
       refreshLayout();
     },
@@ -499,7 +520,7 @@ function bindStage() {
   for (const scroller of [richScroll, primarySource, splitSource, $("split-preview")]) {
     let hideTimer = 0;
     const markScrolling = () => {
-      if (!immersiveMode) return;
+      if (!getViewState().immersiveMode) return;
       scroller.classList.add("is-scrolling");
       window.clearTimeout(hideTimer);
       hideTimer = window.setTimeout(() => scroller.classList.remove("is-scrolling"), 900);
@@ -514,16 +535,16 @@ initPublishDialog({
   getMarkdown: committedMarkdown,
   getActiveTab: () => getActiveTab() ?? { title: "未命名.md", path: null },
   getSelectionText: () => {
-    if (sourceMode) return sourceSelectionText();
+    if (getViewState().sourceMode) return sourceSelectionText();
     const { from, to, empty } = blueEd.editor.state.selection;
     return empty ? "" : blueEd.editor.state.doc.textBetween(from, to, "\n");
   },
   getEditorText: () =>
-    sourceMode ? sourcePlainText(getCurrentMarkdown()) : blueEd.editor.getText(),
+    getViewState().sourceMode ? sourcePlainText(getCurrentMarkdown()) : blueEd.editor.getText(),
   getEditorJson: () => blueEd.editor.getJSON(),
   getEditorDom: () => blueEd.editor.view.dom as HTMLElement,
-  isSourceMode: () => sourceMode,
-  getFallbackSkin: () => settings.skin,
+  isSourceMode: () => getViewState().sourceMode,
+  getFallbackSkin: () => getSettings().skin,
   showToast,
 });
 
@@ -532,11 +553,11 @@ initHistoryDialog({
   getMarkdown: committedMarkdown,
   onRestored: (content, tabId, docPath) => {
     const tab = getActiveTab();
-    if (isClosingWindow || !tab || tab.id !== tabId || tab.path !== docPath)
+    if (tabsStore.getState().isClosingWindow || !tab || tab.id !== tabId || tab.path !== docPath)
       throw new Error("当前文档已切换");
     const revision = tab.editRevision;
     resetSplit();
-    if (sourceMode) {
+    if (getViewState().sourceMode) {
       primarySource.focus();
       primarySource.select();
       try {
@@ -568,8 +589,11 @@ initHistoryDialog({
 
 initUpdateDialog({
   withSavedDocuments: (install) => prepareExit(install),
-  getSettings: () => settings,
-  setSettings: (patch) => Object.assign(settings, patch),
+  getSettings,
+  setSettings: (patch) => {
+    patchSettings(patch);
+    void bridge.settingsSet(patch);
+  },
   showToast,
 });
 
@@ -581,9 +605,9 @@ initHelpDialog({
   toggleSplitPane,
   openFindBar,
   setFocusMode,
-  isFocusMode: () => focusMode,
+  isFocusMode: () => getViewState().focusMode,
   setTypewriterMode,
-  isTypewriterMode: () => typewriterMode,
+  isTypewriterMode: () => getViewState().typewriterMode,
   stepEditorFontSize,
   runCnTypography,
   toggleSidebar,
@@ -597,25 +621,27 @@ initHelpDialog({
   openUpdateDialog,
 });
 
-initSkinEngine({ getSettings: () => settings, showToast } satisfies SkinEngineDeps);
+initSkinEngine({ getSettings, patchSettings, showToast } satisfies SkinEngineDeps);
 
 initExternalSync({
-  getTabs: () => tabs,
+  getTabs,
   getActiveTab,
-  getActiveTabId: () => activeTabId,
+  getActiveTabId,
   renderTabBar,
   getCurrentMarkdown: draftMarkdown,
-  isSourceMode: () => sourceMode,
+  isSourceMode: () => getViewState().sourceMode,
   setEditorMarkdown: (md, scrollTop) => {
     blueEd.cancelPendingRawHtmlEdits();
     resetSplit();
     return loadRichText(md, scrollTop);
   },
   onDiskApplied: (tab) => {
-    const target = tabs.find((t) => t === tab);
+    const target = getTabs().find((t) => t === tab);
     if (target) {
       target.currentDoc = target.savedDoc =
-        getActiveTab() === target && !sourceMode ? blueEd.editor.state.doc : undefined;
+        getActiveTab() === target && !getViewState().sourceMode
+          ? blueEd.editor.state.doc
+          : undefined;
       target.recoveredFromDraft = false;
       target.autoFailed = false;
       stopAuto(target);
@@ -628,7 +654,7 @@ initExternalSync({
   },
   refreshWordsAndOutline,
   syncSplitPane: () => {
-    if (sourceMode) resetSplit();
+    if (getViewState().sourceMode) resetSplit();
     syncSplitPane();
   },
   showToast,
@@ -639,11 +665,13 @@ initFileTree({
   pauseFileChanges,
   clearTabDraft,
   onSessionChange,
-  getTabs: () => tabs,
+  getTabs,
   getActiveTab,
-  getActiveTabId: () => activeTabId,
+  getActiveTabId,
+  removeTabById: (id) => removeTabById(id)?.removed,
+  notifyTabsChanged,
   activateTabFresh: (id) => {
-    activeTabId = "";
+    setActiveTabId("");
     activateTab(id, { skipSync: true });
   },
   createTab: () => createTab({ title: "未命名.md", content: "" }),
@@ -661,7 +689,7 @@ initFileTree({
     revealSearchHit(
       term,
       line,
-      sourceMode ? getCurrentMarkdown() : (getActiveTab()?.content ?? ""),
+      getViewState().sourceMode ? getCurrentMarkdown() : (getActiveTab()?.content ?? ""),
     ),
 } satisfies FileTreeDeps);
 
@@ -670,25 +698,25 @@ initFindAndCmd({
   togglePeek,
   setImmersiveWing,
   resetSplitRatio: () => splitResizer.reset(true),
-  isSourceMode: () => sourceMode,
+  isSourceMode: () => getViewState().sourceMode,
   getEditorHost: () =>
-    sourceMode
+    getViewState().sourceMode
       ? {
           ...blueEd,
           getHeadings: sourceHeadings,
           scrollToPos: (pos: number) => selectSourceRange(pos, pos),
         }
       : blueEd,
-  getSettings: () => settings,
+  getSettings,
   showToast,
   toggleSidebar,
   switchSidebarPane,
   toggleSplitPane,
   toggleSourceMode,
   setFocusMode,
-  isFocusMode: () => focusMode,
+  isFocusMode: () => getViewState().focusMode,
   setTypewriterMode,
-  isTypewriterMode: () => typewriterMode,
+  isTypewriterMode: () => getViewState().typewriterMode,
   stepEditorFontSize,
   resetEditorFontSize,
   toggleEditorFullWidth,
@@ -700,24 +728,25 @@ initFindAndCmd({
 } satisfies FindCmdDeps);
 
 initSettingsDialog({
-  onAutoSaveChange: () => tabs.forEach(scheduleAuto),
+  onAutoSaveChange: () => getTabs().forEach(scheduleAuto),
   setImmersiveWing,
   onRestoreSessionChange,
-  getSettings: () => settings,
+  getSettings,
+  patchSettings,
   showToast,
-  getEditorFontSize: () => editorFontSize,
+  getEditorFontSize: () => settingsStore.getState().editorFontSize,
   applyEditorFontSize,
   resetEditorFontSize,
   formatFontSizeLabel,
-  getEditorLineHeight: () => editorLineHeight,
+  getEditorLineHeight: () => settingsStore.getState().editorLineHeight,
   applyEditorLineHeight,
-  getEditorWidth: () => editorWidth,
+  getEditorWidth: () => settingsStore.getState().editorWidth,
   applyEditorWidth,
   getDefaultEditorWidth: () => DEFAULT_EDITOR_WIDTH,
   setFocusMode,
-  isFocusMode: () => focusMode,
+  isFocusMode: () => getViewState().focusMode,
   setTypewriterMode,
-  isTypewriterMode: () => typewriterMode,
+  isTypewriterMode: () => getViewState().typewriterMode,
   toggleSidebar,
 } satisfies SettingsDialogDeps);
 
@@ -742,7 +771,7 @@ function clearTypingState(): void {
 }
 
 function markTypingActivity(): void {
-  if (!focusMode) return;
+  if (!getViewState().focusMode) return;
   document.body.classList.add("is-typing");
   lastTypingPointer = null;
   if (typingFadeTimer !== null) window.clearTimeout(typingFadeTimer);
@@ -753,10 +782,10 @@ function markTypingActivity(): void {
 }
 
 function setFocusMode(on: boolean): void {
-  focusMode = on;
+  setFocusModeState(on);
   document.body.classList.toggle("focus-mode", on);
   if (!on) clearTypingState();
-  settings.focusMode = on;
+  patchSettings({ focusMode: on });
   $("btn-focus").setAttribute("aria-checked", String(on));
   const box = $<HTMLInputElement>("set-focus-mode");
   if (box) box.checked = on;
@@ -765,9 +794,9 @@ function setFocusMode(on: boolean): void {
 }
 
 function setTypewriterMode(on: boolean): void {
-  typewriterMode = on;
+  setTypewriterModeState(on);
   document.body.classList.toggle("typewriter-mode", on);
-  settings.typewriterMode = on;
+  patchSettings({ typewriterMode: on });
   $("btn-typewriter").setAttribute("aria-checked", String(on));
   const box = $<HTMLInputElement>("set-typewriter-mode");
   if (box) box.checked = on;
@@ -776,15 +805,8 @@ function setTypewriterMode(on: boolean): void {
 }
 
 // ---------- 编辑区字号缩放（Ctrl+滚轮 / Ctrl+=/-/0，仅缩放文档内容不动外壳） ----------
-const DEFAULT_EDITOR_FONT_SIZE = 15.5;
-const MIN_EDITOR_FONT_SIZE = 11;
-const MAX_EDITOR_FONT_SIZE = 32;
-const EDITOR_FONT_STEP = 1;
 const WHEEL_ZOOM_THRESHOLD = 36;
-const DEFAULT_EDITOR_LINE_HEIGHT = 1.82;
 
-let editorFontSize = DEFAULT_EDITOR_FONT_SIZE;
-let editorLineHeight = DEFAULT_EDITOR_LINE_HEIGHT;
 let fontSizeSaveTimer: number | null = null;
 let lineHeightSaveTimer: number | null = null;
 let wheelZoomAccum = 0;
@@ -793,7 +815,7 @@ function flushEditorLineHeightSave(): void {
   if (lineHeightSaveTimer !== null) {
     window.clearTimeout(lineHeightSaveTimer);
     lineHeightSaveTimer = null;
-    void bridge.settingsSet({ editorLineHeight });
+    void bridge.settingsSet({ editorLineHeight: settingsStore.getState().editorLineHeight });
   }
 }
 
@@ -802,10 +824,7 @@ function applyEditorLineHeight(
   opts: { persist?: boolean; toast?: boolean } = {},
 ): void {
   const { persist = true, toast = false } = opts;
-  const safe = Number.isFinite(lh) ? lh : DEFAULT_EDITOR_LINE_HEIGHT;
-  const clamped = Math.round(Math.min(2.6, Math.max(1.2, safe)) * 100) / 100;
-  editorLineHeight = clamped;
-  settings.editorLineHeight = clamped;
+  const clamped = setEditorLineHeight(lh);
   document.documentElement.style.setProperty("--editor-line-height", String(clamped));
 
   document.querySelectorAll<HTMLElement>("#width-popover [data-line-height]").forEach((btn) => {
@@ -827,21 +846,11 @@ function applyEditorLineHeight(
   }
 }
 
-function clampEditorFontSize(size: number): number {
-  const safe = Number.isFinite(size) ? size : DEFAULT_EDITOR_FONT_SIZE;
-  const clamped = Math.min(MAX_EDITOR_FONT_SIZE, Math.max(MIN_EDITOR_FONT_SIZE, safe));
-  return Math.round(clamped * 10) / 10;
-}
-
-function formatFontSizeLabel(size: number): string {
-  return Number.isInteger(size) ? String(size) : size.toFixed(1);
-}
-
 function flushEditorFontSizeSave(): void {
   if (fontSizeSaveTimer !== null) {
     window.clearTimeout(fontSizeSaveTimer);
     fontSizeSaveTimer = null;
-    void bridge.settingsSet({ editorFontSize });
+    void bridge.settingsSet({ editorFontSize: settingsStore.getState().editorFontSize });
   }
 }
 
@@ -850,11 +859,8 @@ function applyEditorFontSize(
   opts: { persist?: boolean; toast?: boolean; isReset?: boolean } = {},
 ): void {
   const { persist = true, toast = true, isReset = false } = opts;
-  const next = clampEditorFontSize(size);
-  const changed = next !== editorFontSize;
-  editorFontSize = next;
+  const { next, changed } = setEditorFontSize(size);
   document.documentElement.style.setProperty("--editor-font-size", `${next}px`);
-  settings.editorFontSize = next;
   const range = document.getElementById("set-font-size") as HTMLInputElement | null;
   if (range) range.value = String(next);
   const labelText = formatFontSizeLabel(next);
@@ -876,13 +882,7 @@ function applyEditorFontSize(
       showToast(`正文字号已恢复默认（${labelText}）`);
     } else {
       const pct = Math.round((next / DEFAULT_EDITOR_FONT_SIZE) * 100);
-      const edge = !changed
-        ? next >= MAX_EDITOR_FONT_SIZE
-          ? " · 已最大"
-          : next <= MIN_EDITOR_FONT_SIZE
-            ? " · 已最小"
-            : ""
-        : "";
+      const edge = !changed ? (next >= 32 ? " · 已最大" : next <= 11 ? " · 已最小" : "") : "";
       showToast(`正文字号：${labelText}（${pct}%${edge}）`);
     }
   }
@@ -890,7 +890,7 @@ function applyEditorFontSize(
 
 function stepEditorFontSize(deltaSteps: number): void {
   if (!deltaSteps) return;
-  applyEditorFontSize(editorFontSize + deltaSteps * EDITOR_FONT_STEP);
+  applyEditorFontSize(settingsStore.getState().editorFontSize + deltaSteps * EDITOR_FONT_STEP);
 }
 
 function resetEditorFontSize(): void {
@@ -898,17 +898,8 @@ function resetEditorFontSize(): void {
 }
 
 // ---------- 侧栏宽度与正文版心宽度（拖拽 / 设置中心 / 全宽模式） ----------
-const DEFAULT_EDITOR_WIDTH = 780;
-const MIN_EDITOR_WIDTH = 560;
-const MAX_EDITOR_WIDTH = 1600;
-
-let sidebarWidth = DEFAULT_SIDEBAR_WIDTH;
-let editorWidth = DEFAULT_EDITOR_WIDTH;
-
 function applySidebarWidth(px: number, persist = true): void {
-  const next = clampSidebarPreference(px);
-  sidebarWidth = next;
-  settings.sidebarWidth = next;
+  const next = setSidebarWidth(px);
   document.documentElement.style.setProperty("--sidebar-width", `${next}px`);
   if (persist) void bridge.settingsSet({ sidebarWidth: next });
 }
@@ -916,29 +907,25 @@ function applySidebarWidth(px: number, persist = true): void {
 function applyEditorWidth(px: number, opts: { persist?: boolean; fullWidth?: boolean } = {}): void {
   const { persist = true, fullWidth = document.body.classList.contains("editor-full-width") } =
     opts;
-  const safe = Number.isFinite(px) ? px : DEFAULT_EDITOR_WIDTH;
-  const next = Math.round(Math.min(MAX_EDITOR_WIDTH, Math.max(MIN_EDITOR_WIDTH, safe)));
-  editorWidth = next;
-  settings.editorMaxWidth = settings.editorWidth = next;
-  settings.editorFullWidth = fullWidth;
+  const { width: next, fullWidth: nextFullWidth } = setEditorWidth(px, fullWidth);
   document.documentElement.style.setProperty("--editor-max-width", `${next}px`);
-  document.body.classList.toggle("editor-full-width", fullWidth);
+  document.body.classList.toggle("editor-full-width", nextFullWidth);
 
   const range = document.getElementById("set-editor-width") as HTMLInputElement | null;
   if (range) {
     range.value = String(next);
-    range.disabled = fullWidth;
+    range.disabled = nextFullWidth;
   }
   const preset = document.querySelector<HTMLElement>(`.width-preset[data-width-preset="${next}"]`);
-  const label = fullWidth ? "全宽" : preset?.textContent.trim() || "自定义";
+  const label = nextFullWidth ? "全宽" : preset?.textContent.trim() || "自定义";
   $("set-editor-width-val").textContent = $("pop-editor-width-val").textContent = label;
-  $("pop-full-width").setAttribute("aria-pressed", String(fullWidth));
+  $("pop-full-width").setAttribute("aria-pressed", String(nextFullWidth));
   const box = document.getElementById("set-editor-full-width") as HTMLInputElement | null;
-  if (box) box.checked = fullWidth;
+  if (box) box.checked = nextFullWidth;
 
   $<HTMLInputElement>("pop-editor-width").value = String(next);
   document.querySelectorAll<HTMLElement>(".width-preset[data-width-preset]").forEach((btn) => {
-    const active = !fullWidth && btn === preset;
+    const active = !nextFullWidth && btn === preset;
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-pressed", String(active));
   });
@@ -948,13 +935,13 @@ function applyEditorWidth(px: number, opts: { persist?: boolean; fullWidth?: boo
     void bridge.settingsSet({
       editorWidth: next,
       editorMaxWidth: next,
-      editorFullWidth: fullWidth,
+      editorFullWidth: nextFullWidth,
     });
 }
 
 function toggleEditorFullWidth(force?: boolean): void {
   const next = force !== undefined ? force : !document.body.classList.contains("editor-full-width");
-  applyEditorWidth(editorWidth, { fullWidth: next });
+  applyEditorWidth(settingsStore.getState().editorWidth, { fullWidth: next });
   showToast(next ? "正文已铺满全宽" : "已恢复原来的版心");
 }
 
@@ -971,7 +958,7 @@ function bindWidthResizers(): void {
     e.preventDefault();
     const startX = e.clientX;
     const startW = $("sidebar").getBoundingClientRect().width;
-    const saved = sidebarWidth;
+    const saved = settingsStore.getState().sidebarWidth;
     let moved = false;
     let settled = false;
     document.body.classList.add("is-resizing-col");
@@ -994,7 +981,8 @@ function bindWidthResizers(): void {
       window.removeEventListener("blur", finish);
       document.body.classList.remove("is-resizing-col");
       sidebarHandle.classList.remove("dragging");
-      if (moved && sidebarWidth !== saved) void bridge.settingsSet({ sidebarWidth });
+      const currentWidth = settingsStore.getState().sidebarWidth;
+      if (moved && currentWidth !== saved) void bridge.settingsSet({ sidebarWidth: currentWidth });
     };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", finish);
@@ -1011,6 +999,7 @@ function bindWidthPopover(): void {
   const btn = $("btn-width-popover");
   const pop = $("width-popover");
   const setOpen = (open: boolean) => {
+    setWidthPopoverOpen(open);
     pop.classList.toggle("hidden", !open);
     btn.setAttribute("aria-expanded", String(open));
   };
@@ -1064,23 +1053,25 @@ function bindWidthPopover(): void {
 
 function toggleSidebar(force?: boolean, persist = true): void {
   const sb = $("sidebar");
-  if (immersiveMode) toggleImmersive();
+  if (getViewState().immersiveMode) toggleImmersive();
   const next = force !== undefined ? force : sb.classList.contains("hidden");
+  setSidebarOpen(next);
   sb.classList.toggle("hidden", !next);
   $("btn-sidebar").classList.toggle("active", next);
   refreshLayout();
   const box = $<HTMLInputElement>("set-sidebar");
   if (box) box.checked = next;
   if (persist) {
-    settings.sidebar = next;
+    patchSettings({ sidebar: next });
     void bridge.settingsSet({ sidebar: next });
   }
 }
 
 function switchSidebarPane(pane: SidebarPane, opts: SidebarOptions = {}): void {
   const { persist = false, autoFocus = true } = opts;
+  setSidebarPane(pane);
   if (persist === true) {
-    settings.sidebarPane = pane;
+    patchSettings({ sidebarPane: pane });
     void bridge.settingsSet({ sidebarPane: pane });
   }
   document.querySelectorAll(".stab").forEach((btn) => {
@@ -1098,6 +1089,7 @@ function switchSidebarPane(pane: SidebarPane, opts: SidebarOptions = {}): void {
 
 // ---------- 标签页管理 ----------
 function getCurrentMarkdown(): string {
+  const { sourceMode, splitOpen } = getViewState();
   if (sourceMode) return $<HTMLTextAreaElement>("source-editor").value;
   if (original?.doc === blueEd.editor.state.doc) return original.markdown;
   return splitOpen ? richSnapshot().markdown : blueEd.getMarkdown();
@@ -1108,7 +1100,7 @@ function hasDecodingErrors(tab: DocTab): boolean {
 }
 
 function hasPendingHtml(tab: DocTab): boolean {
-  return tab.id === activeTabId && blueEd.hasPendingRawHtmlEdit();
+  return tab.id === getActiveTabId() && blueEd.hasPendingRawHtmlEdit();
 }
 
 function commitHtml(): boolean {
@@ -1125,7 +1117,7 @@ function committedMarkdown(): string {
 
 // 草稿和外部重载前的备份要包含正在输入的 HTML，不能提前关闭表单。
 function draftMarkdown(): string {
-  if (sourceMode || !blueEd.hasPendingRawHtmlEdit()) return getCurrentMarkdown();
+  if (getViewState().sourceMode || !blueEd.hasPendingRawHtmlEdit()) return getCurrentMarkdown();
   const { state, view } = blueEd.editor;
   const copy = state.tr;
   state.doc.descendants((node, pos) => {
@@ -1142,14 +1134,18 @@ function draftMarkdown(): string {
 
 function syncActiveTabContent(): void {
   const active = getActiveTab();
+  const { sourceMode } = getViewState();
   if (active) active.currentDoc = sourceMode ? undefined : blueEd.editor.state.doc;
-  syncTabSnapshot(tabs, activeTabId, () => ({
+  syncTabSnapshot(getTabs(), getActiveTabId(), () => ({
     content: getCurrentMarkdown(),
     scrollTop: $(sourceMode ? "source-editor" : "wysiwyg-scroll").scrollTop,
   }));
 }
 
 function renderTabBar(): void {
+  notifyTabsChanged();
+  const tabs = getTabs();
+  const activeTabId = getActiveTabId();
   const bar = $("tabbar");
   bar.innerHTML = "";
   for (const tab of tabs) {
@@ -1206,6 +1202,7 @@ function renderTabBar(): void {
 }
 
 function activateTab(id: string, opts?: { skipSync?: boolean; forExit?: boolean }): void {
+  const { tabs, activeTabId, isClosingWindow } = tabsStore.getState();
   if (activeTabId === id || (isClosingWindow && !opts?.forExit) || composing) return;
   const tab = tabs.find((t) => t.id === id);
   if (!tab || (!opts?.skipSync && getActiveTab() && !commitHtml())) return;
@@ -1219,10 +1216,10 @@ function activateTab(id: string, opts?: { skipSync?: boolean; forExit?: boolean 
   if (previous && !isClosingWindow) triggerAuto(previous);
   resetSplit();
   original = undefined;
-  activeTabId = id;
+  setActiveTabId(id);
   const targetScroll = tab.scrollTop ?? 0;
 
-  if (sourceMode) {
+  if (getViewState().sourceMode) {
     const srcEl = $<HTMLTextAreaElement>("source-editor");
     srcEl.value = tab.content;
     srcEl.scrollTop = targetScroll;
@@ -1249,42 +1246,13 @@ function activateTab(id: string, opts?: { skipSync?: boolean; forExit?: boolean 
   onSessionChange();
 }
 
-function appendTab(opts: {
-  title?: string;
-  path?: string | null;
-  content?: string;
-  dirty?: boolean;
-  fingerprint?: string;
-  encoding?: string;
-  hadErrors?: boolean;
-  eol?: "LF" | "CRLF";
-}): DocTab {
-  if (opts.path) {
-    const existing = tabs.find((t) => isSamePath(t.path, opts.path));
-    if (existing) return existing;
-  }
-  const tab: DocTab = {
-    id: `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    title: opts.title || basename(opts.path || null),
-    path: opts.path || null,
-    content: opts.content ?? "",
-    dirty: Boolean(opts.dirty),
-    savedContent: opts.content ?? "",
-    diskFingerprint: opts.fingerprint ?? null,
-    encoding: opts.encoding ?? "utf8",
-    decoding: { fingerprint: opts.fingerprint, hadErrors: opts.hadErrors },
-    externalEventSeq: 0,
-    pendingFinalSnapshot: null,
-    editRevision: 0,
-    eol: opts.eol || "LF",
-    scrollTop: 0,
-  };
-  tabs.push(tab);
-  retainWatch(tab.path);
+function appendTab(opts: AppendTabOptions): DocTab {
+  const { tab, existed } = appendTabRecord(opts);
+  if (!existed) retainWatch(tab.path);
   return tab;
 }
 
-function createTab(opts: Parameters<typeof appendTab>[0]): DocTab {
+function createTab(opts: AppendTabOptions): DocTab {
   const tab = appendTab(opts);
   activateTab(tab.id);
   return tab;
@@ -1309,17 +1277,18 @@ function watchClose(tab: DocTab) {
 }
 
 async function closeTab(id: string): Promise<void> {
+  const { tabs, closingTab, isClosingWindow, fileChanges } = tabsStore.getState();
   const tab = tabs.find((t) => t.id === id);
   if (!tab || closingTab || isClosingWindow || composing || fileChanges) return;
   const guard = watchClose(tab);
   const { changed } = guard;
-  closingTab = tab;
+  setClosingTab(tab);
   stopAuto(tab);
   try {
     if (!(await blueEd.waitForImages())) return showToast("图片未插入，已取消关闭");
     if (getActiveTab() === tab) syncActiveTabContent();
     await tab.saveQueue;
-    if (!tabs.includes(tab) || changed()) return;
+    if (!getTabs().includes(tab) || changed()) return;
     await saveBeforeClose(tab);
     if (changed()) return;
     const choice = await confirmClose(tab, guard);
@@ -1337,8 +1306,8 @@ async function closeTab(id: string): Promise<void> {
   } catch {
     showToast("没能完成保存，已取消关闭");
   } finally {
-    closingTab = null;
-    if (tabs.includes(tab)) scheduleAuto(tab);
+    setClosingTab(null);
+    if (getTabs().includes(tab)) scheduleAuto(tab);
   }
 }
 
@@ -1404,17 +1373,17 @@ async function confirmClose(
 
 function removeTab(tab: DocTab) {
   const id = tab.id;
-  const curIdx = tabs.indexOf(tab);
-  if (curIdx === -1) return;
-  tabs.splice(curIdx, 1);
+  const removed = removeTabById(id);
+  if (!removed) return;
   clearTabDraft(tab);
   void releaseWatch(tab.path);
-  if (!tabs.length) {
+  const remaining = getTabs();
+  if (!remaining.length) {
     createTab({ title: "未命名.md", content: "" });
     return;
   }
-  if (activeTabId === id) {
-    const next = tabs[Math.max(0, curIdx - 1)];
+  if (getActiveTabId() === id) {
+    const next = remaining[Math.max(0, removed.index - 1)];
     activateTab(next.id, { skipSync: true });
   } else {
     renderTabBar();
@@ -1425,14 +1394,14 @@ function removeTab(tab: DocTab) {
 // ---------- 文件读写与草稿 ----------
 async function openFileByPath(filePath: string, canOpen?: () => boolean): Promise<DocTab | null> {
   try {
-    if (isClosingWindow || composing) return null;
-    const existing = tabs.find((tab) => isSamePath(tab.path, filePath));
+    if (tabsStore.getState().isClosingWindow || composing) return null;
+    const existing = getTabs().find((tab) => isSamePath(tab.path, filePath));
     if (existing) {
       activateTab(existing.id);
       return getActiveTab() === existing ? existing : null;
     }
     const res = await bridge.readTextFile(filePath);
-    if (isClosingWindow || composing || (canOpen && !canOpen())) return null;
+    if (tabsStore.getState().isClosingWindow || composing || (canOpen && !canOpen())) return null;
     const tab = createTab({ ...res, title: res.name });
     return getActiveTab() === tab ? tab : null;
   } catch (err) {
@@ -1460,13 +1429,14 @@ function canAutoSave(tab: DocTab) {
     !hasDecodingErrors(tab) &&
     !!tab.diskFingerprint &&
     !wasSettingsLoadFailed() &&
-    settings.autoSave !== false &&
+    getSettings().autoSave !== false &&
     !(tab === getActiveTab() && (composing || blueEd.editor.view.composing)) &&
-    !tabs.some((other) => other !== tab && isSamePath(tab.path, other.path))
+    !getTabs().some((other) => other !== tab && isSamePath(tab.path, other.path))
   );
 }
 
 function triggerAuto(tab: DocTab) {
+  const { isClosingWindow, closingTab } = tabsStore.getState();
   if (isClosingWindow || closingTab === tab || !canAutoSave(tab)) return;
   stopAuto(tab);
   void enqueueSave(tab, "auto");
@@ -1474,12 +1444,13 @@ function triggerAuto(tab: DocTab) {
 
 function scheduleAuto(tab: DocTab) {
   stopAuto(tab);
+  const { isClosingWindow, closingTab } = tabsStore.getState();
   if (
     !isClosingWindow &&
     closingTab !== tab &&
     tab.dirty &&
     tab.path &&
-    settings.autoSave !== false &&
+    getSettings().autoSave !== false &&
     !tab.autoFailed &&
     !tab.fileBusy
   ) {
@@ -1497,7 +1468,7 @@ function recordEdit(tab: DocTab, fromSource: boolean) {
     original = saved?.doc.eq(doc) ? { doc, markdown: saved.markdown } : undefined;
   }
   reconcileEdit(tab, fromSource);
-  splitInput(fromSource && !sourceMode ? 1 : 0);
+  splitInput(fromSource && !getViewState().sourceMode ? 1 : 0);
   renderTabBar();
   scheduleMetaRefresh();
 }
@@ -1505,6 +1476,7 @@ function recordEdit(tab: DocTab, fromSource: boolean) {
 // 不同的 Markdown 可能渲染成同一棵树。先找回本次载入的源码，再判断它是否已保存。
 function reconcileEdit(tab: DocTab, fromSource: boolean) {
   const doc = blueEd.editor.state.doc;
+  const { sourceMode } = getViewState();
   if (
     !fromSource &&
     !original &&
@@ -1535,9 +1507,10 @@ async function finishSnapshot(tab: DocTab) {
 }
 
 async function pauseFileChanges(affected: BaseTab[]) {
+  const { tabs, isClosingWindow, closingTab, fileChanges } = tabsStore.getState();
   const targets = tabs.filter((tab) => affected.includes(tab));
   if (isClosingWindow || closingTab || fileChanges) return null;
-  fileChanges++;
+  incrementFileChanges();
   const paths = targets.map((tab) => tab.path);
   for (const tab of targets) {
     tab.fileBusy = true;
@@ -1545,10 +1518,10 @@ async function pauseFileChanges(affected: BaseTab[]) {
     invalidateExternalReload(tab);
   }
   const resume = () => {
-    fileChanges--;
+    decrementFileChanges();
     targets.forEach((tab, i) => {
       tab.fileBusy = false;
-      if (!tabs.includes(tab)) return;
+      if (!getTabs().includes(tab)) return;
       if (paths[i] !== tab.path) {
         if (!tab.path) {
           tab.diskFingerprint = null;
@@ -1577,11 +1550,12 @@ async function pauseFileChanges(affected: BaseTab[]) {
 }
 
 async function prepareExit(install?: () => Promise<void>): Promise<void> {
+  const { isClosingWindow, closingTab, fileChanges } = tabsStore.getState();
   if (
     isClosingWindow ||
     closingTab ||
     fileChanges ||
-    !bootReady ||
+    !settingsStore.getState().bootReady ||
     composing ||
     blueEd.editor.view.composing ||
     $<HTMLDialogElement>("confirm-dialog").open ||
@@ -1590,9 +1564,9 @@ async function prepareExit(install?: () => Promise<void>): Promise<void> {
     showToast("请先完成当前操作");
     return;
   }
-  isClosingWindow = true;
+  setClosingWindow(true);
   $("shell").inert = true;
-  tabs.forEach(stopAuto);
+  getTabs().forEach(stopAuto);
   let destroyed = false;
   let installing = false;
   const discarded: DocTab[] = [];
@@ -1600,15 +1574,15 @@ async function prepareExit(install?: () => Promise<void>): Promise<void> {
   try {
     if (!(await blueEd.waitForImages())) return showToast("图片未插入，已取消关闭");
     syncActiveTabContent();
-    await Promise.all(tabs.map((tab) => tab.saveQueue));
-    for (const tab of tabs) await saveBeforeClose(tab);
-    for (const tab of tabs) {
+    await Promise.all(getTabs().map((tab) => tab.saveQueue));
+    for (const tab of getTabs()) await saveBeforeClose(tab);
+    for (const tab of getTabs()) {
       const choice = await confirmClose(tab);
       if (choice === "cancel") return;
       if (choice === "discard") discarded.push(tab);
     }
     if (
-      tabs.some(
+      getTabs().some(
         (tab) =>
           (tab.dirty || tab.missingOnDisk || hasPendingHtml(tab)) && !discarded.includes(tab),
       )
@@ -1636,15 +1610,16 @@ async function prepareExit(install?: () => Promise<void>): Promise<void> {
   } finally {
     if (!destroyed) {
       $("shell").inert = false;
-      isClosingWindow = false;
+      setClosingWindow(false);
       if (cleared) for (const tab of discarded) if (tab.dirty) saveDraftNow(tab);
-      tabs.forEach(scheduleAuto);
+      getTabs().forEach(scheduleAuto);
     }
   }
 }
 
 function saveActiveTab(saveAs = false): Promise<boolean> {
   const tab = getActiveTab();
+  const { isClosingWindow, closingTab } = tabsStore.getState();
   return tab && !isClosingWindow && !closingTab
     ? enqueueSave(tab, saveAs ? "save-as" : "manual")
     : Promise.resolve(false);
@@ -1654,6 +1629,7 @@ type SaveTrigger = SaveMode | "save-as";
 async function enqueueSave(tab: DocTab, trigger: SaveTrigger): Promise<boolean> {
   const auto = trigger === "auto" || trigger === "auto-close";
   const save = async () => {
+    const { tabs, isClosingWindow, closingTab } = tabsStore.getState();
     if (
       !tabs.includes(tab) ||
       tab.fileBusy ||
@@ -1832,14 +1808,14 @@ async function saveTab(tab: DocTab, trigger: SaveTrigger): Promise<boolean> {
   }
   if (!allowCreate && !expected) throw new Error("无法核对磁盘版本，请另存为新文件");
   if (
-    !tabs.includes(tab) ||
+    !getTabs().includes(tab) ||
     tab.fileBusy ||
     oldPath !== tab.path ||
     sequence !== tab.externalEventSeq ||
     (getActiveTab() === tab && (composing || blueEd.editor.view.composing))
   )
     return false;
-  if (tabs.some((other) => other !== tab && isSamePath(other.path, targetPath))) {
+  if (getTabs().some((other) => other !== tab && isSamePath(other.path, targetPath))) {
     showToast("目标文件已在另一标签打开，请先关闭它或换个文件名");
     return false;
   }
@@ -1866,7 +1842,7 @@ async function saveTab(tab: DocTab, trigger: SaveTrigger): Promise<boolean> {
         flagSaveConflict(tab, message.startsWith("[MISSING]"));
       throw err;
     });
-  if (!tabs.includes(tab) || oldPath !== tab.path) return false;
+  if (!getTabs().includes(tab) || oldPath !== tab.path) return false;
   invalidateExternalReload(tab);
   // 先记下确实写入的版本；写入期间撤销到旧原文也属于新改动。
   tab.savedContent = content;
@@ -1895,7 +1871,8 @@ async function saveTab(tab: DocTab, trigger: SaveTrigger): Promise<boolean> {
   }
   if (getActiveTab() === tab) {
     if (tab.editRevision !== editRevision) syncActiveTabContent();
-    if (!sourceMode && tab.content === content) tab.savedDoc = blueEd.editor.state.doc;
+    if (!getViewState().sourceMode && tab.content === content)
+      tab.savedDoc = blueEd.editor.state.doc;
   }
   tab.dirty = hasPendingHtml(tab) || (tab.editRevision !== editRevision && tab.content !== content);
   if (tab.dirty) scheduleDraftSave(tab);
@@ -1954,6 +1931,7 @@ function stopDraftTimers(tab: DraftTab): void {
 
 function clearTabDraft(tab: DraftTab): void {
   stopDraftTimers(tab);
+  const { closingTab, tabs } = tabsStore.getState();
   // 单标签关闭时，正文写完后还可能等待补存快照，等确定移除标签再清草稿。
   if (closingTab === tab && tabs.some((t) => t === tab)) return;
   queueDraft(tab, bridge.draftClear);
@@ -1961,8 +1939,8 @@ function clearTabDraft(tab: DraftTab): void {
 
 function saveDraftNow(tab: DocTab): void {
   stopDraftTimers(tab);
-  if (!tabs.includes(tab) || !tab.dirty) return;
-  const content = tab.id === activeTabId ? draftMarkdown() : tab.content;
+  if (!getTabs().includes(tab) || !tab.dirty) return;
+  const content = tab.id === getActiveTabId() ? draftMarkdown() : tab.content;
   const { path, diskFingerprint } = tab;
   queueDraft(tab, (id) => bridge.draftSave(id, path, content, diskFingerprint));
 }
@@ -1993,28 +1971,30 @@ async function handleOpenLink(href: string): Promise<void> {
 
 // ---------- 源码模式与左右分屏 ----------
 function toggleSourceMode(): void {
-  if (isClosingWindow || composing || !commitHtml()) return;
+  if (tabsStore.getState().isClosingWindow || composing || !commitHtml()) return;
   blueEd.invalidateImages();
   lastSource = null;
   const tab = getActiveTab();
   if (!tab) return;
   syncActiveTabContent();
+  const prevView = getViewState();
   // 分屏同步开启时，优先沿用对侧互补栏的当前阅读位置，避免切换角色时跳页或被聚焦拉到文末
   const syncedScroll =
-    splitOpen && settings.splitSyncScroll !== false
-      ? sourceMode
+    prevView.splitOpen && getSettings().splitSyncScroll !== false
+      ? prevView.sourceMode
         ? $("split-preview").scrollTop
         : $("split-source").scrollTop
       : null;
   const targetScroll = syncedScroll ?? tab.scrollTop ?? 0;
   resetSplit();
   original = undefined;
-  sourceMode = !sourceMode;
-  $("btn-source").classList.toggle("active", sourceMode);
-  $("wysiwyg-scroll").classList.toggle("hidden", sourceMode);
+  const nextSource = !prevView.sourceMode;
+  setSourceMode(nextSource);
+  $("btn-source").classList.toggle("active", nextSource);
+  $("wysiwyg-scroll").classList.toggle("hidden", nextSource);
   const srcEl = $<HTMLTextAreaElement>("source-editor");
-  srcEl.classList.toggle("hidden", !sourceMode);
-  if (sourceMode) {
+  srcEl.classList.toggle("hidden", !nextSource);
+  if (nextSource) {
     srcEl.value = tab.content;
     srcEl.setSelectionRange(0, 0);
     srcEl.focus({ preventScroll: true });
@@ -2034,12 +2014,13 @@ function toggleSplitPane(force?: boolean): void {
   if (composing || !commitHtml()) return;
   resetSplit();
   lastSource = null;
-  splitOpen = force !== undefined ? force : !splitOpen;
-  $("split-pane").classList.toggle("hidden", !splitOpen);
-  $("split-resizer").hidden = !splitOpen;
-  $("btn-split").classList.toggle("active", splitOpen);
-  $("btn-split").setAttribute("aria-pressed", String(splitOpen));
-  $("split-status-controls").classList.toggle("hidden", !splitOpen);
+  const nextSplit = force !== undefined ? force : !getViewState().splitOpen;
+  setSplitOpen(nextSplit);
+  $("split-pane").classList.toggle("hidden", !nextSplit);
+  $("split-resizer").hidden = !nextSplit;
+  $("btn-split").classList.toggle("active", nextSplit);
+  $("btn-split").setAttribute("aria-pressed", String(nextSplit));
+  $("split-status-controls").classList.toggle("hidden", !nextSplit);
   updateSplitControls();
   syncSplitPane();
   refreshLayout();
@@ -2061,13 +2042,14 @@ function resetSplit() {
   serialized = serializedDoc = undefined;
 }
 function updateSplitControls() {
-  const enabled = settings.splitSyncScroll !== false;
+  const enabled = getSettings().splitSyncScroll !== false;
   const button = $("btn-split-sync");
   button.classList.toggle("active", enabled);
   button.setAttribute("aria-pressed", String(enabled));
   button.title = enabled ? "关闭同步滚动" : "开启同步滚动";
 }
 function splitInput(side: 0 | 1) {
+  const { splitOpen, sourceMode } = getViewState();
   if (!splitOpen) serialized = serializedDoc = undefined;
   if (!splitOpen) return;
   splitScroll.editing(side);
@@ -2085,6 +2067,7 @@ function splitInput(side: 0 | 1) {
 }
 function syncSplitPane(): void {
   clearSplitTimers();
+  const { splitOpen, sourceMode } = getViewState();
   if (!splitOpen) return;
   const md = getCurrentMarkdown();
   let anchors: PreviewAnchor[] = [];
@@ -2112,7 +2095,7 @@ function syncSplitPane(): void {
     }
     anchors = rendered.anchors;
   }
-  if (settings.splitSyncScroll === false) return;
+  if (getSettings().splitSyncScroll === false) return;
   const lines = sourceMode
     ? []
     : original?.doc === blueEd.editor.state.doc
@@ -2134,7 +2117,7 @@ function scheduleMetaRefresh(): void {
 }
 
 function refreshWordsAndOutline(): void {
-  const plain = sourceMode
+  const plain = getViewState().sourceMode
     ? $<HTMLTextAreaElement>("source-editor").value
     : blueEd.editor.getText();
   const { chars, minutes } = countDocumentWords(plain);
@@ -2156,6 +2139,7 @@ function sourceHeadings() {
 function renderOutline(): void {
   const ul = $("outline-list");
   ul.innerHTML = "";
+  const { sourceMode } = getViewState();
   const heads = sourceMode ? sourceHeadings() : blueEd.getHeadings();
   if (!heads.length) {
     ul.innerHTML = '<li class="empty-tip">当前文档暂无标题</li>';
@@ -2175,7 +2159,7 @@ function renderOutline(): void {
 
 // ---------- 其他高频动作 ----------
 function runCnTypography(): void {
-  if (sourceMode) {
+  if (getViewState().sourceMode) {
     showToast("请切回所见即所得模式执行可撤销排版修正");
     return;
   }
@@ -2186,7 +2170,7 @@ function runCnTypography(): void {
 }
 
 async function copySelectionAsMarkdown(): Promise<void> {
-  if (sourceMode) {
+  if (getViewState().sourceMode) {
     const selected = sourceSelectionText();
     if (!selected) return;
     await navigator.clipboard.writeText(selected);
@@ -2328,7 +2312,7 @@ function bindEvents(): void {
 
   // 专注模式打字退隐：编辑器按键即触发淡出，移动鼠标超过阈值或移入顶底栏复原
   $("editor-mount").addEventListener("keydown", (e) => {
-    if (!focusMode || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!getViewState().focusMode || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key.length === 1 || e.key === "Backspace" || e.key === "Enter" || e.key === "Delete") {
       markTypingActivity();
     }
@@ -2352,16 +2336,19 @@ function bindEvents(): void {
   });
 
   $("btn-split-sync").addEventListener("click", () => {
-    settings.splitSyncScroll = settings.splitSyncScroll === false;
+    const nextSync = getSettings().splitSyncScroll === false;
+    patchSettings({ splitSyncScroll: nextSync });
     updateSplitControls();
-    void bridge.settingsSet({ splitSyncScroll: settings.splitSyncScroll });
+    void bridge.settingsSet({ splitSyncScroll: nextSync });
     resetSplit();
-    if (settings.splitSyncScroll || sourceMode) syncSplitPane();
+    if (nextSync || getViewState().sourceMode) syncSplitPane();
   });
   splitSource.addEventListener("focus", () => {
+    const { splitOpen, sourceMode } = getViewState();
     if (splitOpen && !sourceMode && !commitHtml()) splitSource.blur();
   });
   $<HTMLTextAreaElement>("split-source").addEventListener("input", (e) => {
+    const { splitOpen, sourceMode } = getViewState();
     if (!splitOpen || sourceMode) return;
     const val = (e.target as HTMLTextAreaElement).value;
     loadRichText(val, $("wysiwyg-scroll").scrollTop);
@@ -2375,8 +2362,10 @@ function bindEvents(): void {
       $("pub-platform").dispatchEvent(new Event("change"));
     }
   });
-  $("btn-focus").addEventListener("click", () => setFocusMode(!focusMode));
-  $("btn-typewriter").addEventListener("click", () => setTypewriterMode(!typewriterMode));
+  $("btn-focus").addEventListener("click", () => setFocusMode(!getViewState().focusMode));
+  $("btn-typewriter").addEventListener("click", () =>
+    setTypewriterMode(!getViewState().typewriterMode),
+  );
   $("btn-history").addEventListener("click", () => void openHistoryDialog());
   // Ctrl/Cmd + 鼠标滚轮调节文档显示字号（拦截 WebView2 默认整页缩放）
   window.addEventListener(
@@ -2413,17 +2402,17 @@ function bindEvents(): void {
     { passive: false },
   );
 
-  const saveOnBlur = () => tabs.forEach(triggerAuto);
+  const saveOnBlur = () => getTabs().forEach(triggerAuto);
   window.addEventListener("blur", saveOnBlur);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) saveOnBlur();
   });
   // 浏览器预览仍保留关闭提示，桌面端由窗口关闭请求统一处理。
   window.addEventListener("beforeunload", (e) => {
-    if (isClosingWindow) return;
+    if (tabsStore.getState().isClosingWindow) return;
     flushEditorFontSizeSave();
     flushEditorLineHeightSave();
-    if (tabs.some((t) => t.dirty || t.missingOnDisk || hasPendingHtml(t))) {
+    if (getTabs().some((t) => t.dirty || t.missingOnDisk || hasPendingHtml(t))) {
       e.preventDefault();
       e.returnValue = "";
     }
@@ -2441,14 +2430,14 @@ function bindEvents(): void {
         composing ||
         e.isComposing ||
         e.keyCode === 229 ||
-        isClosingWindow
+        tabsStore.getState().isClosingWindow
       )
         return;
       const key = e.key.toLowerCase();
       if (key !== "s" && (e.shiftKey || !["w", "/"].includes(key))) return;
       e.preventDefault();
       if (key === "s") void saveActiveTab(e.shiftKey);
-      else if (key === "w") void closeTab(activeTabId);
+      else if (key === "w") void closeTab(getActiveTabId());
       else toggleSourceMode();
     },
     true,
@@ -2462,7 +2451,7 @@ function bindEvents(): void {
       composing ||
       e.defaultPrevented ||
       deferToDialog(e) ||
-      isClosingWindow
+      tabsStore.getState().isClosingWindow
     )
       return;
     const mod = e.ctrlKey || e.metaKey;
@@ -2537,7 +2526,7 @@ function bindEvents(): void {
       (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === "w")
     ) {
       e.preventDefault();
-      void closeTab(activeTabId);
+      void closeTab(getActiveTabId());
     } else if (mod && !e.shiftKey && e.key.toLowerCase() === "f") {
       e.preventDefault();
       immersivePeek.closeQuickMenu();
@@ -2576,7 +2565,7 @@ function bindEvents(): void {
       !document.activeElement?.closest(
         '.ProseMirror, input, textarea, select, [contenteditable="true"]',
       ) &&
-      !immersiveMode &&
+      !getViewState().immersiveMode &&
       !immersivePeek.isQuickMenuOpen() &&
       !$("sidebar").classList.contains("hidden") &&
       !$("pane-files").classList.contains("hidden") &&
@@ -2601,7 +2590,7 @@ async function restoreWorkspaceSessionFiles(
   previous: ReturnType<typeof normalizeSession> | null,
 ): Promise<ReadResult<unknown>[]> {
   const results: ReadResult<unknown>[] = [];
-  if (previous && settings.restoreSession === true && previous.files.length) {
+  if (previous && getSettings().restoreSession === true && previous.files.length) {
     const files = await readSessionFiles(previous.files, bridge.readTextFile);
     results.push(...files);
     for (const result of files) {
@@ -2612,6 +2601,7 @@ async function restoreWorkspaceSessionFiles(
 }
 
 async function restoreStartup(): Promise<void> {
+  const { isSessionOwner, settings } = settingsStore.getState();
   const previous =
     isSessionOwner && settings.restoreSession === true && settings.lastSession
       ? normalizeSession(settings.lastSession)
@@ -2634,7 +2624,7 @@ async function restoreStartup(): Promise<void> {
         await openWorkspaceFolder(root, { persist: false });
         if (previous && previous.files.length) {
           const restored = await restoreWorkspaceSessionFiles(previous);
-          const target = chooseActiveTab(tabs, null, previous.activePath);
+          const target = chooseActiveTab(getTabs(), null, previous.activePath);
           if (target) activateTab(target.id);
           const skipped = restored.filter((r) => r.status !== "ok").length;
           if (skipped) showToast(`有 ${skipped} 个文件已移动或无法访问，已自动跳过`);
@@ -2644,7 +2634,7 @@ async function restoreStartup(): Promise<void> {
     );
   }
 
-  const target = chooseActiveTab(tabs, null, previous?.activePath);
+  const target = chooseActiveTab(getTabs(), null, previous?.activePath);
   if (target) activateTab(target.id);
   else createTab({ title: "欢迎体验.md", content: WELCOME_MD });
   if (!hasWorkspaceDir()) void refreshFileTree();
@@ -2652,19 +2642,20 @@ async function restoreStartup(): Promise<void> {
   if (skipped) showToast(`有 ${skipped} 个文件或文件夹已移动或无法访问，已自动跳过`);
 
   sessionSaver.resume(settingRevision ? null : previous);
-  bootReady = true;
+  setBootReady(true);
   if (settingRevision || shouldSaveAfterRestore(results, false)) onSessionChange();
 }
 
 async function recoverDrafts(): Promise<void> {
   // 仅由会话主窗口询问，后端会跳过仍在运行的实例。
-  if (!isSessionOwner) return;
+  if (!settingsStore.getState().isSessionOwner) return;
   const latest = new Map<string, DraftRecord>();
   for (const draft of await bridge.draftList()) {
     if ((latest.get(draft.id)?.savedAt ?? -1) < draft.savedAt) latest.set(draft.id, draft);
   }
   const drafts = [...latest.values()]
     .filter((draft) => {
+      const tabs = getTabs();
       if (!draft.content.trim() || tabs.some((t) => (t.draftId ?? t.id) === draft.id)) return false;
       const open = tabs.find((t) => isSamePath(t.path, draft.path));
       return !open || open.dirty || open.content !== draft.content;
@@ -2688,7 +2679,7 @@ async function recoverDrafts(): Promise<void> {
   if (choice !== "primary" || !commitHtml()) return;
   const writes: Promise<void>[] = [];
   for (const draft of drafts) {
-    const existing = tabs.find((t) => isSamePath(t.path, draft.path));
+    const existing = getTabs().find((t) => isSamePath(t.path, draft.path));
     // 同一文件有多份草稿或已开始编辑时，把额外的版本单独打开。
     const tab =
       existing && !existing.dirty && !existing.saveQueue
@@ -2703,7 +2694,7 @@ async function recoverDrafts(): Promise<void> {
     tab.content = draft.content;
     tab.editRevision++;
     tab.dirty = true;
-    if (tab === getActiveTab()) activeTabId = "";
+    if (tab === getActiveTab()) setActiveTabId("");
     activateTab(tab.id);
     // 沿用原 ID，后端会在本实例写入成功后再清理旧副本。
     saveDraftNow(tab);
@@ -2728,16 +2719,18 @@ async function bootstrap(): Promise<void> {
     $("btn-settings").title = "设置中心 (⌘,)";
   }
 
-  settings = await bridge.settingsGet();
+  const loaded = await bridge.settingsGet();
   if (wasSettingsLoadFailed()) {
-    settings.autoSave = false;
+    loaded.autoSave = false;
     showToast("设置读取失败，本次已暂停自动保存");
   }
+  hydrateSettings(loaded);
+  const settings = getSettings();
   applyShowReadingTime(settings.showReadingTime !== false);
   setImmersiveWing(settings.immersiveWing === "desk" ? "desk" : "mist", false);
   bindStage();
   updateSplitControls();
-  isSessionOwner = await bridge.sessionIsOwner().catch(() => false);
+  setSessionOwner(await bridge.sessionIsOwner().catch(() => false));
   await bootstrapAppearance();
 
   if (settings.sidebar === false) toggleSidebar(false, false);
