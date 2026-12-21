@@ -81,6 +81,10 @@ body {
   background: transparent;
 }
 
+#root {
+  height: 100%;
+}
+
 #shell {
   display: flex;
   flex-direction: column;
@@ -3668,6 +3672,7 @@ input[type="checkbox"]:focus-visible {
   }
   html,
   body,
+  #root,
   #shell,
   #workspace,
   #editor-stage,

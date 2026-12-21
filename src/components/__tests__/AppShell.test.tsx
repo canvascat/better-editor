@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   appendTabRecord,
@@ -9,6 +10,7 @@ import {
 } from "@/store";
 import { closeTreeContextMenu, prepareTreeContextMenu } from "@/ui/fileTree";
 import { flushReactUpdate } from "@/ui/reactMount";
+import { validateCustomCss } from "@/ui/skinEngine";
 import { setAppShellHandlers } from "../appShellHandlers";
 import { isAppMounted, mountApp, unmountApp } from "../mountApp";
 import { ensureAppDialogsMounted, unmountAppDialogs } from "../mountAppDialogs";
@@ -134,5 +136,19 @@ describe("App single-root shell", () => {
 
     closeTreeContextMenu();
     expect(document.getElementById("tree-context-menu")).toBeNull();
+  });
+
+  it("keeps #root full height on screen, resets it in print, and warns on hiding it", () => {
+    const css = readFileSync("src/styles/app.css", "utf8");
+    expect(css).toMatch(/#root\s*\{\s*height:\s*100%;\s*\}/);
+
+    const printStart = css.indexOf("@media print");
+    expect(printStart).toBeGreaterThan(-1);
+    const printCss = css.slice(printStart);
+    expect(printCss).toMatch(
+      /html,\s*body,\s*#root,\s*#shell[\s\S]*?height:\s*auto\s*!important;[\s\S]*?overflow:\s*visible\s*!important;/,
+    );
+
+    expect(validateCustomCss("#root { display: none; }").level).toBe("warn");
   });
 });

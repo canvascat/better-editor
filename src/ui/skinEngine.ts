@@ -94,8 +94,8 @@ function matchesShellSelector(selector: string): boolean {
   const cleaned = selector.replace(/\/\*[\s\S]*?\*\//g, " ");
   return cleaned.split(",").some((part) => {
     const trimmed = part.trim();
-    // 仅当选择器末段直接作用于 html / body / #shell 时预警，避免误伤隐藏单个子按钮
-    return /(?:^|[\s>+~])(?:html|body|#shell)(?:[.:#[][^\s>+~]*)?$/i.test(trimmed);
+    // 仅当选择器末段直接作用于 html / body / #root / #shell 时预警，避免误伤隐藏单个子按钮
+    return /(?:^|[\s>+~])(?:html|body|#root|#shell)(?:[.:#[][^\s>+~]*)?$/i.test(trimmed);
   });
 }
 
