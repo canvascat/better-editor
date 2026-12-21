@@ -1,4 +1,6 @@
+import type { PublishPlatform, PublishThemeKey } from "../services/publish";
 import type { UpdateInfo } from "../services/updater";
+import type { SkinId } from "../styles/skins";
 import { createStore } from "./createStore";
 
 export interface ConfirmDialogOptions {
@@ -58,6 +60,21 @@ export interface HistoryDialogState {
   statusMessage: string;
 }
 
+export type PublishTab = "wechat" | "card" | "export";
+
+export interface PublishDialogState {
+  open: boolean;
+  tab: PublishTab;
+  platform: PublishPlatform;
+  themeKey: PublishThemeKey;
+  previewWidth: "desktop" | "mobile";
+  previewHtml: string;
+  cardText: string;
+  cardAuthor: string;
+  cardSkin: SkinId;
+  openSeq: number;
+}
+
 export interface CmdPaletteState {
   open: boolean;
   initialQuery: string;
@@ -79,6 +96,7 @@ export interface DialogState {
   conflict: ConflictDialogState;
   history: HistoryDialogState;
   cmd: CmdPaletteState;
+  publish: PublishDialogState;
 }
 
 function createInitialDialogState(): DialogState {
@@ -117,6 +135,18 @@ function createInitialDialogState(): DialogState {
     cmd: {
       open: false,
       initialQuery: "",
+      openSeq: 0,
+    },
+    publish: {
+      open: false,
+      tab: "wechat",
+      platform: "wechat",
+      themeKey: "blue",
+      previewWidth: "desktop",
+      previewHtml: "",
+      cardText: "",
+      cardAuthor: "",
+      cardSkin: "porcelain",
       openSeq: 0,
     },
   };
@@ -220,13 +250,25 @@ export function closeCmdPaletteModal(): void {
   }));
 }
 
+export function setPublishDialogState(patch: Partial<PublishDialogState>): void {
+  dialogStore.setState((state) => ({
+    publish: { ...state.publish, ...patch },
+  }));
+}
+
+export function closePublishDialogState(): void {
+  dialogStore.setState((state) => ({
+    publish: { ...state.publish, open: false, previewHtml: "" },
+  }));
+}
+
 export function isConfirmOrInputDialogOpen(): boolean {
   const { confirm, input } = dialogStore.getState();
   return Boolean(confirm || input);
 }
 
 export function hasOpenModalDialog(): boolean {
-  const { confirm, input, helpOpen, update, progress, conflict, history, cmd } =
+  const { confirm, input, helpOpen, update, progress, conflict, history, cmd, publish } =
     dialogStore.getState();
   if (
     confirm ||
@@ -236,7 +278,8 @@ export function hasOpenModalDialog(): boolean {
     progress.open ||
     conflict.open ||
     history.open ||
-    cmd.open
+    cmd.open ||
+    publish.open
   ) {
     return true;
   }

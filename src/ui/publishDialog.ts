@@ -3,22 +3,27 @@
 
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { bridge } from "../services/bridge";
-import { closeProgressDialog, setProgressDialogState } from "../store/dialogStore";
-import { flushReactUpdate } from "./reactMount";
 import {
   buildPlatformHtml,
   buildPrintHtml,
   buildStandaloneHtml,
   copyRichHtml,
   exportDocxBytes,
-  renderQuoteCard,
   type PublishPlatform,
   type PublishThemeKey,
 } from "../services/publish";
-import { SKINS, migrateSkinId, type SkinId } from "../styles/skins";
-import { $ } from "./dom";
+import {
+  closeProgressDialog,
+  closePublishDialogState,
+  dialogStore,
+  setProgressDialogState,
+  setPublishDialogState,
+  type PublishTab,
+} from "../store/dialogStore";
+import { migrateSkinId, type SkinId } from "../styles/skins";
+import { flushReactUpdate } from "./reactMount";
 
-export type PublishTab = "wechat" | "card" | "export";
+export type { PublishTab };
 
 export interface PublishDialogDeps {
   getMarkdown: () => string;
@@ -30,6 +35,7 @@ export interface PublishDialogDeps {
   isSourceMode: () => boolean;
   getFallbackSkin: () => SkinId | undefined;
   showToast: (msg: string) => void;
+  onRunCnTypography?: () => void;
 }
 
 let deps: PublishDialogDeps | null = null;
@@ -43,44 +49,10 @@ export function initPublishDialog(next: PublishDialogDeps): void {
   deps = next;
 }
 
-function renderCardSkinPicker(activeCardSkin: SkinId): void {
-  const picker = $("card-skin-picker");
-  const hidden = $<HTMLInputElement>("card-skin");
-  const safeSkin = migrateSkinId(activeCardSkin);
-  hidden.value = safeSkin;
-  picker.innerHTML = "";
-  for (const s of SKINS) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    const on = s.id === safeSkin;
-    btn.className = `card-skin-opt${on ? " active" : ""}`;
-    btn.dataset.cardSkin = s.id;
-    btn.setAttribute("role", "radio");
-    btn.setAttribute("aria-checked", String(on));
-    btn.title = `${s.name} · ${s.desc}`;
-    btn.innerHTML = `<span class="card-skin-swatch" style="background:linear-gradient(135deg, ${s.preview.bg} 50%, ${s.preview.accent} 50%)"></span><span>${s.name}</span>`;
-    btn.addEventListener("click", () => {
-      hidden.value = s.id;
-      picker.querySelectorAll<HTMLElement>(".card-skin-opt").forEach((b) => {
-        const active = b.dataset.cardSkin === s.id;
-        b.classList.toggle("active", active);
-        b.setAttribute("aria-checked", String(active));
-      });
-      refreshCardCanvas();
-    });
-    picker.appendChild(btn);
-  }
-}
-
 export function switchPublishTab(name: PublishTab): void {
-  document.querySelectorAll(".ptab").forEach((btn) => {
-    const active = (btn as HTMLElement).dataset.pub === name;
-    btn.classList.toggle("active", active);
-    btn.setAttribute("aria-selected", String(active));
+  flushReactUpdate(() => {
+    setPublishDialogState({ tab: name });
   });
-  $("pub-pane-wechat").classList.toggle("hidden", name !== "wechat");
-  $("pub-pane-card").classList.toggle("hidden", name !== "card");
-  $("pub-pane-export").classList.toggle("hidden", name !== "export");
 }
 
 function captureDocument(includeDom = false) {
@@ -97,15 +69,11 @@ let preview: (PublishDocument & { article: ReturnType<typeof platformArticle> })
 
 function exportDocument(includeDom = false): PublishDocument {
   // 命令面板也能直接导出，关闭发布窗口后不能继续用上一次预览。
-  return $<HTMLDialogElement>("publish-dialog").open && preview
-    ? preview
-    : captureDocument(includeDom);
+  return dialogStore.getState().publish.open && preview ? preview : captureDocument(includeDom);
 }
 
 // 发布预览和富文本复制使用同一份内联样式，避免平台过滤伪元素后丢失引号。
-function platformArticle(markdown: string) {
-  const platform = $<HTMLSelectElement>("pub-platform").value as PublishPlatform;
-  const themeKey = $<HTMLSelectElement>("pub-theme").value as PublishThemeKey;
+function platformArticle(markdown: string, platform: PublishPlatform, themeKey: PublishThemeKey) {
   const result = buildPlatformHtml(markdown, platform, themeKey);
   const tpl = document.createElement("template");
   tpl.innerHTML = result.html;
@@ -122,52 +90,142 @@ function platformArticle(markdown: string) {
   return { ...result, html: tpl.innerHTML };
 }
 
-function refreshPublishPreview(doc: PublishDocument): void {
-  const article = platformArticle(doc.markdown);
-  $("pub-preview").innerHTML = article.html;
-  preview = { ...doc, article };
+export function isSamePublishTab(): boolean {
+  if (!preview) return false;
+  const active = d().getActiveTab();
+  return preview.tabId != null
+    ? preview.tabId === active.id
+    : active.id == null && preview.filePath === active.path && preview.title === active.title;
 }
 
-function refreshCardCanvas(): void {
-  const { truncated } = renderQuoteCard(
-    $<HTMLCanvasElement>("card-canvas"),
-    $<HTMLTextAreaElement>("card-text").value,
-    $<HTMLInputElement>("card-author").value,
-    $<HTMLInputElement>("card-skin").value,
-  );
-  let hint = document.getElementById("card-length-hint");
-  if (!hint) {
-    hint = document.createElement("small");
-    hint.id = "card-length-hint";
-    hint.setAttribute("role", "status");
-    $("card-text").after(hint);
-  }
-  hint.hidden = !truncated;
-  hint.textContent = truncated ? "文字较长，卡片已自动精简显示。" : "";
+export function notifyPublishTabChanged(): void {
+  d().showToast("当前文档已切换，请重新打开发布窗口后再整理排版");
+}
+
+function refreshPublishPreview(
+  doc: PublishDocument,
+  nextPlatform?: PublishPlatform,
+  nextThemeKey?: PublishThemeKey,
+): void {
+  const current = dialogStore.getState().publish;
+  const platform = nextPlatform ?? current.platform;
+  const themeKey = nextThemeKey ?? current.themeKey;
+  const article = platformArticle(doc.markdown, platform, themeKey);
+  preview = { ...doc, article };
+  flushReactUpdate(() => {
+    setPublishDialogState({ platform, themeKey, previewHtml: article.html });
+  });
 }
 
 export function openPublishDialog(initialTab: PublishTab = "wechat", seedText?: string): void {
-  const dlg = $<HTMLDialogElement>("publish-dialog");
-  switchPublishTab(initialTab);
+  ensureAppDialogsMounted();
   const doc = captureDocument(true);
-  refreshPublishPreview(doc);
+  const { platform, themeKey, openSeq } = dialogStore.getState().publish;
+  const article = platformArticle(doc.markdown, platform, themeKey);
+  preview = { ...doc, article };
 
-  const cardTextEl = $<HTMLTextAreaElement>("card-text");
-  const cardAuthorEl = $<HTMLInputElement>("card-author");
   const selected = seedText || d().getSelectionText();
   const fallback =
     d()
       .getEditorText()
       .split("\n")
       .find((l) => l.trim().length > 8) || "";
-  cardTextEl.value = (selected || fallback).trim();
-  cardAuthorEl.value = `《${doc.title.replace(/\.[^.]+$/, "")}》`;
-  renderCardSkinPicker(
-    migrateSkinId(document.documentElement.dataset.skin || d().getFallbackSkin()),
-  );
-  refreshCardCanvas();
+  const cardText = (selected || fallback).trim();
+  const cardAuthor = `《${doc.title.replace(/\.[^.]+$/, "")}》`;
+  const cardSkin = migrateSkinId(document.documentElement.dataset.skin || d().getFallbackSkin());
 
-  dlg.showModal();
+  flushReactUpdate(() => {
+    setPublishDialogState({
+      open: true,
+      tab: initialTab,
+      previewHtml: article.html,
+      cardText,
+      cardAuthor,
+      cardSkin,
+      openSeq: openSeq + 1,
+    });
+  });
+}
+
+export function closePublishDialog(): void {
+  preview = null;
+  flushReactUpdate(() => {
+    closePublishDialogState();
+  });
+}
+
+export function handlePublishPlatformChange(platform: PublishPlatform): void {
+  if (preview) {
+    refreshPublishPreview(isSamePublishTab() ? captureDocument(true) : preview, platform);
+  } else {
+    flushReactUpdate(() => {
+      setPublishDialogState({ platform });
+    });
+  }
+}
+
+export function handlePublishThemeChange(themeKey: PublishThemeKey): void {
+  if (preview) {
+    refreshPublishPreview(preview, undefined, themeKey);
+  } else {
+    flushReactUpdate(() => {
+      setPublishDialogState({ themeKey });
+    });
+  }
+}
+
+export function handlePublishPreviewWidthChange(previewWidth: "desktop" | "mobile"): void {
+  flushReactUpdate(() => {
+    setPublishDialogState({ previewWidth });
+  });
+}
+
+export function handlePublishCnFix(): void {
+  if (!isSamePublishTab()) {
+    notifyPublishTabChanged();
+    return;
+  }
+  d().onRunCnTypography?.();
+  if (dialogStore.getState().publish.open && preview) {
+    refreshPublishPreview(captureDocument(true));
+  }
+}
+
+export async function handleCopyPublishArticle(): Promise<void> {
+  if (!preview) return;
+  const res = preview.article;
+  const ok = await copyRichHtml(res.html, res.plain);
+  if (!ok) {
+    d().showToast("复制失败，请重试");
+    return;
+  }
+  const extra = res.refCount ? `（含 ${res.refCount} 个文末外链脚注）` : "";
+  d().showToast(`已复制，可直接到目标平台粘贴${extra}`);
+}
+
+export async function handleCopyQuoteCard(canvas: HTMLCanvasElement | null): Promise<void> {
+  if (!canvas) return;
+  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
+  if (!blob) return;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    d().showToast("高清金句卡片已复制到剪贴板！");
+  } catch {
+    d().showToast("当前环境不支持剪贴板写图，请点「保存 PNG」");
+  }
+}
+
+export async function handleSaveQuoteCard(canvas: HTMLCanvasElement | null): Promise<void> {
+  if (!preview || !canvas) return;
+  const defName = `${preview.title.replace(/\.[^.]+$/, "")}-金句卡片.png`;
+  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
+  if (!blob) return;
+  const saved = await bridge.exportBinaryFile(defName, new Uint8Array(await blob.arrayBuffer()), {
+    description: "PNG 图片",
+    mime: "image/png",
+    extensions: ["png"],
+  });
+  if (saved) d().showToast("高清金句卡片 PNG 已保存");
 }
 
 export async function handleExportDocx(): Promise<void> {
@@ -239,8 +297,7 @@ async function printSnapshot(tab: PublishDocument): Promise<void> {
 
 export async function handleExportPdf(): Promise<void> {
   const tab = exportDocument(true);
-  const pubDlg = $<HTMLDialogElement>("publish-dialog");
-  if (pubDlg.open) pubDlg.close();
+  if (dialogStore.getState().publish.open) closePublishDialog();
 
   d().showToast("请在打印窗口中选择「另存为 PDF」（建议取消勾选页眉页脚）");
   try {
@@ -281,93 +338,7 @@ export async function handleExportMarkdown(): Promise<void> {
   }
 }
 
-/** 绑定发布弹窗内全部交互（main 的 bindEvents 调用一次） */
+/** 保持兼容的初始化入口（交互已迁入 PublishDialog React 组件） */
 export function bindPublishDialogEvents(): void {
-  document.querySelectorAll<HTMLElement>(".ptab").forEach((btn) => {
-    btn.addEventListener("click", () => switchPublishTab(btn.dataset.pub as PublishTab));
-  });
-  document.querySelectorAll<HTMLElement>("[data-pub-width]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const mode = btn.dataset.pubWidth === "mobile" ? "mobile" : "desktop";
-      document.querySelectorAll<HTMLElement>("[data-pub-width]").forEach((b) => {
-        b.classList.toggle("active", b === btn);
-      });
-      $("pub-preview").classList.toggle("is-mobile", mode === "mobile");
-    });
-  });
-  const dialog = $<HTMLDialogElement>("publish-dialog");
-  dialog.addEventListener("close", () => {
-    if (!dialog.open) preview = null;
-  });
-  const sameTab = () => {
-    if (!preview) return false;
-    const active = d().getActiveTab();
-    return preview.tabId != null
-      ? preview.tabId === active.id
-      : active.id == null && preview.filePath === active.path && preview.title === active.title;
-  };
-  // main.ts 在排版后触发平台 change。切换标签后不能让排版按钮改到另一篇。
-  $("btn-cn-fix")?.addEventListener(
-    "click",
-    (event) => {
-      if (sameTab()) return;
-      event.stopImmediatePropagation();
-      d().showToast("当前文档已切换，请重新打开发布窗口后再整理排版");
-    },
-    true,
-  );
-  $("pub-platform").addEventListener("change", () => {
-    if (preview) refreshPublishPreview(sameTab() ? captureDocument(true) : preview);
-  });
-  $("pub-theme").addEventListener("change", () => {
-    if (preview) refreshPublishPreview(preview);
-  });
-  $("btn-pub-copy").addEventListener("click", async () => {
-    if (!preview) return;
-    const res = preview.article;
-    const ok = await copyRichHtml(res.html, res.plain);
-    if (!ok) {
-      d().showToast("复制失败，请重试");
-      return;
-    }
-    const extra = res.refCount ? `（含 ${res.refCount} 个文末外链脚注）` : "";
-    d().showToast(`已复制，可直接到目标平台粘贴${extra}`);
-  });
-
-  // 金句卡片实时绘制与导出
-  ["card-text", "card-author", "card-skin"].forEach((id) => {
-    $(id).addEventListener("input", refreshCardCanvas);
-    $(id).addEventListener("change", refreshCardCanvas);
-  });
-  $("btn-card-copy").addEventListener("click", async () => {
-    const canvas = $<HTMLCanvasElement>("card-canvas");
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
-    if (!blob) return;
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      d().showToast("高清金句卡片已复制到剪贴板！");
-    } catch {
-      d().showToast("当前环境不支持剪贴板写图，请点「保存 PNG」");
-    }
-  });
-  $("btn-card-save").addEventListener("click", async () => {
-    if (!preview) return;
-    const defName = `${preview.title.replace(/\.[^.]+$/, "")}-金句卡片.png`;
-    const canvas = $<HTMLCanvasElement>("card-canvas");
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
-    if (!blob) return;
-    const saved = await bridge.exportBinaryFile(defName, new Uint8Array(await blob.arrayBuffer()), {
-      description: "PNG 图片",
-      mime: "image/png",
-      extensions: ["png"],
-    });
-    if (saved) d().showToast("高清金句卡片 PNG 已保存");
-  });
-
-  $("btn-export-docx").addEventListener("click", () => void handleExportDocx());
-  $("btn-export-html").addEventListener("click", () => void handleExportHtml());
-  $("btn-export-pdf").addEventListener("click", () => void handleExportPdf());
-  document
-    .getElementById("btn-export-md")
-    ?.addEventListener("click", () => void handleExportMarkdown());
+  ensureAppDialogsMounted();
 }

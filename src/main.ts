@@ -555,6 +555,7 @@ initPublishDialog({
   isSourceMode: () => getViewState().sourceMode,
   getFallbackSkin: () => getSettings().skin,
   showToast,
+  onRunCnTypography: runCnTypography,
 });
 
 initHistoryDialog({
@@ -2315,13 +2316,6 @@ function bindEvents(): void {
     onSourceInput();
   });
 
-  // 发布弹窗内整理中文排版（保留快捷键 Ctrl+Shift+T 与命令面板入口，整理后立即刷新发布预览）
-  $("btn-cn-fix").addEventListener("click", () => {
-    runCnTypography();
-    if ($<HTMLDialogElement>("publish-dialog").open) {
-      $("pub-platform").dispatchEvent(new Event("change"));
-    }
-  });
   $("btn-focus").addEventListener("click", () => setFocusMode(!getViewState().focusMode));
   $("btn-typewriter").addEventListener("click", () =>
     setTypewriterMode(!getViewState().typewriterMode),

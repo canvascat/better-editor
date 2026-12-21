@@ -90,10 +90,16 @@ async function boot(settings: AppSettings = {}) {
   delete win.__blueV1;
   await import("../../main");
   await vi.waitFor(() => expect(win.__blueV1).toBeTruthy());
+  const { unmountAppDialogs } = await import("../../components/mountAppDialogs");
+  const { dialogStore } = await import("../../store/dialogStore");
   const { getSettings } = await import("../../store/settingsStore");
   const editor = win.__blueV1!.editor;
   editor.editor.view.setProps({ handleScrollToSelection: () => true });
-  cleanup.push(() => editor.destroy());
+  cleanup.push(() => {
+    unmountAppDialogs();
+    dialogStore.reset();
+    editor.destroy();
+  });
   vi.useFakeTimers();
   return { runtime, bridge, media, getPrefs: getSettings, saveSettings, draft, clear, readTheme };
 }

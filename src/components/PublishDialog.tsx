@@ -1,0 +1,437 @@
+import { useCallback, useLayoutEffect, useRef } from "react";
+import {
+  Copy,
+  Download,
+  FileCode,
+  FileText,
+  Globe,
+  Monitor,
+  Printer,
+  Smartphone,
+  Sparkles,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import { renderQuoteCard, type PublishPlatform, type PublishThemeKey } from "@/services/publish";
+import {
+  setPublishDialogState,
+  type PublishDialogState,
+  type PublishTab,
+} from "@/store/dialogStore";
+import { useDialogStore } from "@/store/useStore";
+import { SKINS, migrateSkinId } from "@/styles/skins";
+import {
+  closePublishDialog,
+  handleCopyPublishArticle,
+  handleCopyQuoteCard,
+  handleExportDocx,
+  handleExportHtml,
+  handleExportMarkdown,
+  handleExportPdf,
+  handlePublishCnFix,
+  handlePublishPlatformChange,
+  handlePublishPreviewWidthChange,
+  handlePublishThemeChange,
+  handleSaveQuoteCard,
+  isSamePublishTab,
+  notifyPublishTabChanged,
+  switchPublishTab,
+} from "@/ui/publishDialog";
+import { flushReactUpdate } from "@/ui/reactMount";
+
+const PUBLISH_TABS: { id: PublishTab; label: string }[] = [
+  { id: "wechat", label: "公众号 / 知乎 / 掘金" },
+  { id: "card", label: "小红书 / 朋友圈金句卡片" },
+  { id: "export", label: "导出 Word / PDF / HTML" },
+];
+
+// 独立于 Dialog 外壳挂载，确保 Radix Portal 子树渲染后再执行 useLayoutEffect 绑定原生 ref 与事件
+function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
+  const platformRef = useRef<HTMLSelectElement | null>(null);
+  const themeRef = useRef<HTMLSelectElement | null>(null);
+  const btnCnFixRef = useRef<HTMLButtonElement | null>(null);
+  const cardTextRef = useRef<HTMLTextAreaElement | null>(null);
+  const cardAuthorRef = useRef<HTMLInputElement | null>(null);
+  const cardSkinRef = useRef<HTMLInputElement | null>(null);
+  const cardHintRef = useRef<HTMLElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const redrawCard = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const text = cardTextRef.current?.value ?? "";
+    const author = cardAuthorRef.current?.value ?? "";
+    const skin = cardSkinRef.current?.value || publish.cardSkin;
+    const { truncated } = renderQuoteCard(canvas, text, author, skin);
+    const hint = cardHintRef.current;
+    if (hint) {
+      hint.hidden = !truncated;
+      hint.textContent = truncated ? "文字较长，卡片已自动精简显示。" : "";
+    }
+  }, [publish.cardSkin]);
+
+  // 同步下拉框值（兼容非受控 DOM 操作与测试派发 change 事件）
+  useLayoutEffect(() => {
+    if (platformRef.current && platformRef.current.value !== publish.platform) {
+      platformRef.current.value = publish.platform;
+    }
+    if (themeRef.current && themeRef.current.value !== publish.themeKey) {
+      themeRef.current.value = publish.themeKey;
+    }
+  }, [publish.platform, publish.themeKey]);
+
+  // 每次打开弹窗时重置金句文案与署名（避免切换卡片风格时覆盖用户输入）
+  useLayoutEffect(() => {
+    if (cardTextRef.current) cardTextRef.current.value = publish.cardText;
+    if (cardAuthorRef.current) cardAuthorRef.current.value = publish.cardAuthor;
+  }, [publish.openSeq, publish.cardText, publish.cardAuthor]);
+
+  // 每次打开或切换风格时同步隐藏字段并重绘画布
+  useLayoutEffect(() => {
+    if (cardSkinRef.current) cardSkinRef.current.value = publish.cardSkin;
+    redrawCard();
+  }, [publish.openSeq, publish.cardSkin, redrawCard]);
+
+  // 使用 useLayoutEffect 确保 flushSync 打开弹窗后原生事件监听立即就绪
+  useLayoutEffect(() => {
+    const platformEl = platformRef.current;
+    const themeEl = themeRef.current;
+    const btnCnFix = btnCnFixRef.current;
+    const cardTextEl = cardTextRef.current;
+    const cardAuthorEl = cardAuthorRef.current;
+    const cardSkinEl = cardSkinRef.current;
+
+    const onPlatformChange = () => {
+      if (!platformEl) return;
+      handlePublishPlatformChange(platformEl.value as PublishPlatform);
+    };
+    const onThemeChange = () => {
+      if (!themeEl) return;
+      handlePublishThemeChange(themeEl.value as PublishThemeKey);
+    };
+    // 切换标签后必须在捕获阶段拦截排版按钮，避免影响后续监听或改到另一篇
+    const onCnFixCapture = (event: MouseEvent) => {
+      if (isSamePublishTab()) return;
+      event.stopImmediatePropagation();
+      notifyPublishTabChanged();
+    };
+    const onCardFieldChange = () => redrawCard();
+
+    platformEl?.addEventListener("change", onPlatformChange);
+    themeEl?.addEventListener("change", onThemeChange);
+    btnCnFix?.addEventListener("click", onCnFixCapture, true);
+    cardTextEl?.addEventListener("input", onCardFieldChange);
+    cardTextEl?.addEventListener("change", onCardFieldChange);
+    cardAuthorEl?.addEventListener("input", onCardFieldChange);
+    cardAuthorEl?.addEventListener("change", onCardFieldChange);
+    cardSkinEl?.addEventListener("input", onCardFieldChange);
+    cardSkinEl?.addEventListener("change", onCardFieldChange);
+
+    return () => {
+      platformEl?.removeEventListener("change", onPlatformChange);
+      themeEl?.removeEventListener("change", onThemeChange);
+      btnCnFix?.removeEventListener("click", onCnFixCapture, true);
+      cardTextEl?.removeEventListener("input", onCardFieldChange);
+      cardTextEl?.removeEventListener("change", onCardFieldChange);
+      cardAuthorEl?.removeEventListener("input", onCardFieldChange);
+      cardAuthorEl?.removeEventListener("change", onCardFieldChange);
+      cardSkinEl?.removeEventListener("input", onCardFieldChange);
+      cardSkinEl?.removeEventListener("change", onCardFieldChange);
+    };
+  }, [redrawCard]);
+
+  const safeCardSkin = migrateSkinId(publish.cardSkin);
+
+  return (
+    <>
+      <DialogHeader className="border-b border-border px-5 py-3.5 pr-12">
+        <DialogTitle id="pub-title">一稿多发与导出</DialogTitle>
+      </DialogHeader>
+
+      <div className="pub-tabs" role="tablist">
+        {PUBLISH_TABS.map((tab) => {
+          const active = publish.tab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={cn("ptab", active && "active")}
+              data-pub={tab.id}
+              role="tab"
+              aria-selected={active}
+              onClick={() => switchPublishTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 三个面板在弹窗打开期间保持挂载，确保金句画布与输入节点可随时读取 */}
+      <div id="pub-pane-wechat" className={cn("pub-pane", publish.tab !== "wechat" && "hidden")}>
+        <p className="pub-notice">
+          多平台复制与导出采用独立的白底成稿样式，不受编辑器当前写作皮肤影响。
+        </p>
+        <div className="pub-controls">
+          <label>
+            目标平台
+            <select id="pub-platform" ref={platformRef} defaultValue={publish.platform}>
+              <option value="wechat">微信公众号（全内联样式 + 外链转脚注）</option>
+              <option value="zhihu">知乎专栏（干净语义 HTML + 代码保真）</option>
+              <option value="juejin">掘金 / CSDN（科技风格）</option>
+            </select>
+          </label>
+          <label>
+            排版主题
+            <select id="pub-theme" ref={themeRef} defaultValue={publish.themeKey}>
+              <option value="blue">极简蓝调</option>
+              <option value="simple">素雅黑灰</option>
+              <option value="tech">极客青墨</option>
+            </select>
+          </label>
+          <div className="pub-width-switch" role="group" aria-label="预览宽度">
+            <button
+              type="button"
+              className={cn("mini-btn", publish.previewWidth === "desktop" && "active")}
+              data-pub-width="desktop"
+              title="桌面宽屏预览"
+              onClick={() => handlePublishPreviewWidthChange("desktop")}
+            >
+              <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>桌面</span>
+            </button>
+            <button
+              type="button"
+              className={cn("mini-btn", publish.previewWidth === "mobile" && "active")}
+              data-pub-width="mobile"
+              title="预览手机阅读效果"
+              onClick={() => handlePublishPreviewWidthChange("mobile")}
+            >
+              <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>手机</span>
+            </button>
+          </div>
+          <Button
+            id="btn-cn-fix"
+            ref={btnCnFixRef}
+            variant="outline"
+            size="sm"
+            className="h-8 text-[12.5px]"
+            title="一键修正中英文空格与全角标点，支持 Ctrl+Z 整批撤回 (Ctrl+Shift+T)"
+            onClick={handlePublishCnFix}
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            整理中文排版
+          </Button>
+          <Button
+            id="btn-pub-copy"
+            size="sm"
+            className="h-8 text-[12.5px]"
+            onClick={() => void handleCopyPublishArticle()}
+          >
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            一键复制正文
+          </Button>
+        </div>
+        <div className="pub-preview-stage">
+          <div
+            id="pub-preview"
+            className={cn("pub-preview", publish.previewWidth === "mobile" && "is-mobile")}
+            dangerouslySetInnerHTML={{ __html: publish.previewHtml }}
+          />
+        </div>
+      </div>
+
+      <div id="pub-pane-card" className={cn("pub-pane", publish.tab !== "card" && "hidden")}>
+        <div className="card-studio">
+          <div className="card-controls">
+            <label>
+              卡片文案（默认取选中文字或首段）
+              <textarea
+                id="card-text"
+                ref={cardTextRef}
+                rows={5}
+                defaultValue={publish.cardText}
+                placeholder="输入或粘贴一段想分享的金句…"
+              />
+              <small id="card-length-hint" ref={cardHintRef} role="status" hidden />
+            </label>
+            <label>
+              标题 / 署名
+              <input
+                id="card-author"
+                ref={cardAuthorRef}
+                type="text"
+                defaultValue={publish.cardAuthor}
+                placeholder="例如：《Blue Editor 写作手记》"
+              />
+            </label>
+            <div className="card-skin-field">
+              <span className="field-label">卡片风格</span>
+              <div
+                id="card-skin-picker"
+                className="card-skin-picker"
+                role="radiogroup"
+                aria-label="卡片风格"
+              >
+                {SKINS.map((s) => {
+                  const active = s.id === safeCardSkin;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className={cn("card-skin-opt", active && "active")}
+                      data-card-skin={s.id}
+                      role="radio"
+                      aria-checked={active}
+                      title={`${s.name} · ${s.desc}`}
+                      onClick={() => {
+                        if (cardSkinRef.current) cardSkinRef.current.value = s.id;
+                        flushReactUpdate(() => {
+                          setPublishDialogState({ cardSkin: s.id });
+                        });
+                      }}
+                    >
+                      <span
+                        className="card-skin-swatch"
+                        style={{
+                          background: `linear-gradient(135deg, ${s.preview.bg} 50%, ${s.preview.accent} 50%)`,
+                        }}
+                      />
+                      <span>{s.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <input
+                type="hidden"
+                id="card-skin"
+                ref={cardSkinRef}
+                defaultValue={safeCardSkin}
+                readOnly
+              />
+            </div>
+            <div className="card-btns">
+              <Button
+                id="btn-card-copy"
+                className="flex-1"
+                onClick={() => void handleCopyQuoteCard(canvasRef.current)}
+              >
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                复制高清卡片图
+              </Button>
+              <Button
+                id="btn-card-save"
+                variant="outline"
+                onClick={() => void handleSaveQuoteCard(canvasRef.current)}
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                保存 PNG
+              </Button>
+            </div>
+          </div>
+          <div className="card-stage">
+            <canvas id="card-canvas" ref={canvasRef} width={900} height={1200} />
+          </div>
+        </div>
+      </div>
+
+      <div id="pub-pane-export" className={cn("pub-pane", publish.tab !== "export" && "hidden")}>
+        <div className="grid grid-cols-1 gap-3.5 overflow-y-auto sm:grid-cols-2">
+          <div className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4 shadow-xs">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
+                <h2>Word 文档 (.docx)</h2>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                内置纯原生生成器，无需安装 Pandoc，直接保留标题层级、列表、代码块、引用与表格。
+              </p>
+            </div>
+            <Button id="btn-export-docx" className="w-fit" onClick={() => void handleExportDocx()}>
+              导出 Word (.docx)
+            </Button>
+          </div>
+
+          <div className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4 shadow-xs">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Globe
+                  className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
+                <h2>单文件网页 (.html)</h2>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                内联排版样式与本地图片，发给任何人双击浏览器即可完美阅读。
+              </p>
+            </div>
+            <Button id="btn-export-html" className="w-fit" onClick={() => void handleExportHtml()}>
+              导出单文件 HTML
+            </Button>
+          </div>
+
+          <div className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4 shadow-xs">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Printer
+                  className="h-4 w-4 text-amber-600 dark:text-amber-400"
+                  aria-hidden="true"
+                />
+                <h2>导出 PDF (.pdf)</h2>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                调用浏览器打印面板生成白底 A4 分页 PDF，选择「另存为 PDF」并取消勾选页眉页脚即可。
+              </p>
+            </div>
+            <Button id="btn-export-pdf" className="w-fit" onClick={() => void handleExportPdf()}>
+              打印 / 导出 PDF
+            </Button>
+          </div>
+
+          <div className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4 shadow-xs">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <FileCode className="h-4 w-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                <h2>Markdown 副本 (.md)</h2>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                将当前文档单独下载为标准 UTF-8 Markdown 文件，方便备份或发送给他人。
+              </p>
+            </div>
+            <Button
+              id="btn-export-md"
+              className="w-fit"
+              onClick={() => void handleExportMarkdown()}
+            >
+              导出 Markdown (.md)
+            </Button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function PublishDialog() {
+  const publish = useDialogStore((s) => s.publish);
+
+  return (
+    <Dialog
+      open={publish.open}
+      onOpenChange={(open) => {
+        if (!open) closePublishDialog();
+      }}
+    >
+      <DialogContent
+        id="publish-dialog"
+        aria-labelledby="pub-title"
+        aria-describedby={undefined}
+        className="flex h-[min(86vh,760px)] w-[min(920px,95vw)] max-w-[920px] flex-col gap-0 overflow-hidden p-0"
+      >
+        <PublishDialogBody publish={publish} />
+      </DialogContent>
+    </Dialog>
+  );
+}
