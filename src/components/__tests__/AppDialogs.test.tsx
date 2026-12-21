@@ -13,6 +13,7 @@ import { flushReactUpdate, mountReactIsland } from "@/ui/reactMount";
 import { initUpdateDialog, openUpdateDialog } from "@/ui/updateDialog";
 import { ExternalChangeBanner } from "../ExternalChangeBanner";
 import { AppDialogs } from "../AppDialogs";
+import { unmountAppDialogs } from "../mountAppDialogs";
 
 let root: HTMLDivElement;
 let unmount: (() => void) | null = null;
@@ -28,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   unmount?.();
   unmount = null;
+  unmountAppDialogs();
   root.remove();
   document.getElementById("app-dialogs-root")?.remove();
   vi.restoreAllMocks();

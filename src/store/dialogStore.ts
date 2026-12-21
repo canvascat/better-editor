@@ -28,6 +28,42 @@ export interface UpdateDialogState {
   info: UpdateInfo | null;
 }
 
+export interface ProgressDialogState {
+  open: boolean;
+  title: string;
+  percent: number;
+  text: string;
+}
+
+export interface ConflictDialogState {
+  open: boolean;
+  title: string;
+  oldText: string;
+  newText: string;
+  onLoad: (() => void) | null;
+}
+
+export interface HistorySnapEntry {
+  ts: number;
+  size: number;
+}
+
+export interface HistoryDialogState {
+  open: boolean;
+  busy: boolean;
+  snaps: HistorySnapEntry[];
+  selectedTs: number | null;
+  identical: boolean;
+  diffData: { oldText: string; newText: string } | null;
+  statusMessage: string;
+}
+
+export interface CmdPaletteState {
+  open: boolean;
+  initialQuery: string;
+  openSeq: number;
+}
+
 export interface DialogState {
   confirm: {
     options: ConfirmDialogOptions;
@@ -39,6 +75,10 @@ export interface DialogState {
   } | null;
   helpOpen: boolean;
   update: UpdateDialogState;
+  progress: ProgressDialogState;
+  conflict: ConflictDialogState;
+  history: HistoryDialogState;
+  cmd: CmdPaletteState;
 }
 
 function createInitialDialogState(): DialogState {
@@ -51,6 +91,33 @@ function createInitialDialogState(): DialogState {
       checking: false,
       busy: false,
       info: null,
+    },
+    progress: {
+      open: false,
+      title: "",
+      percent: 0,
+      text: "",
+    },
+    conflict: {
+      open: false,
+      title: "",
+      oldText: "",
+      newText: "",
+      onLoad: null,
+    },
+    history: {
+      open: false,
+      busy: false,
+      snaps: [],
+      selectedTs: null,
+      identical: false,
+      diffData: null,
+      statusMessage: "",
+    },
+    cmd: {
+      open: false,
+      initialQuery: "",
+      openSeq: 0,
     },
   };
 }
@@ -97,13 +164,81 @@ export function setUpdateDialogState(patch: Partial<UpdateDialogState>): void {
   }));
 }
 
+export function setProgressDialogState(patch: Partial<ProgressDialogState>): void {
+  dialogStore.setState((state) => ({
+    progress: { ...state.progress, ...patch },
+  }));
+}
+
+export function closeProgressDialog(): void {
+  dialogStore.setState({
+    progress: { open: false, title: "", percent: 0, text: "" },
+  });
+}
+
+export function setConflictDialogState(patch: Partial<ConflictDialogState>): void {
+  dialogStore.setState((state) => ({
+    conflict: { ...state.conflict, ...patch },
+  }));
+}
+
+export function closeConflictDialog(): void {
+  dialogStore.setState({
+    conflict: { open: false, title: "", oldText: "", newText: "", onLoad: null },
+  });
+}
+
+export function setHistoryDialogState(patch: Partial<HistoryDialogState>): void {
+  dialogStore.setState((state) => ({
+    history: { ...state.history, ...patch },
+  }));
+}
+
+export function closeHistoryDialog(): void {
+  dialogStore.setState((state) => ({
+    history: {
+      ...state.history,
+      open: false,
+      busy: false,
+      selectedTs: null,
+      identical: false,
+      diffData: null,
+      statusMessage: "",
+    },
+  }));
+}
+
+export function openCmdPaletteModal(initialQuery = ""): void {
+  dialogStore.setState((state) => ({
+    cmd: { open: true, initialQuery, openSeq: state.cmd.openSeq + 1 },
+  }));
+}
+
+export function closeCmdPaletteModal(): void {
+  dialogStore.setState((state) => ({
+    cmd: { ...state.cmd, open: false },
+  }));
+}
+
 export function isConfirmOrInputDialogOpen(): boolean {
   const { confirm, input } = dialogStore.getState();
   return Boolean(confirm || input);
 }
 
 export function hasOpenModalDialog(): boolean {
-  const { confirm, input, helpOpen, update } = dialogStore.getState();
-  if (confirm || input || helpOpen || update.open) return true;
+  const { confirm, input, helpOpen, update, progress, conflict, history, cmd } =
+    dialogStore.getState();
+  if (
+    confirm ||
+    input ||
+    helpOpen ||
+    update.open ||
+    progress.open ||
+    conflict.open ||
+    history.open ||
+    cmd.open
+  ) {
+    return true;
+  }
   return Boolean(document.querySelector('dialog[open], [role="dialog"][data-state="open"]'));
 }

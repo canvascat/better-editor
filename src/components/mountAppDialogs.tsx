@@ -4,6 +4,13 @@ import { AppDialogs } from "./AppDialogs";
 let mountedRoot: HTMLElement | null = null;
 let unmountFn: (() => void) | null = null;
 
+export function unmountAppDialogs(): void {
+  const fn = unmountFn;
+  unmountFn = null;
+  mountedRoot = null;
+  fn?.();
+}
+
 export function mountAppDialogs(): () => void {
   let host = document.getElementById("app-dialogs-root");
   if (!host) {
@@ -11,7 +18,8 @@ export function mountAppDialogs(): () => void {
     host.id = "app-dialogs-root";
     document.body.appendChild(host);
   }
-  if (mountedRoot === host && unmountFn) return unmountFn;
+  if (mountedRoot === host && host.isConnected && unmountFn) return unmountFn;
+  if (unmountFn) unmountAppDialogs();
   mountedRoot = host;
   const unmount = mountReactIsland(host, <AppDialogs />);
   unmountFn = () => {

@@ -113,6 +113,11 @@ export default defineConfig({
               priority: 35,
             },
             {
+              name: "ui",
+              test: /node_modules[/\\](?:@radix-ui|lucide-react|class-variance-authority|clsx|tailwind-merge)[/\\]/,
+              priority: 32,
+            },
+            {
               name: "editor",
               test: /node_modules[/\\]@tiptap[/\\]/,
               priority: 30,

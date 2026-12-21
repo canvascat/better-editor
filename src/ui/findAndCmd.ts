@@ -1,6 +1,8 @@
 // 页内查找替换条 + Ctrl+K 万能命令面板（含皮肤预览与取消恢复）
 
 import type { Editor } from "@tiptap/core";
+import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
+import { openCmdPaletteModal } from "../store/dialogStore";
 import { sourceMirror } from "./sourceMirror";
 import { wasSettingsLoadFailed, type AppSettings } from "../services/bridge";
 import { SKINS, getSkinMeta } from "../styles/skins";
@@ -37,6 +39,7 @@ import {
   type AppearanceSnapshot,
 } from "./skinEngine";
 import { openUpdateDialog } from "./updateDialog";
+import { flushReactUpdate } from "./reactMount";
 
 export interface FindCmdDeps {
   isSourceMode: () => boolean;
@@ -259,7 +262,7 @@ function replaceAllHits(): void {
 }
 
 // ---------- Ctrl+K 万能命令面板 ----------
-interface CmdEntry {
+export interface CmdEntry {
   title: string;
   sub: string;
   kbd?: string;
@@ -268,36 +271,7 @@ interface CmdEntry {
   run: () => void;
 }
 
-let cmdFiltered: CmdEntry[] = [];
-let cmdSel = 0;
-let cmdOriginSnap: AppearanceSnapshot | null = null;
-let cmdPreviewActive = false;
-let cmdExecuted = false;
-
-function syncCmdPreviewAtSelection(): void {
-  const entry = cmdFiltered[cmdSel];
-  if (entry?.preview) {
-    cmdPreviewActive = true;
-    entry.preview();
-  } else if (cmdPreviewActive && cmdOriginSnap) {
-    cmdPreviewActive = false;
-    void restoreAppearanceSnapshot(cmdOriginSnap);
-  }
-}
-
-function updateCmdSelection(nextIdx: number): void {
-  if (!cmdFiltered.length) return;
-  cmdSel = ((nextIdx % cmdFiltered.length) + cmdFiltered.length) % cmdFiltered.length;
-  const items = $("cmd-list").querySelectorAll<HTMLElement>(".cmd-item");
-  items.forEach((el, idx) => {
-    const active = idx === cmdSel;
-    el.classList.toggle("sel", active);
-    if (active) el.scrollIntoView({ block: "nearest" });
-  });
-  syncCmdPreviewAtSelection();
-}
-
-function collectCommands(): CmdEntry[] {
+export function collectCommands(): CmdEntry[] {
   const settings = d().getSettings();
   const host = d().getEditorHost();
   const editor = host.editor;
@@ -537,85 +511,13 @@ function collectCommands(): CmdEntry[] {
 export function openCmdPalette(initialQuery = ""): void {
   closeSkinPopover();
   closeTreeContextMenu();
-  const dlg = $<HTMLDialogElement>("cmd-dialog");
-  const inp = $<HTMLInputElement>("cmd-input");
-  cmdOriginSnap = captureAppearanceSnapshot();
-  cmdPreviewActive = false;
-  cmdExecuted = false;
-  inp.value = initialQuery;
-  cmdSel = 0;
-  renderCmdList(initialQuery);
-  dlg.showModal();
-  inp.focus();
-}
-
-function renderCmdList(query: string): void {
-  const all = collectCommands();
-  const q = query.trim().toLowerCase();
-  cmdFiltered = q
-    ? all.filter((c) => c.title.toLowerCase().includes(q) || c.sub.toLowerCase().includes(q))
-    : all.slice(0, 37);
-  cmdSel = Math.min(cmdSel, Math.max(0, cmdFiltered.length - 1));
-
-  const ul = $("cmd-list");
-  ul.innerHTML = "";
-  if (!cmdFiltered.length) {
-    ul.innerHTML = '<li class="empty-tip">无匹配命令或文件</li>';
-    if (cmdPreviewActive && cmdOriginSnap) {
-      cmdPreviewActive = false;
-      void restoreAppearanceSnapshot(cmdOriginSnap);
-    }
-    return;
-  }
-  cmdFiltered.forEach((c, idx) => {
-    const li = document.createElement("li");
-    li.className = `cmd-item${idx === cmdSel ? " sel" : ""}`;
-    const main = document.createElement("span");
-    main.className = "cmd-item-main";
-    main.style.flex = "1";
-
-    const titleRow = document.createElement("span");
-    titleRow.className = "cmd-item-title";
-    titleRow.style.display = "inline-flex";
-    titleRow.style.alignItems = "center";
-    titleRow.style.gap = "7px";
-    if (c.swatch) {
-      const dot = document.createElement("span");
-      dot.style.cssText = `display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid var(--ui-border2);flex-shrink:0;background:${c.swatch}`;
-      titleRow.appendChild(dot);
-    }
-    const titleTxt = document.createElement("span");
-    titleTxt.textContent = c.title;
-    titleRow.appendChild(titleTxt);
-
-    const sub = document.createElement("span");
-    sub.className = "cmd-item-sub";
-    sub.textContent = c.sub;
-    main.append(titleRow, sub);
-    li.appendChild(main);
-
-    if (c.kbd) {
-      const kbd = document.createElement("span");
-      kbd.className = "cmd-item-kbd";
-      kbd.textContent = c.kbd;
-      li.appendChild(kbd);
-    }
-
-    li.addEventListener("mouseenter", () => {
-      if (cmdSel !== idx) updateCmdSelection(idx);
-    });
-    li.addEventListener("click", () => {
-      cmdExecuted = true;
-      $<HTMLDialogElement>("cmd-dialog").close();
-      c.run();
-    });
-    ul.appendChild(li);
+  ensureAppDialogsMounted();
+  flushReactUpdate(() => {
+    openCmdPaletteModal(initialQuery);
   });
-
-  syncCmdPreviewAtSelection();
 }
 
-/** 查找条与命令面板专属事件绑定 */
+/** 查找条事件绑定（命令面板已由 React CommandPalette 自行接管） */
 export function bindFindAndCmdEvents(): void {
   $<HTMLInputElement>("find-input").addEventListener("input", (e) => {
     rebuildFindHits((e.target as HTMLInputElement).value);
@@ -637,39 +539,4 @@ export function bindFindAndCmdEvents(): void {
   $("replace-one").addEventListener("click", replaceCurrentHit);
   $("replace-all").addEventListener("click", replaceAllHits);
   $("find-close").addEventListener("click", closeFindBar);
-
-  const cmdDlg = $<HTMLDialogElement>("cmd-dialog");
-  const cmdInput = $<HTMLInputElement>("cmd-input");
-  cmdDlg.addEventListener("close", () => {
-    if (!cmdExecuted && cmdPreviewActive && cmdOriginSnap) {
-      void restoreAppearanceSnapshot(cmdOriginSnap);
-    }
-    cmdPreviewActive = false;
-    cmdExecuted = false;
-    cmdOriginSnap = null;
-  });
-  cmdInput.addEventListener("input", () => {
-    cmdSel = 0;
-    renderCmdList(cmdInput.value);
-  });
-  cmdInput.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      updateCmdSelection(cmdSel + 1);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      updateCmdSelection(cmdSel - 1);
-    } else if (e.key === "Enter" && !e.isComposing) {
-      e.preventDefault();
-      const target = cmdFiltered[cmdSel];
-      if (target) {
-        cmdExecuted = true;
-        cmdDlg.close();
-        target.run();
-      }
-    } else if (e.key === "Escape" && !e.isComposing) {
-      e.preventDefault();
-      cmdDlg.close();
-    }
-  });
 }

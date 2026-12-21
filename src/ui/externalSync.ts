@@ -1,9 +1,10 @@
 // 外部文件变更：监听引用计数、冲突决策、横幅刷新与红绿对比
 
+import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { bridge, type ExternalFileChangeEvent, type ReadFileResp } from "../services/bridge";
+import { setConflictDialogState } from "../store/dialogStore";
 import { notifyTabsChanged } from "../store/tabsStore";
 import { $ } from "./dom";
-import { renderDiffHtml } from "./historyDialog";
 import { normPath } from "./paths";
 import { flushReactUpdate } from "./reactMount";
 import type { DocTab } from "./types";
@@ -255,16 +256,20 @@ export async function showExternalConflictDiff(): Promise<void> {
   try {
     const disk = await bridge.readTextFile(tab.path);
     if (!valid()) return;
-    $("conflict-title").textContent = `「${tab.title}」外部变更对比`;
-    // 红色为磁盘版本，绿色为当前未保存内容
-    renderDiffHtml($("conflict-diff"), disk.content, d().getCurrentMarkdown());
-    const dlg = $<HTMLDialogElement>("conflict-dialog");
-    dlg.showModal();
-    $("conflict-btn-load").onclick = () => {
-      dlg.close();
-      if (valid()) void loadDiskVersion();
-      else d().showToast("文档已变化，请重新对比");
-    };
+    ensureAppDialogsMounted();
+    flushReactUpdate(() => {
+      setConflictDialogState({
+        open: true,
+        title: `「${tab.title}」外部变更对比`,
+        // 红色为磁盘版本，绿色为当前未保存内容
+        oldText: disk.content,
+        newText: d().getCurrentMarkdown(),
+        onLoad: () => {
+          if (valid()) void loadDiskVersion();
+          else d().showToast("文档已变化，请重新对比");
+        },
+      });
+    });
   } catch (err) {
     if (valid()) d().showToast(`读取磁盘版本失败：${err}`);
   }

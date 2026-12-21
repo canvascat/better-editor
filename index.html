@@ -924,25 +924,6 @@
       </button>
     </div>
 
-    <!-- 原生 <dialog>：Ctrl+K 万能命令面板 -->
-    <dialog id="cmd-dialog" closedby="any" aria-label="万能命令面板">
-      <div class="cmd-wrap">
-        <input
-          id="cmd-input"
-          type="search"
-          aria-label="搜索命令、文件、标题或皮肤"
-          placeholder="输入命令、文件名、标题或皮肤名称…"
-          autocomplete="off"
-          autofocus
-        />
-        <ul id="cmd-list" class="cmd-list" role="listbox"></ul>
-        <div class="cmd-foot">
-          <span><kbd>↑</kbd> <kbd>↓</kbd> 选择　<kbd>Enter</kbd> 执行　<kbd>Esc</kbd> 关闭</span>
-          <button type="button" class="mini-btn" data-close-dialog="cmd-dialog">关闭</button>
-        </div>
-      </div>
-    </dialog>
-
     <!-- 原生 <dialog>：一稿多发 & 导出工作台 -->
     <dialog id="publish-dialog" closedby="any" aria-labelledby="pub-title">
       <div class="modal-box modal-lg">
@@ -1145,93 +1126,6 @@
               </button>
             </div>
           </div>
-        </div>
-      </div>
-    </dialog>
-
-    <!-- 原生 <dialog>：版本时光机 -->
-    <dialog id="history-dialog" closedby="any" aria-labelledby="hist-title">
-      <div class="modal-box modal-lg">
-        <div class="modal-head">
-          <h1 id="hist-title">版本时光机</h1>
-          <button
-            type="button"
-            class="icon-btn"
-            data-close-dialog="history-dialog"
-            aria-label="关闭"
-          >
-            <svg
-              class="ui-ico"
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.75"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-        <p class="muted-tip conflict-legend">红色 - 为所选历史快照，绿色 + 为当前文档内容</p>
-        <div class="hist-body">
-          <div id="hist-list" class="hist-list"></div>
-          <div
-            id="hist-diff"
-            class="hist-diff"
-            tabindex="0"
-            role="region"
-            aria-label="版本差异"
-          ></div>
-        </div>
-        <div class="modal-foot">
-          <button id="btn-hist-clear" type="button" class="secondary-btn" disabled>清空历史</button>
-          <button id="btn-hist-restore" type="button" class="primary-btn" disabled>
-            恢复此版本（可 Ctrl+Z）
-          </button>
-        </div>
-      </div>
-    </dialog>
-
-    <!-- 原生 <dialog>：外部文件冲突的红绿对比 -->
-    <dialog id="conflict-dialog" closedby="any" aria-labelledby="conflict-title">
-      <div class="modal-box modal-lg">
-        <div class="modal-head">
-          <h1 id="conflict-title">外部变更对比</h1>
-          <button
-            type="button"
-            class="icon-btn"
-            data-close-dialog="conflict-dialog"
-            aria-label="关闭"
-          >
-            <svg
-              class="ui-ico"
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.75"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-        <p class="muted-tip conflict-legend">红色为磁盘最新版本，绿色为你当前未保存的内容</p>
-        <div id="conflict-diff" class="hist-diff conflict-diff"></div>
-        <div class="modal-foot">
-          <button type="button" class="secondary-btn" data-close-dialog="conflict-dialog">
-            保留当前
-          </button>
-          <button id="conflict-btn-load" type="button" class="primary-btn">加载磁盘版本</button>
         </div>
       </div>
     </dialog>
@@ -1695,16 +1589,6 @@
             完成
           </button>
         </div>
-      </div>
-    </dialog>
-
-    <!-- 原生 <dialog>：导出进度框（跟随界面皮肤） -->
-    <dialog id="progress-dialog" closedby="none" aria-labelledby="prog-title">
-      <div class="modal-box progress-box">
-        <div class="prog-title" id="prog-title">正在导出 PDF</div>
-        <div class="prog-text" id="prog-text">正在准备排版…</div>
-        <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
-        <div class="prog-pct" id="prog-pct">0%</div>
       </div>
     </dialog>
 
