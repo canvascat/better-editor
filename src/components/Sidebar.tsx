@@ -181,7 +181,7 @@ export const Sidebar = memo(function Sidebar() {
             id="btn-open-folder"
             variant="ghost"
             size="icon-sm"
-            className="icon-btn flex-none"
+            className="icon-btn inline-flex size-7 flex-none cursor-pointer items-center justify-center gap-[5px] rounded-[var(--ui-radius-sm)] border border-transparent bg-transparent p-0 text-sm text-[var(--ui-text2)] transition-[background-color,color,border-color,box-shadow,opacity,filter,scale] duration-150 hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)] [&.active]:border-[color-mix(in_srgb,var(--ui-accent)_26%,transparent)] [&.active]:bg-[var(--ui-accent-soft)] [&.active]:text-[var(--ui-accent)]"
             title="打开文件夹"
             aria-label="打开文件夹"
           >

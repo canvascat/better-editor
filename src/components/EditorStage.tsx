@@ -66,13 +66,17 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
       />
       <div
         id="math-popover"
-        className="floating-menu math-popover hidden"
+        className="math-popover fixed z-[90] flex max-h-none w-[356px] flex-col gap-2 overflow-y-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border2)] bg-[var(--ui-float)] px-3 py-[11px] [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)] [box-shadow:var(--ui-inner-highlight),var(--ui-shadow-md)] hidden"
         role="dialog"
         aria-label="编辑数学公式"
       >
-        <div className="math-pop-head">
-          <span id="math-pop-title">LaTeX 公式</span>
-          <span className="math-pop-hint">Ctrl+Enter 保存 · Esc 取消</span>
+        <div className="math-pop-head flex items-center justify-between gap-2">
+          <span id="math-pop-title" className="text-[12.5px] font-semibold text-[var(--ui-text)]">
+            LaTeX 公式
+          </span>
+          <span className="math-pop-hint text-[11px] text-[var(--ui-muted)]">
+            Ctrl+Enter 保存 · Esc 取消
+          </span>
         </div>
         <Textarea
           id="math-input"
@@ -82,8 +86,12 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
           aria-label="LaTeX 公式源码"
           className="min-h-[68px] font-mono text-xs"
         />
-        <div id="math-preview" className="math-preview" aria-live="polite" />
-        <div className="math-pop-foot">
+        <div
+          id="math-preview"
+          className="math-preview flex max-h-[150px] min-h-[46px] items-center justify-center overflow-auto rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-code-bg)] px-3 py-2 text-[var(--ui-text)]"
+          aria-live="polite"
+        />
+        <div className="math-pop-foot flex items-center justify-end gap-1.5">
           <Button id="math-cancel" variant="outline" size="sm">
             取消
           </Button>

@@ -88,9 +88,7 @@ body {
   height: 100%;
 }
 
-/* ---------- 通用按钮体系 ---------- */
-.icon-btn,
-.pill-btn,
+/* ---------- 动态 DOM 按钮（fileTree 恢复卡片 / historyDialog 展开差异） ---------- */
 .mini-btn,
 .primary-btn,
 .secondary-btn {
@@ -109,52 +107,6 @@ body {
     opacity 140ms,
     filter 140ms,
     scale 160ms;
-}
-
-.icon-btn {
-  width: 28px;
-  height: 28px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ui-text2);
-  font-size: 14px;
-  padding: 0;
-}
-
-.icon-btn:hover,
-.icon-btn.active {
-  background: var(--ui-hover);
-  color: var(--ui-text);
-}
-
-.icon-btn.active {
-  color: var(--ui-accent);
-  background: var(--ui-accent-soft);
-  border-color: color-mix(in srgb, var(--ui-accent) 26%, transparent);
-}
-
-.pill-btn {
-  height: 28px;
-  padding: 0 8px;
-  border: 0;
-  background: transparent;
-  color: var(--ui-text2);
-  font-size: 12.5px;
-}
-
-.pill-btn:hover {
-  color: var(--ui-text);
-  background: var(--ui-hover);
-}
-
-.pill-btn kbd {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  padding: 1px 5px;
-  border-radius: var(--ui-radius-xs);
-  background: var(--ui-panel);
-  border: 1px solid var(--ui-border);
-  color: var(--ui-muted);
 }
 
 .primary-btn {
@@ -201,11 +153,6 @@ body {
   color: var(--ui-text2);
   font-size: 11.5px;
   border-radius: var(--ui-radius-xs);
-}
-
-.icon-mini-btn {
-  width: 24px;
-  padding: 0;
 }
 
 .mini-btn:hover {
@@ -1857,62 +1804,6 @@ body.focus-mode.is-typing #statusbar:focus-within {
   box-shadow: var(--focus-ring);
 }
 
-/* 原位数学公式编辑浮层 */
-.math-popover {
-  width: 356px;
-  max-height: none;
-  padding: 11px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.math-pop-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-#math-pop-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ui-text);
-}
-
-.math-pop-hint {
-  font-size: 11px;
-  color: var(--ui-muted);
-}
-
-.math-preview {
-  min-height: 46px;
-  max-height: 150px;
-  overflow: auto;
-  padding: 8px 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-code-bg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ui-text);
-}
-
-.math-pop-foot {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.math-pop-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
-
 /* ---------- 底部状态栏与快捷调色盘（布局已迁入 Tailwind，此处保留动态缩略图样式） ---------- */
 .skin-opt {
   display: flex;
@@ -2207,7 +2098,7 @@ body.focus-mode.is-typing #statusbar:focus-within {
 @media (prefers-reduced-motion: no-preference) {
   dialog[open],
   dialog[open]::backdrop,
-  :is(.floating-menu, .floating-bar, .skin-popover, .width-popover):not(.hidden) {
+  :is(.floating-menu, .floating-bar, .math-popover, .skin-popover, .width-popover):not(.hidden) {
     transition-property: opacity, scale, display, overlay;
     transition-duration: 170ms;
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
@@ -2216,7 +2107,7 @@ body.focus-mode.is-typing #statusbar:focus-within {
 
   @starting-style {
     dialog[open],
-    :is(.floating-menu, .floating-bar, .skin-popover, .width-popover):not(.hidden) {
+    :is(.floating-menu, .floating-bar, .math-popover, .skin-popover, .width-popover):not(.hidden) {
       opacity: 0;
       scale: 0.975;
     }
@@ -2822,6 +2713,7 @@ input[type="checkbox"]:focus-visible {
   #external-change-banner,
   .floating-menu,
   .floating-bar,
+  .math-popover,
   .width-popover,
   .skin-popover,
   .code-block-head,
