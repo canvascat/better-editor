@@ -6,7 +6,12 @@ import { Input } from "@/components/ui/input";
 
 export const FindBar = memo(function FindBar() {
   return (
-    <div id="findbar" className="hidden" role="region" aria-label="页内查找与替换">
+    <div
+      id="findbar"
+      className="absolute top-2.5 right-4 z-40 flex items-center gap-[5px] rounded-[var(--ui-radius-md)] border border-[var(--ui-border2)] bg-[var(--ui-float)] px-2 py-1.5 [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)] [box-shadow:var(--ui-inner-highlight),var(--ui-shadow-md)] hidden"
+      role="region"
+      aria-label="页内查找与替换"
+    >
       <Input
         id="find-input"
         type="search"
@@ -14,7 +19,11 @@ export const FindBar = memo(function FindBar() {
         aria-label="查找关键词"
         className="h-7 w-[132px] text-xs"
       />
-      <Badge variant="secondary" id="find-count" className="font-mono text-[11px] font-normal">
+      <Badge
+        variant="secondary"
+        id="find-count"
+        className="min-w-[38px] text-center font-mono text-[11.5px] font-normal text-[var(--ui-muted)] tabular-nums"
+      >
         0/0
       </Badge>
       <Button id="find-prev" variant="ghost" size="icon-sm" title="上一个" aria-label="上一个">

@@ -27,14 +27,20 @@ function SidebarTabs() {
 
   return (
     <Tabs value={sidebarPane}>
-      <TabsList className="sidebar-tabs" aria-label="侧栏内容">
+      <TabsList
+        className="sidebar-tabs mx-2.5 mb-1.5 flex h-auto gap-0.5 rounded-[var(--ui-radius-md)] bg-[var(--ui-hover)] p-[3px]"
+        aria-label="侧栏内容"
+      >
         {SIDEBAR_TABS.map((tab) => {
           const active = sidebarPane === tab.id;
           return (
             <TabsTrigger
               key={tab.id}
               value={tab.id}
-              className={cn("stab", active && "active")}
+              className={cn(
+                "stab min-w-0 flex-1 px-0.5 data-[state=active]:bg-[var(--ui-sheet)] data-[state=active]:font-semibold data-[state=active]:text-[var(--ui-accent)] data-[state=active]:shadow-[0_1px_2px_var(--ui-border)]",
+                active ? "active" : "hover:bg-[color-mix(in_srgb,var(--ui-sheet)_45%,transparent)]",
+              )}
               data-pane={tab.id}
             >
               {tab.label}
@@ -50,12 +56,15 @@ function SidebarTabs() {
 const FileTreePaneContent = memo(function FileTreePaneContent() {
   return (
     <>
-      <div className="pane-actions" onContextMenu={(e) => e.stopPropagation()}>
+      <div
+        className="pane-actions mx-2.5 mt-0.5 mb-1 flex items-center gap-1"
+        onContextMenu={(e) => e.stopPropagation()}
+      >
         <Button
           id="btn-open-folder-pane"
           variant="outline"
           size="sm"
-          className="mini-btn"
+          className="mini-btn h-[26px] min-w-0 flex-1 rounded-[var(--ui-radius-sm)] border border-transparent bg-[color-mix(in_srgb,var(--ui-sheet)_52%,transparent)] px-1.5 text-xs text-[var(--ui-text2)] hover:border-[var(--ui-border)] hover:bg-[var(--ui-sheet)] hover:text-[var(--ui-text)]"
           title="打开本地文件夹 (Ctrl+O / Alt+O)"
         >
           打开目录
@@ -64,7 +73,7 @@ const FileTreePaneContent = memo(function FileTreePaneContent() {
           id="btn-new-file"
           variant="outline"
           size="sm"
-          className="mini-btn"
+          className="mini-btn h-[26px] min-w-0 flex-1 rounded-[var(--ui-radius-sm)] border border-transparent bg-[color-mix(in_srgb,var(--ui-sheet)_52%,transparent)] px-1.5 text-xs text-[var(--ui-text2)] hover:border-[var(--ui-border)] hover:bg-[var(--ui-sheet)] hover:text-[var(--ui-text)]"
           title="在当前目录新建文档"
         >
           新建
@@ -73,7 +82,7 @@ const FileTreePaneContent = memo(function FileTreePaneContent() {
           id="btn-new-folder"
           variant="outline"
           size="sm"
-          className="mini-btn icon-mini-btn"
+          className="mini-btn icon-mini-btn h-[26px] w-7 flex-none rounded-[var(--ui-radius-sm)] border border-transparent bg-[color-mix(in_srgb,var(--ui-sheet)_52%,transparent)] p-0 text-xs text-[var(--ui-text2)] hover:border-[var(--ui-border)] hover:bg-[var(--ui-sheet)] hover:text-[var(--ui-text)]"
           title="在当前目录新建文件夹"
           aria-label="新建文件夹"
         >
@@ -100,7 +109,7 @@ function FileTreePane() {
       <ContextMenuTrigger asChild disabled={!workspaceDir}>
         <section
           id="pane-files"
-          className="spane"
+          className="spane flex min-h-0 flex-1 flex-col overflow-y-auto"
           onContextMenu={(e) => {
             if (!workspaceDir) return;
             if ((e.target as HTMLElement | null)?.closest("#file-tree li[data-path]")) return;
@@ -156,16 +165,23 @@ function FileTreePane() {
 export const Sidebar = memo(function Sidebar() {
   return (
     <>
-      <aside id="sidebar">
-        <div className="workspace-head">
-          <span id="workspace-dir" title="">
+      <aside
+        id="sidebar"
+        className="flex w-[clamp(180px,var(--sidebar-width,248px),45vw)] shrink-0 flex-col pr-[2px] pl-[7px] select-none"
+      >
+        <div className="workspace-head mt-1 mr-2.5 mb-1.5 ml-3.5 flex items-center justify-between gap-1.5">
+          <span
+            id="workspace-dir"
+            title=""
+            className="truncate text-[13.5px] font-semibold text-[var(--ui-heading)]"
+          >
             未打开文件夹
           </span>
           <Button
             id="btn-open-folder"
             variant="ghost"
             size="icon-sm"
-            className="icon-btn"
+            className="icon-btn flex-none"
             title="打开文件夹"
             aria-label="打开文件夹"
           >
@@ -177,20 +193,29 @@ export const Sidebar = memo(function Sidebar() {
 
         <FileTreePane />
 
-        <section id="pane-outline" className="spane hidden">
+        <section
+          id="pane-outline"
+          className="spane flex min-h-0 flex-1 flex-col overflow-y-auto hidden"
+        >
           <ul id="outline-list" className="outline-list" />
         </section>
 
-        <section id="pane-search" className="spane hidden">
-          <div className="search-box">
+        <section
+          id="pane-search"
+          className="spane flex min-h-0 flex-1 flex-col overflow-y-auto hidden"
+        >
+          <div className="search-box border-b border-[var(--ui-border)] p-2">
             <Input
               id="ws-search-input"
               type="search"
               placeholder="搜索此文件夹，按回车确认"
               aria-label="全文件夹搜索"
-              className="h-7 text-xs"
+              className="h-7 border-[var(--ui-border2)] bg-[var(--ui-input-bg)] px-[9px] text-[12.5px] text-[var(--ui-text)]"
             />
-            <div id="ws-search-meta" className="search-meta">
+            <div
+              id="ws-search-meta"
+              className="search-meta mt-[5px] text-[11.5px] text-[var(--ui-muted)]"
+            >
               输入关键词检索整个目录
             </div>
           </div>

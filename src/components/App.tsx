@@ -7,9 +7,9 @@ import { TopBar } from "./TopBar";
 export function App() {
   return (
     <>
-      <div id="shell">
+      <div id="shell" className="flex h-full flex-col">
         <TopBar />
-        <div id="workspace">
+        <div id="workspace" className="flex min-h-0 flex-1">
           <Sidebar />
           <EditorStage />
         </div>

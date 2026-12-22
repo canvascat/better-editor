@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useTabsStore } from "@/store";
 
 export interface TabBarProps {
@@ -48,7 +49,11 @@ export function TabBar({ onActivate, onClose, containerEl }: TabBarProps) {
           <div
             key={tab.id}
             ref={isActive ? activeItemRef : undefined}
-            className={`tab-item${isActive ? " active" : ""}`}
+            className={cn(
+              "tab-item group relative inline-flex h-[31px] max-w-[196px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--ui-radius-md)] bg-transparent pr-[30px] pl-[13px] text-[12.5px] text-[var(--ui-text2)] transition-[background-color,color,box-shadow,scale] duration-150 hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)]",
+              isActive &&
+                "active bg-[var(--ui-sheet)] font-semibold text-[var(--ui-heading)] shadow-[0_0_0_1px_var(--ui-sheet-edge),0_2px_4px_var(--ui-hover)]",
+            )}
             role="tab"
             aria-selected={isActive}
             title={tab.path || tab.title}
@@ -57,12 +62,19 @@ export function TabBar({ onActivate, onClose, containerEl }: TabBarProps) {
               if (e.button === 1) onClose(tab.id);
             }}
           >
-            <span className="tab-title">{tab.title}</span>
-            {pending && <span className="tab-dirty" />}
+            <span className="tab-title truncate">{tab.title}</span>
+            {pending && (
+              <span className="tab-dirty pointer-events-none absolute top-1/2 right-2.5 size-1.5 -translate-y-1/2 rounded-full bg-[var(--ui-accent)] shadow-[0_0_0_3px_var(--ui-accent-soft)] transition-[opacity,scale] duration-150 group-hover:scale-50 group-hover:opacity-0 group-focus-within:scale-50 group-focus-within:opacity-0" />
+            )}
             <Button
               variant="ghost"
               size="icon-sm"
-              className="tab-close h-4 w-4 p-0"
+              className={cn(
+                "tab-close absolute top-1/2 right-1 inline-flex size-[18px] -translate-y-1/2 items-center justify-center rounded-[var(--ui-radius-xs)] border-0 bg-transparent p-0 text-[13px] leading-none text-[var(--ui-muted)] transition-[opacity,scale,background-color,color] duration-150 hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)]",
+                isActive && !pending
+                  ? "pointer-events-auto scale-100 opacity-100"
+                  : "pointer-events-none scale-80 opacity-0 group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:scale-100 focus-visible:opacity-100",
+              )}
               title="关闭标签页"
               aria-label="关闭标签页"
               onClick={(e) => {

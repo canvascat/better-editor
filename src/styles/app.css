@@ -16,9 +16,12 @@ body {
   background: var(--ui-desk);
   color: var(--ui-text);
   font-family: var(--font-ui, var(--font-body));
-  font-size: 14px;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+body {
+  font-size: 14px;
 }
 
 ::selection {
@@ -83,136 +86,6 @@ body {
 
 #root {
   height: 100%;
-}
-
-#shell {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-/* ---------- 无边框一体化单层顶栏与多标签页 ---------- */
-#tabbar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  min-width: 0;
-}
-
-#tabbar::-webkit-scrollbar {
-  display: none;
-}
-
-#btn-new-tab {
-  flex-shrink: 0;
-}
-
-.tab-item {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 31px;
-  max-width: 196px;
-  padding: 0 30px 0 13px;
-  border-radius: var(--ui-radius-md);
-  background: transparent;
-  color: var(--ui-text2);
-  font-size: 12.5px;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    background-color 140ms,
-    color 140ms,
-    box-shadow 140ms,
-    scale 150ms;
-}
-
-.tab-item:hover {
-  background: var(--ui-hover);
-  color: var(--ui-text);
-}
-
-.tab-item.active,
-.tree-list li.current {
-  background: var(--ui-sheet);
-  color: var(--ui-heading);
-  font-weight: 600;
-  box-shadow:
-    0 0 0 1px var(--ui-sheet-edge),
-    0 2px 4px var(--ui-hover);
-}
-
-.tab-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 脏标记蓝点与关闭按钮共用右侧槽位，悬停原地切换无抖动 */
-.tab-dirty {
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ui-accent);
-  box-shadow: 0 0 0 3px var(--ui-accent-soft);
-  pointer-events: none;
-  transition:
-    opacity 120ms,
-    scale 150ms;
-}
-
-.tab-close {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 18px;
-  height: 18px;
-  border: 0;
-  background: transparent;
-  color: var(--ui-muted);
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 1;
-  padding: 0;
-  border-radius: var(--ui-radius-xs);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  pointer-events: none;
-  scale: 0.8;
-  transition:
-    opacity 120ms,
-    scale 150ms,
-    background-color 120ms,
-    color 120ms;
-}
-
-.tab-item.active:not(:has(.tab-dirty)) .tab-close,
-.tab-item:hover .tab-close,
-.tab-close:focus-visible {
-  scale: 1;
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.tab-item:is(:hover, :focus-within) .tab-dirty {
-  opacity: 0;
-  scale: 0.5;
-}
-
-.tab-close:hover {
-  background: var(--ui-hover);
-  color: var(--ui-text);
 }
 
 /* ---------- 通用按钮体系 ---------- */
@@ -343,21 +216,6 @@ body {
 }
 
 /* ---------- 主工作区与左侧栏 ---------- */
-#workspace {
-  flex: 1;
-  display: flex;
-  min-height: 0;
-}
-
-#sidebar {
-  width: clamp(180px, var(--sidebar-width, 248px), 45vw);
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  padding-inline: 7px 2px;
-  user-select: none;
-}
-
 /* 侧栏拖拽手柄：负边距叠在边框上，不额外占用布局宽度 */
 .sidebar-resizer {
   position: relative;
@@ -404,88 +262,6 @@ html.boot-immersive #statusbar {
   visibility: hidden;
 }
 
-.workspace-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin: 4px 10px 6px 14px;
-}
-.workspace-head button {
-  flex: none;
-}
-#workspace-dir {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ui-heading);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebar-tabs {
-  display: flex;
-  gap: 2px;
-  margin: 0 10px 6px;
-  padding: 3px;
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-hover);
-}
-
-.sidebar-tabs .stab {
-  flex: 1;
-  min-width: 0;
-  padding-inline: 2px;
-}
-.stab.active {
-  background: var(--ui-sheet);
-  color: var(--ui-accent);
-  font-weight: 600;
-  box-shadow: 0 1px 2px var(--ui-border);
-}
-.stab:not(.active):hover {
-  background: color-mix(in srgb, var(--ui-sheet) 45%, transparent);
-}
-
-.spane {
-  flex: 1;
-  overflow-y: auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.pane-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 2px 10px 4px;
-}
-
-.pane-actions .mini-btn {
-  flex: 1;
-  min-width: 0;
-  height: 26px;
-  padding: 0 6px;
-  border: 1px solid transparent;
-  border-radius: var(--ui-radius-sm);
-  font-size: 12px;
-  background: color-mix(in srgb, var(--ui-sheet) 52%, transparent);
-  color: var(--ui-text2);
-}
-
-.pane-actions .mini-btn:hover {
-  background: var(--ui-sheet);
-  border-color: var(--ui-border);
-  color: var(--ui-text);
-}
-
-.pane-actions .icon-mini-btn {
-  flex: 0 0 28px;
-  width: 28px;
-  padding: 0;
-}
-
 .tree-list,
 .outline-list,
 .search-list {
@@ -493,6 +269,15 @@ html.boot-immersive #statusbar {
   margin: 0;
   padding: 6px;
   flex: 1;
+}
+
+.tree-list li.current {
+  background: var(--ui-sheet);
+  color: var(--ui-heading);
+  font-weight: 600;
+  box-shadow:
+    0 0 0 1px var(--ui-sheet-edge),
+    0 2px 4px var(--ui-hover);
 }
 
 :is(.tree-list, .outline-list, .search-list) li:where(:not(.empty-tip)) {
@@ -648,37 +433,6 @@ html.boot-immersive #statusbar {
   --drawing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' d='M8 18a17 17 0 1 1 0 12M7 10v9h9m8-5v11l7 4'/%3E%3C/svg%3E");
 }
 
-.search-box {
-  padding: 8px;
-  border-bottom: 1px solid var(--ui-border);
-}
-
-.search-box input {
-  width: 100%;
-  padding: 6px 9px;
-  border: 1px solid var(--ui-border2);
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-input-bg);
-  color: var(--ui-text);
-  font-family: inherit;
-  font-size: 12.5px;
-  outline: none;
-  transition:
-    border-color 140ms ease,
-    box-shadow 140ms ease;
-}
-
-.search-box input:focus {
-  border-color: var(--ui-accent);
-  box-shadow: var(--focus-ring);
-}
-
-.search-meta {
-  margin-top: 5px;
-  font-size: 11.5px;
-  color: var(--ui-muted);
-}
-
 .search-hit {
   display: block !important;
   white-space: normal !important;
@@ -706,72 +460,8 @@ html.boot-immersive #statusbar {
 }
 
 /* ---------- 编辑主舞台与分屏 ---------- */
-#editor-stage {
-  flex: 1;
-  min-width: 0;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-}
-
-/* 外部文件变更横幅：单行紧凑，跟随六套皮肤的 --ui-* 变量 */
-#external-change-banner {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 14px;
-  background: var(--ui-accent-soft);
-  border-bottom: 1px solid var(--ui-border2);
-  color: var(--ui-text);
-  font-size: 12.5px;
-  line-height: 1.6;
-}
-
-#external-change-banner[data-kind="removed"] {
-  background: color-mix(in srgb, var(--ui-warn) 12%, transparent);
-}
-
-#external-change-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ecb-actions {
-  display: flex;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-#ext-btn-primary {
-  color: var(--ui-accent);
-  border-color: color-mix(in srgb, var(--ui-accent) 35%, var(--ui-border));
-}
-
 #editor-stage:has(#external-change-banner:not(.hidden)) #findbar {
   top: 44px;
-}
-
-#panes {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-
-.editor-pane {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.split-pane {
-  background: var(--ui-sheet);
 }
 
 @media screen and (min-width: 611px) {
@@ -1973,31 +1663,6 @@ body.focus-mode.is-typing #statusbar:focus-within {
 }
 
 /* ---------- 页内查找替换条 ---------- */
-#findbar {
-  position: absolute;
-  top: 10px;
-  right: 16px;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 8px;
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-float);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--ui-border2);
-  box-shadow: var(--ui-inner-highlight), var(--ui-shadow-md);
-}
-
-#find-count {
-  min-width: 38px;
-  text-align: center;
-  font-size: 11.5px;
-  color: var(--ui-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .ProseMirror .find-match {
   background: var(--ui-find-bg);
   color: inherit;

@@ -8,8 +8,8 @@ import { FindBar } from "./FindBar";
 const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
   return (
     <>
-      <div id="panes">
-        <div id="primary-pane" className="editor-pane">
+      <div id="panes" className="relative flex min-h-0 flex-1">
+        <div id="primary-pane" className="editor-pane flex min-h-0 min-w-0 flex-1 flex-col">
           <div id="wysiwyg-scroll" className="editor-scroll">
             <div className="editor-sheet">
               <div id="editor-canvas" className="editor-canvas">
@@ -35,7 +35,10 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
           title="拖动或按左右键调整，双击或按回车恢复等宽"
           hidden
         />
-        <div id="split-pane" className="editor-pane split-pane hidden">
+        <div
+          id="split-pane"
+          className="editor-pane split-pane flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--ui-sheet)] hidden"
+        >
           <textarea
             id="split-source"
             className="source-editor"
@@ -97,7 +100,7 @@ export function EditorStage() {
   const { onExternalPrimary, onExternalDiff, onExternalIgnore } = useAppShellHandlers();
 
   return (
-    <main id="editor-stage">
+    <main id="editor-stage" className="relative flex min-w-0 flex-1 flex-col">
       <div id="immersive-backdrop" aria-hidden="true" />
       <div id="immersive-lamp" aria-hidden="true" />
       <div id="external-banner-root">

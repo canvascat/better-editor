@@ -28,11 +28,22 @@ export function ExternalChangeBanner({ onPrimary, onDiff, onIgnore }: ExternalCh
       role="status"
       aria-live="polite"
       data-kind={kind ?? undefined}
-      className={cn(!kind && "hidden")}
+      className={cn(
+        "flex flex-none items-center gap-2.5 border-b border-[var(--ui-border2)] bg-[var(--ui-accent-soft)] px-3.5 py-[5px] text-[12.5px] leading-[1.6] text-[var(--ui-text)] data-[kind=removed]:bg-[color-mix(in_srgb,var(--ui-warn)_12%,transparent)]",
+        !kind && "hidden",
+      )}
     >
-      <span id="external-change-text">{message}</span>
-      <span className="ecb-actions flex items-center gap-1.5">
-        <Button id="ext-btn-primary" size="sm" variant="outline" onClick={onPrimary}>
+      <span id="external-change-text" className="min-w-0 flex-1 truncate">
+        {message}
+      </span>
+      <span className="ecb-actions flex shrink-0 items-center gap-1.5">
+        <Button
+          id="ext-btn-primary"
+          size="sm"
+          variant="outline"
+          className="border-[color-mix(in_srgb,var(--ui-accent)_35%,var(--ui-border))] text-[var(--ui-accent)]"
+          onClick={onPrimary}
+        >
           {kind === "removed" ? "重新保存" : "加载磁盘版本"}
         </Button>
         <Button

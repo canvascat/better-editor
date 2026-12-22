@@ -59,7 +59,7 @@ describe("App single-root shell", () => {
 
     const topbar = document.getElementById("topbar");
     expect(topbar).not.toBeNull();
-    expect(topbar!.classList.contains("h-[40px]")).toBe(true);
+    expect(topbar!.classList.contains("h-10")).toBe(true);
 
     ensureAppDialogsMounted();
     expect(document.getElementById("app-dialogs-root")).toBeNull();
@@ -149,6 +149,8 @@ describe("App single-root shell", () => {
   it("keeps #root full height on screen, resets it in print, and warns on hiding it", () => {
     const css = readFileSync("src/styles/app.css", "utf8");
     expect(css).toMatch(/#root\s*\{\s*height:\s*100%;\s*\}/);
+    expect(css).toMatch(/\nbody\s*\{\s*font-size:\s*14px;\s*\}/);
+    expect(css).not.toMatch(/html,\s*body\s*\{[^}]*font-size:\s*14px;/);
 
     const printStart = css.indexOf("@media print");
     expect(printStart).toBeGreaterThan(-1);

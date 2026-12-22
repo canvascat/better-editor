@@ -21,9 +21,9 @@ export function TopBar() {
   return (
     <header
       id="topbar"
-      className="relative flex h-[40px] shrink-0 items-center justify-between gap-[8px] px-[10px] select-none [background:var(--ui-topbar-bg)] [transition:opacity_320ms_ease]"
+      className="relative flex h-10 shrink-0 items-center justify-between gap-2 px-2.5 select-none [background:var(--ui-topbar-bg)] [transition:opacity_320ms_ease]"
     >
-      <div className="topbar-left flex min-w-0 flex-1 items-center gap-[4px]">
+      <div className="topbar-left flex min-w-0 flex-1 items-center gap-1">
         <Button
           id="btn-sidebar"
           variant="ghost"
@@ -50,20 +50,25 @@ export function TopBar() {
           <span id="chapter-name">大纲目录</span>
           <Kbd>Ctrl+J</Kbd>
         </Button>
-        <div id="tabbar" role="tablist" aria-label="打开的文档">
+        <div
+          id="tabbar"
+          role="tablist"
+          aria-label="打开的文档"
+          className="flex min-w-0 items-center gap-1 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
           <TabBar onActivate={onActivateTab} onClose={onCloseTab} />
         </div>
         <Button
           id="btn-new-tab"
           variant="ghost"
           size="icon-sm"
-          className="icon-btn"
+          className="icon-btn shrink-0"
           title="新建标签页 (Alt+N / Ctrl+N)"
           aria-label="新建标签页"
         >
           <Plus className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
         </Button>
-        <div className="topbar-drag min-w-[24px] flex-1 self-stretch" aria-hidden="true" />
+        <div className="topbar-drag min-w-6 flex-1 self-stretch" aria-hidden="true" />
       </div>
       <div className="topbar-right flex shrink-0 items-center gap-[5px]">
         <Button
