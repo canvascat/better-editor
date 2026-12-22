@@ -64,7 +64,7 @@ const FileTreePaneContent = memo(function FileTreePaneContent() {
           id="btn-open-folder-pane"
           variant="outline"
           size="sm"
-          className="mini-btn h-[26px] min-w-0 flex-1 rounded-[var(--ui-radius-sm)] border border-transparent bg-[color-mix(in_srgb,var(--ui-sheet)_52%,transparent)] px-1.5 text-xs text-[var(--ui-text2)] hover:border-[var(--ui-border)] hover:bg-[var(--ui-sheet)] hover:text-[var(--ui-text)]"
+          className="h-[26px] min-w-0 flex-1 rounded-[var(--ui-radius-sm)] border border-transparent bg-[color-mix(in_srgb,var(--ui-sheet)_52%,transparent)] px-1.5 text-xs text-[var(--ui-text2)] hover:border-[var(--ui-border)] hover:bg-[var(--ui-sheet)] hover:text-[var(--ui-text)] active:scale-[0.97]"
           title="打开本地文件夹 (Ctrl+O / Alt+O)"
         >
           打开目录
@@ -73,7 +73,7 @@ const FileTreePaneContent = memo(function FileTreePaneContent() {
           id="btn-new-file"
           variant="outline"
           size="sm"
-          className="mini-btn h-[26px] min-w-0 flex-1 rounded-[var(--ui-radius-sm)] border border-transparent bg-[color-mix(in_srgb,var(--ui-sheet)_52%,transparent)] px-1.5 text-xs text-[var(--ui-text2)] hover:border-[var(--ui-border)] hover:bg-[var(--ui-sheet)] hover:text-[var(--ui-text)]"
+          className="h-[26px] min-w-0 flex-1 rounded-[var(--ui-radius-sm)] border border-transparent bg-[color-mix(in_srgb,var(--ui-sheet)_52%,transparent)] px-1.5 text-xs text-[var(--ui-text2)] hover:border-[var(--ui-border)] hover:bg-[var(--ui-sheet)] hover:text-[var(--ui-text)] active:scale-[0.97]"
           title="在当前目录新建文档"
         >
           新建
@@ -82,7 +82,7 @@ const FileTreePaneContent = memo(function FileTreePaneContent() {
           id="btn-new-folder"
           variant="outline"
           size="sm"
-          className="mini-btn icon-mini-btn h-[26px] w-7 flex-none rounded-[var(--ui-radius-sm)] border border-transparent bg-[color-mix(in_srgb,var(--ui-sheet)_52%,transparent)] p-0 text-xs text-[var(--ui-text2)] hover:border-[var(--ui-border)] hover:bg-[var(--ui-sheet)] hover:text-[var(--ui-text)]"
+          className="h-[26px] w-7 flex-none rounded-[var(--ui-radius-sm)] border border-transparent bg-[color-mix(in_srgb,var(--ui-sheet)_52%,transparent)] p-0 text-xs text-[var(--ui-text2)] hover:border-[var(--ui-border)] hover:bg-[var(--ui-sheet)] hover:text-[var(--ui-text)] active:scale-[0.97]"
           title="在当前目录新建文件夹"
           aria-label="新建文件夹"
         >
