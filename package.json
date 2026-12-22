@@ -3,6 +3,10 @@
   "version": "1.8.1",
   "private": true,
   "description": "Blue Editor — 极轻极快的中文所见即所得 Markdown 写作与发布台（Chromium PWA）",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/canvascat/editor.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vp dev",
