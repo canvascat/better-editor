@@ -57,6 +57,14 @@ describe("App single-root shell", () => {
     expect(sidebarTabs).not.toBeNull();
     expect(sidebarTabs!.classList.contains("w-full")).toBe(false);
 
+    expect(document.querySelector(".pane-actions")).toBeNull();
+    for (const id of ["btn-open-folder-pane", "btn-new-file", "btn-new-folder"]) {
+      expect(document.getElementById(id), `#${id}`).toBeNull();
+    }
+    const openFolderBtn = document.getElementById("btn-open-folder");
+    expect(openFolderBtn?.title).toBe("打开本地文件夹 (Ctrl+O / Alt+O)");
+    expect(openFolderBtn?.getAttribute("aria-label")).toBe("打开本地文件夹");
+
     const topbar = document.getElementById("topbar");
     expect(topbar).not.toBeNull();
     expect(topbar!.classList.contains("h-10")).toBe(true);

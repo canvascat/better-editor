@@ -3108,7 +3108,6 @@ function bindEvents(): void {
   $("btn-help").addEventListener("click", openHelpDialog);
   $("btn-version").addEventListener("click", () => void openUpdateDialog(true));
 
-  $("btn-open-folder-pane").addEventListener("click", () => void pickAndOpenFolder());
   $("btn-open-folder").addEventListener("click", () => void pickAndOpenFolder());
 
   const sidebarTabs = [...document.querySelectorAll<HTMLElement>(".stab")];

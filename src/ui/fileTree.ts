@@ -118,14 +118,6 @@ function validateFileName(raw: string): string | null {
   return null;
 }
 
-function getNewItemTargetDir(): string | null {
-  const { workspaceDir, selectedTreePath, selectedTreeKind } = workspaceStore.getState();
-  if (!workspaceDir) return null;
-  if (selectedTreePath && selectedTreeKind === "dir") return selectedTreePath;
-  if (selectedTreePath && selectedTreeKind === "file") return dirname(selectedTreePath);
-  return workspaceDir;
-}
-
 function setTreeSelection(path: string | null, kind: "file" | "dir" | null): void {
   setTreeSelectionState(path, kind);
   $("file-tree")
@@ -227,6 +219,7 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
       btn.type = "button";
       btn.className = "primary-btn ws-open-btn";
       btn.textContent = "打开本地文件夹";
+      btn.title = "打开本地文件夹 (Ctrl+O / Alt+O)";
       btn.addEventListener("click", () => void d().pickFolder());
       empty.append(btn);
       tree.fragment.append(empty);
@@ -790,27 +783,8 @@ export async function runWorkspaceSearch(): Promise<void> {
   }
 }
 
-/** 侧栏文件树专属事件：新建按钮、空白右键、右键菜单动作与键盘删除/重命名 */
+/** 侧栏文件树专属事件：空白右键、右键菜单动作与键盘删除/重命名 */
 export function bindFileTreeEvents(): void {
-  $("btn-new-file").addEventListener("click", async () => {
-    const root = workspaceStore.getState().workspaceDir;
-    if (!root) {
-      d().createTab();
-      return;
-    }
-    const targetDir = getNewItemTargetDir() || root;
-    await startInlineTreeCreate("file", targetDir);
-  });
-  $("btn-new-folder").addEventListener("click", async () => {
-    const root = workspaceStore.getState().workspaceDir;
-    if (!root) {
-      d().showToast("请先打开一个本地文件夹，再新建子文件夹");
-      return;
-    }
-    const targetDir = getNewItemTargetDir() || root;
-    await startInlineTreeCreate("dir", targetDir);
-  });
-
   const fileTreeEl = $("file-tree");
   const paneFilesEl = $("pane-files");
   paneFilesEl.addEventListener("scroll", closeTreeContextMenu);

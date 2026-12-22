@@ -54,44 +54,7 @@ function SidebarTabs() {
 
 // 隔离文件树指令式 DOM 节点，避免右键菜单状态变化影响已渲染的 <li>
 const FileTreePaneContent = memo(function FileTreePaneContent() {
-  return (
-    <>
-      <div
-        className="pane-actions mx-2.5 mt-0.5 mb-1 flex items-center gap-1"
-        onContextMenu={(e) => e.stopPropagation()}
-      >
-        <Button
-          id="btn-open-folder-pane"
-          variant="outline"
-          size="sm"
-          className="h-[26px] min-w-0 flex-1 rounded-[var(--ui-radius-sm)] border border-transparent bg-[color-mix(in_srgb,var(--ui-sheet)_52%,transparent)] px-1.5 text-xs text-[var(--ui-text2)] hover:border-[var(--ui-border)] hover:bg-[var(--ui-sheet)] hover:text-[var(--ui-text)] active:scale-[0.97]"
-          title="打开本地文件夹 (Ctrl+O / Alt+O)"
-        >
-          打开目录
-        </Button>
-        <Button
-          id="btn-new-file"
-          variant="outline"
-          size="sm"
-          className="h-[26px] min-w-0 flex-1 rounded-[var(--ui-radius-sm)] border border-transparent bg-[color-mix(in_srgb,var(--ui-sheet)_52%,transparent)] px-1.5 text-xs text-[var(--ui-text2)] hover:border-[var(--ui-border)] hover:bg-[var(--ui-sheet)] hover:text-[var(--ui-text)] active:scale-[0.97]"
-          title="在当前目录新建文档"
-        >
-          新建
-        </Button>
-        <Button
-          id="btn-new-folder"
-          variant="outline"
-          size="sm"
-          className="h-[26px] w-7 flex-none rounded-[var(--ui-radius-sm)] border border-transparent bg-[color-mix(in_srgb,var(--ui-sheet)_52%,transparent)] p-0 text-xs text-[var(--ui-text2)] hover:border-[var(--ui-border)] hover:bg-[var(--ui-sheet)] hover:text-[var(--ui-text)] active:scale-[0.97]"
-          title="在当前目录新建文件夹"
-          aria-label="新建文件夹"
-        >
-          <FolderPlus className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
-        </Button>
-      </div>
-      <ul id="file-tree" className="tree-list" />
-    </>
-  );
+  return <ul id="file-tree" className="tree-list" />;
 });
 
 function FileTreePane() {
@@ -182,8 +145,8 @@ export const Sidebar = memo(function Sidebar() {
             variant="ghost"
             size="icon-sm"
             className="icon-btn inline-flex size-7 flex-none cursor-pointer items-center justify-center gap-[5px] rounded-[var(--ui-radius-sm)] border border-transparent bg-transparent p-0 text-sm text-[var(--ui-text2)] transition-[background-color,color,border-color,box-shadow,opacity,filter,scale] duration-150 hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)] [&.active]:border-[color-mix(in_srgb,var(--ui-accent)_26%,transparent)] [&.active]:bg-[var(--ui-accent-soft)] [&.active]:text-[var(--ui-accent)]"
-            title="打开文件夹"
-            aria-label="打开文件夹"
+            title="打开本地文件夹 (Ctrl+O / Alt+O)"
+            aria-label="打开本地文件夹"
           >
             <FolderOpen className="ui-ico" size={16} strokeWidth={1.7} aria-hidden="true" />
           </Button>
