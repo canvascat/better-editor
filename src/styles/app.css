@@ -92,41 +92,6 @@ body {
 }
 
 /* ---------- 无边框一体化单层顶栏与多标签页 ---------- */
-#topbar {
-  position: relative;
-  height: 44px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 10px;
-  background: var(--ui-topbar-bg);
-  user-select: none;
-  transition: opacity 320ms ease;
-}
-
-.topbar-left {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  flex: 1;
-}
-
-.topbar-drag {
-  flex: 1;
-  min-width: 24px;
-  align-self: stretch;
-}
-
-.topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-}
-
 #tabbar {
   display: flex;
   align-items: center;
@@ -3971,7 +3936,7 @@ input[type="checkbox"]:focus-visible {
 /* 桌面端 PWA 无标题栏一体化顶栏（Window Controls Overlay） */
 @media (display-mode: window-controls-overlay) {
   #topbar {
-    height: max(44px, env(titlebar-area-height, 44px));
+    height: max(40px, env(titlebar-area-height, 40px));
     padding-left: max(10px, calc(env(titlebar-area-x, 0px) + 8px));
     padding-right: max(
       10px,

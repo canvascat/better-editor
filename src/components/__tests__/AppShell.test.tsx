@@ -57,6 +57,10 @@ describe("App single-root shell", () => {
     expect(sidebarTabs).not.toBeNull();
     expect(sidebarTabs!.classList.contains("w-full")).toBe(false);
 
+    const topbar = document.getElementById("topbar");
+    expect(topbar).not.toBeNull();
+    expect(topbar!.classList.contains("h-[40px]")).toBe(true);
+
     ensureAppDialogsMounted();
     expect(document.getElementById("app-dialogs-root")).toBeNull();
 
@@ -190,7 +194,7 @@ describe("App single-root shell", () => {
 
     const printIdx = css.indexOf("@media print", wcoIdx);
     const wcoCss = css.slice(wcoIdx, printIdx > -1 ? printIdx : undefined);
-    expect(wcoCss).toContain("env(titlebar-area-height, 44px)");
+    expect(wcoCss).toContain("max(40px, env(titlebar-area-height, 40px))");
     expect(wcoCss).toContain("env(titlebar-area-x, 0px)");
     expect(wcoCss).toContain("env(titlebar-area-width, 100%)");
     expect(wcoCss).toMatch(/-webkit-app-region:\s*drag;\s*app-region:\s*drag;/);

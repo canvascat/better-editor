@@ -19,8 +19,11 @@ export function TopBar() {
   const { onActivateTab, onCloseTab } = useAppShellHandlers();
 
   return (
-    <header id="topbar">
-      <div className="topbar-left">
+    <header
+      id="topbar"
+      className="relative flex h-[40px] shrink-0 items-center justify-between gap-[8px] px-[10px] select-none [background:var(--ui-topbar-bg)] [transition:opacity_320ms_ease]"
+    >
+      <div className="topbar-left flex min-w-0 flex-1 items-center gap-[4px]">
         <Button
           id="btn-sidebar"
           variant="ghost"
@@ -60,9 +63,9 @@ export function TopBar() {
         >
           <Plus className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
         </Button>
-        <div className="topbar-drag" aria-hidden="true" />
+        <div className="topbar-drag min-w-[24px] flex-1 self-stretch" aria-hidden="true" />
       </div>
-      <div className="topbar-right">
+      <div className="topbar-right flex shrink-0 items-center gap-[5px]">
         <Button
           id="btn-cmd"
           variant="ghost"
