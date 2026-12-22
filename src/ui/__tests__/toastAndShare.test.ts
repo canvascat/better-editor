@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import { repository } from "../../../package.json";
 import { bridge } from "../../services/bridge";
 import {
   copyProjectRecommendation,
@@ -59,9 +60,16 @@ it("不支持弹出层时仍按时显示和隐藏", () => {
 });
 
 it("通过系统浏览器打开项目地址", async () => {
+  const expectedUrl = repository.url
+    .trim()
+    .replace(/^git\+/, "")
+    .replace(/\.git$/i, "")
+    .replace(/\/+$/, "");
   const open = vi.spyOn(bridge, "openExternal").mockResolvedValue(undefined);
   await openProjectRepo();
-  expect(open).toHaveBeenCalledWith("https://github.com/betterblueblue/blue-editor");
+  expect(PROJECT_REPO_URL).toBe(expectedUrl);
+  expect(PROJECT_REPO_URL.endsWith(".git")).toBe(false);
+  expect(open).toHaveBeenCalledWith(expectedUrl);
 });
 
 it("优先向剪贴板写入完整推荐文案", async () => {
