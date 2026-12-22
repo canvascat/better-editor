@@ -36,7 +36,6 @@ import {
   handleEditorWidthInput,
   handleEditorWidthReset,
   handleImmersiveWingChange,
-  handleLaunchImmersiveChange,
   handleRestoreSessionChange,
   handleShowPublishChange,
   handleThemeCreateTemplate,
@@ -194,7 +193,6 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
   const softBreaksRef = useRef<HTMLInputElement | null>(null);
   const autoSaveRef = useRef<HTMLInputElement | null>(null);
   const restoreSessionRef = useRef<HTMLInputElement | null>(null);
-  const launchImmersiveRef = useRef<HTMLInputElement | null>(null);
   const assetNameRef = useRef<HTMLInputElement | null>(null);
   const assetErrorRef = useRef<HTMLParagraphElement | null>(null);
   const autoUpdateRef = useRef<HTMLInputElement | null>(null);
@@ -233,9 +231,6 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
     if (restoreSessionRef.current) {
       restoreSessionRef.current.checked = settings.restoreSession === true;
     }
-    if (launchImmersiveRef.current) {
-      launchImmersiveRef.current.checked = settings.launchImmersive === true;
-    }
     if (autoUpdateRef.current) {
       autoUpdateRef.current.checked = settings.autoCheckUpdate !== false;
     }
@@ -252,7 +247,6 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
     settings.softLineBreaks,
     settings.autoSave,
     settings.restoreSession,
-    settings.launchImmersive,
     settings.autoCheckUpdate,
     autoSaveDisabled,
     dialog.customThemes,
@@ -322,9 +316,6 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
     listen(autoSaveRef.current, "change", () => setAutoSave(Boolean(autoSaveRef.current?.checked)));
     listen(restoreSessionRef.current, "change", () =>
       handleRestoreSessionChange(Boolean(restoreSessionRef.current?.checked)),
-    );
-    listen(launchImmersiveRef.current, "change", () =>
-      handleLaunchImmersiveChange(Boolean(launchImmersiveRef.current?.checked)),
     );
     listen(assetNameRef.current, "input", () => {
       validateAssetInput();
@@ -783,13 +774,6 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
             <h3 id="set-sec-startup" className={SET_SECTION_TITLE_CLASS}>
               启动与关闭
             </h3>
-            <SettingsToggle
-              id="set-launch-immersive"
-              inputRef={launchImmersiveRef}
-              defaultChecked={settings.launchImmersive === true}
-              title="启动时默认进入沉浸模式"
-              description="打开应用后直接隐藏顶栏、底栏与侧栏，按 F11 可随时退出沉浸"
-            />
             <SettingsToggle
               id="set-restore-session"
               inputRef={restoreSessionRef}

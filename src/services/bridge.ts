@@ -93,8 +93,6 @@ export interface AppSettings {
   /** 首选深色皮肤（默认 midnight） */
   darkSkin?: SkinId;
   sidebar?: boolean;
-  /** 启动时默认进入沉浸模式 */
-  launchImmersive?: boolean;
   focusMode?: boolean;
   typewriterMode?: boolean;
   splitSyncScroll?: boolean;
@@ -214,13 +212,11 @@ const THEME_TEMPLATE = `/* Blue Editor 自定义 CSS 主题示例（适配新版
 
 /** 当前是否为 macOS（快捷键文案与平台样式区分） */
 export const isMac = (): boolean =>
-  typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
+  typeof navigator !== "undefined" && /mac/i.test(navigator.userAgent);
 
 /** 当前是否为 Windows */
 export const isWindows = (): boolean =>
-  typeof navigator !== "undefined" &&
-  !isMac() &&
-  (/win/i.test(navigator.platform || "") || /windows/i.test(navigator.userAgent || ""));
+  typeof navigator !== "undefined" && !isMac() && /windows/i.test(navigator.userAgent || "");
 
 /** 同步返回可用于 <img> 的地址：外链/data/blob 原样返回，工作区内图片返回已缓存 blob URL */
 export function resolveImageDisplaySrc(src: string, docPath: string | null): string {

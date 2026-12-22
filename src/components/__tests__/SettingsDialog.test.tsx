@@ -40,9 +40,6 @@ function setupSettings() {
   const setImmersiveWing = vi.fn((wing: "mist" | "desk") =>
     settingsStore.setState((s) => ({ settings: { ...s.settings, immersiveWing: wing } })),
   );
-  const onLaunchImmersiveChange = vi.fn((on: boolean) =>
-    settingsStore.setState((s) => ({ settings: { ...s.settings, launchImmersive: on } })),
-  );
 
   initSkinEngine({
     getSettings: () => settingsStore.getState().settings,
@@ -67,7 +64,6 @@ function setupSettings() {
     applyEditorWidth,
     getDefaultEditorWidth: () => 780,
     setImmersiveWing,
-    onLaunchImmersiveChange,
   });
   vi.spyOn(bridge, "settingsSet").mockResolvedValue(undefined);
   vi.spyOn(bridge, "getAppVersion").mockResolvedValue("1.9.0");
@@ -77,7 +73,6 @@ function setupSettings() {
     resetEditorFontSize,
     applyEditorLineHeight,
     applyEditorWidth,
-    onLaunchImmersiveChange,
   };
 }
 
@@ -217,8 +212,8 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     expect(settingsStore.getState().settings.assetDirName).toBe("images");
   });
 
-  it("toggles launchImmersive under writing tab and collapses advanced CSS by default", async () => {
-    const { onLaunchImmersiveChange } = setupSettings();
+  it("hides removed writing switches and collapses advanced CSS by default", async () => {
+    setupSettings();
     await openSettingsDialog("appearance");
     const fold = document.querySelector<HTMLDetailsElement>(".set-fold");
     expect(fold).not.toBeNull();
@@ -230,13 +225,7 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     expect(document.getElementById("set-focus-mode")).toBeNull();
     expect(document.getElementById("set-typewriter-mode")).toBeNull();
     expect(document.getElementById("set-sidebar")).toBeNull();
-
-    const launchBox = document.getElementById("set-launch-immersive") as HTMLInputElement;
-    expect(launchBox).not.toBeNull();
-    launchBox.checked = true;
-    launchBox.dispatchEvent(new Event("change"));
-    expect(onLaunchImmersiveChange).toHaveBeenCalledWith(true);
-    expect(settingsStore.getState().settings.launchImmersive).toBe(true);
+    expect(document.getElementById("set-launch-immersive")).toBeNull();
   });
 
   it("closes cleanly and updates hasOpenModalDialog()", async () => {

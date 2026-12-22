@@ -6,7 +6,7 @@ const BOOT_SCRIPT = readFileSync("public/boot.js", "utf8");
 const runBootScript = () => runInThisContext(BOOT_SCRIPT);
 
 afterEach(() => {
-  document.documentElement.classList.remove("boot-sidebar-hidden", "boot-immersive");
+  document.documentElement.classList.remove("boot-sidebar-hidden");
   document.body.className = "";
   document.body.replaceChildren();
   localStorage.clear();
@@ -16,20 +16,18 @@ afterEach(() => {
 });
 
 describe("首帧防闪脚本 public/boot.js", () => {
-  it("按 localStorage 启动缓存添加 boot-sidebar-hidden 与 boot-immersive 标记", () => {
+  it("按 localStorage 启动缓存添加 boot-sidebar-hidden 标记，忽略沉浸缓存", () => {
     localStorage.setItem("blue-editor:boot-sidebar", "0");
     localStorage.setItem("blue-editor:boot-immersive", "1");
     runBootScript();
     expect(document.documentElement.classList.contains("boot-sidebar-hidden")).toBe(true);
-    expect(document.documentElement.classList.contains("boot-immersive")).toBe(true);
+    expect(document.documentElement.classList.contains("boot-immersive")).toBe(false);
   });
 
   it("默认或非目标值不添加隐藏标记", () => {
     localStorage.setItem("blue-editor:boot-sidebar", "1");
-    localStorage.setItem("blue-editor:boot-immersive", "0");
     runBootScript();
     expect(document.documentElement.classList.contains("boot-sidebar-hidden")).toBe(false);
-    expect(document.documentElement.classList.contains("boot-immersive")).toBe(false);
   });
 
   it("localStorage 抛错时静默忽略不影响启动", () => {
@@ -41,9 +39,9 @@ describe("首帧防闪脚本 public/boot.js", () => {
   });
 });
 
-describe("launchImmersive 启动与首帧缓存同步", () => {
-  it("launchImmersive=true 时启动直接进入沉浸模式、移除 boot 标记并同步缓存", async () => {
-    document.documentElement.classList.add("boot-sidebar-hidden", "boot-immersive");
+describe("启动首帧缓存同步", () => {
+  it("启动时移除 boot-sidebar-hidden、同步侧栏缓存且不持久化或自动进入沉浸模式", async () => {
+    document.documentElement.classList.add("boot-sidebar-hidden");
     document.body.innerHTML = '<div id="root"></div>';
     vi.stubGlobal("matchMedia", () =>
       Object.assign(new EventTarget(), {
@@ -83,7 +81,6 @@ describe("launchImmersive 启动与首帧缓存同步", () => {
       autoCheckUpdate: false,
       autoSave: false,
       sidebar: false,
-      launchImmersive: true,
     });
     vi.spyOn(bridge, "settingsSet").mockResolvedValue(undefined);
     vi.spyOn(bridge, "sessionIsOwner").mockResolvedValue(true);
@@ -104,10 +101,9 @@ describe("launchImmersive 启动与首帧缓存同步", () => {
     const api = (window as unknown as { __blueV1?: BlueApi }).__blueV1!;
     expect(errSpy.mock.calls).toEqual([]);
     expect(document.documentElement.classList.contains("boot-sidebar-hidden")).toBe(false);
-    expect(document.documentElement.classList.contains("boot-immersive")).toBe(false);
-    expect(document.body.classList.contains("immersive-mode")).toBe(true);
+    expect(document.body.classList.contains("immersive-mode")).toBe(false);
     expect(localStorage.getItem("blue-editor:boot-sidebar")).toBe("0");
-    expect(localStorage.getItem("blue-editor:boot-immersive")).toBe("1");
+    expect(localStorage.getItem("blue-editor:boot-immersive")).toBeNull();
     api.editor.destroy();
     delete win.__blueV1;
   });

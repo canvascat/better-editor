@@ -276,7 +276,6 @@ function showToast(msg: string): void {
 }
 
 const BOOT_SIDEBAR_KEY = "blue-editor:boot-sidebar";
-const BOOT_IMMERSIVE_KEY = "blue-editor:boot-immersive";
 
 /** 同步写入首帧防闪缓存，供 public/boot.js 下次启动时在样式与主脚本生效前读取 */
 function syncBootCache(): void {
@@ -284,7 +283,6 @@ function syncBootCache(): void {
     const s = getSettings();
     // 侧边栏以持久化设置为准：Ctrl+Shift+F 等临时展开不改设置，不会污染下次启动的首帧状态
     localStorage.setItem(BOOT_SIDEBAR_KEY, s.sidebar !== false ? "1" : "0");
-    localStorage.setItem(BOOT_IMMERSIVE_KEY, s.launchImmersive === true ? "1" : "0");
   } catch {
     // 无痕或存储受限环境下跳过，首帧防闪失效但不影响启动
   }
@@ -292,7 +290,7 @@ function syncBootCache(): void {
 
 /** 移除首帧防闪标记，交回真实界面状态控制 */
 function clearBootClasses(): void {
-  document.documentElement.classList.remove("boot-sidebar-hidden", "boot-immersive");
+  document.documentElement.classList.remove("boot-sidebar-hidden");
 }
 
 // ---------- 挂载单一 React 根组件并初始化编辑器 ----------
@@ -495,7 +493,7 @@ const togglePeek = () => {
 
 // 舞台向两侧展开，排版容器保留侧栏占用的宽度。整栏只平移，不逐帧改变折行位置。
 let slide: Animation | undefined;
-function toggleImmersive(animate = true) {
+function toggleImmersive() {
   if (composing || blueEd.editor.view.composing) return;
   const place = capturePlace();
   const left = panes.getBoundingClientRect().left;
@@ -528,7 +526,7 @@ function toggleImmersive(animate = true) {
   correct();
   const dx = left - panes.getBoundingClientRect().left;
   syncStage();
-  if (animate && dx && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+  if (dx && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
     slide = panes.animate([{ transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }], {
       duration: 180,
       easing: "cubic-bezier(.22, 1, .36, 1)",
@@ -880,15 +878,6 @@ initSettingsDialog({
   onSoftLineBreaksChange: setSoftLineBreaks,
   setImmersiveWing,
   onRestoreSessionChange,
-  onLaunchImmersiveChange: (on) => {
-    patchSettings({ launchImmersive: on });
-    syncBootCache();
-    clearBootClasses();
-    settingWrite = settingWrite
-      .then(() => bridge.settingsSet({ launchImmersive: on }))
-      .catch(() => showToast("没能保存设置，请重试"));
-    showToast(on ? "下次启动将默认进入沉浸模式" : "已关闭启动时默认进入沉浸模式");
-  },
   getSettings,
   patchSettings,
   showToast,
@@ -3771,17 +3760,9 @@ async function bootstrap(): Promise<void> {
     if (!document.hidden) void bridge.checkWatchedFiles();
   });
   await restoreStartup();
-  // 真实状态已应用：先刷新首帧防闪缓存并撤下启动标记，再做布局同步，避免防闪样式与沉浸布局叠加造成首帧跳动。
+  // 真实状态已应用：刷新首帧防闪缓存并撤下启动标记，再做布局同步。
   syncBootCache();
   clearBootClasses();
-  // 启动默认沉浸：复用现有沉浸切换，顶栏按钮、沉浸两翼与 F11 退出都会保持同步；启动时跳过位移动画，正文首帧不横移。
-  if (settings.launchImmersive === true && !getViewState().immersiveMode) {
-    try {
-      toggleImmersive(false);
-    } catch (err) {
-      console.error("启动进入沉浸模式失败：", err);
-    }
-  }
   refreshLayout();
   await recoverDrafts().catch((err) => showToast(`处理未保存草稿失败：${err}`));
 

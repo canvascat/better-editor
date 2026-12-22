@@ -65,7 +65,6 @@ describe("softLineBreaks UI 联动（PWA）", () => {
       applyEditorWidth: () => {},
       getDefaultEditorWidth: () => 780,
       setImmersiveWing: () => {},
-      onLaunchImmersiveChange: () => {},
     } satisfies SettingsDialogDeps);
 
     initFindAndCmd({

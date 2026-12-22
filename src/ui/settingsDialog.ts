@@ -43,9 +43,8 @@ export interface SettingsDialogDeps {
   getEditorWidth: () => number;
   applyEditorWidth: (px: number, opts?: { fullWidth?: boolean; persist?: boolean }) => void;
   getDefaultEditorWidth: () => number;
-  // 沉浸两翼与启动偏好
+  // 沉浸两翼偏好
   setImmersiveWing: (wing: "mist" | "desk") => void;
-  onLaunchImmersiveChange: (on: boolean) => void;
 }
 
 let deps: SettingsDialogDeps | null = null;
@@ -282,10 +281,6 @@ export function handleShowPublishChange(show: boolean): void {
 
 export function handleRestoreSessionChange(on: boolean): void {
   flushIfOpen(() => d().onRestoreSessionChange(on));
-}
-
-export function handleLaunchImmersiveChange(on: boolean): void {
-  flushIfOpen(() => d().onLaunchImmersiveChange(on));
 }
 
 export function handleAssetModeChange(mode: "per-doc" | "shared"): void {

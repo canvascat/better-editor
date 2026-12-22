@@ -195,17 +195,10 @@ body {
   display: none;
 }
 
-/* 首帧防闪：public/boot.js 在样式与主脚本生效前按启动缓存先隐藏侧边栏或进入沉浸布局，主脚本应用真实状态后立即移除标记 */
+/* 首帧防闪：public/boot.js 在样式与主脚本生效前按启动缓存先隐藏侧边栏，主脚本应用真实状态后立即移除标记 */
 html.boot-sidebar-hidden #sidebar,
-html.boot-sidebar-hidden #sidebar-resizer,
-html.boot-immersive #sidebar,
-html.boot-immersive #sidebar-resizer {
+html.boot-sidebar-hidden #sidebar-resizer {
   display: none !important;
-}
-
-html.boot-immersive #topbar,
-html.boot-immersive #statusbar {
-  visibility: hidden;
 }
 
 .tree-list,
