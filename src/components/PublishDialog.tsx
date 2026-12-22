@@ -47,6 +47,8 @@ import {
 } from "@/ui/publishDialog";
 import { flushReactUpdate } from "@/ui/reactMount";
 
+const PUB_PANE_CLASS = "pub-pane flex min-h-0 flex-1 flex-col gap-2.5 px-4 py-3.5";
+
 const PUBLISH_TABS: { id: PublishTab; label: string }[] = [
   { id: "wechat", label: "公众号 / 知乎 / 掘金" },
   { id: "card", label: "小红书 / 朋友圈金句卡片" },
@@ -180,8 +182,11 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
       </Tabs>
 
       {/* 三个面板在弹窗打开期间保持挂载，确保金句画布与输入节点可随时读取 */}
-      <div id="pub-pane-wechat" className={cn("pub-pane", publish.tab !== "wechat" && "hidden")}>
-        <p className="pub-notice">
+      <div
+        id="pub-pane-wechat"
+        className={cn(PUB_PANE_CLASS, publish.tab !== "wechat" && "hidden")}
+      >
+        <p className="pub-notice m-0 flex items-center gap-[7px] rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-panel)] px-[11px] py-[7px] text-xs leading-[1.5] text-[var(--ui-text2)]">
           多平台复制与导出采用独立的白底成稿样式，不受编辑器当前写作皮肤影响。
         </p>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -252,7 +257,7 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
             一键复制正文
           </Button>
         </div>
-        <div className="pub-preview-stage">
+        <div className="pub-preview-stage flex min-h-0 flex-1 items-start justify-center overflow-y-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] px-5 py-[18px] [background:radial-gradient(ellipse_at_top,var(--ui-bg),var(--ui-panel))] [box-shadow:inset_0_2px_6px_var(--ui-border)]">
           {publish.previewLoading ? (
             <div
               id="pub-preview"
@@ -270,9 +275,9 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
         </div>
       </div>
 
-      <div id="pub-pane-card" className={cn("pub-pane", publish.tab !== "card" && "hidden")}>
-        <div className="card-studio">
-          <div className="card-controls">
+      <div id="pub-pane-card" className={cn(PUB_PANE_CLASS, publish.tab !== "card" && "hidden")}>
+        <div className="card-studio grid min-h-0 flex-1 grid-cols-[1fr_296px] gap-4">
+          <div className="card-controls flex flex-col gap-2.5 overflow-y-auto pr-0.5">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="card-text" className="text-muted-foreground">
                 卡片文案（默认取选中文字或首段）
@@ -304,11 +309,11 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
                 placeholder="例如：《Blue Editor 写作手记》"
               />
             </div>
-            <div className="card-skin-field">
-              <span className="field-label">卡片风格</span>
+            <div className="card-skin-field flex flex-col gap-1.5">
+              <span className="field-label text-xs text-[var(--ui-text2)]">卡片风格</span>
               <div
                 id="card-skin-picker"
-                className="card-skin-picker"
+                className="card-skin-picker grid grid-cols-3 gap-1.5"
                 role="radiogroup"
                 aria-label="卡片风格"
               >
@@ -318,7 +323,11 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
                     <button
                       key={s.id}
                       type="button"
-                      className={cn("card-skin-opt", active && "active")}
+                      className={cn(
+                        "card-skin-opt inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-card)] px-2 text-[11.5px] text-[var(--ui-text2)] transition-[border-color,background-color,color] duration-150 hover:border-[var(--ui-border2)] hover:text-[var(--ui-text)]",
+                        active &&
+                          "active border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] font-semibold text-[var(--ui-accent)]",
+                      )}
                       data-card-skin={s.id}
                       role="radio"
                       aria-checked={active}
@@ -331,7 +340,7 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
                       }}
                     >
                       <span
-                        className="card-skin-swatch"
+                        className="card-skin-swatch size-3 shrink-0 rounded-full border border-[var(--ui-border2)]"
                         style={{
                           background: `linear-gradient(135deg, ${s.preview.bg} 50%, ${s.preview.accent} 50%)`,
                         }}
@@ -349,7 +358,7 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
                 readOnly
               />
             </div>
-            <div className="card-btns">
+            <div className="card-btns mt-1.5 flex gap-2">
               <Button
                 id="btn-card-copy"
                 className="flex-1"
@@ -368,13 +377,22 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
               </Button>
             </div>
           </div>
-          <div className="card-stage">
-            <canvas id="card-canvas" ref={canvasRef} width={900} height={1200} />
+          <div className="card-stage flex items-center justify-center rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-panel)] p-3">
+            <canvas
+              id="card-canvas"
+              ref={canvasRef}
+              width={900}
+              height={1200}
+              className="h-auto max-h-full w-auto max-w-full rounded-[var(--ui-radius-sm)] shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
+            />
           </div>
         </div>
       </div>
 
-      <div id="pub-pane-export" className={cn("pub-pane", publish.tab !== "export" && "hidden")}>
+      <div
+        id="pub-pane-export"
+        className={cn(PUB_PANE_CLASS, "overflow-y-auto", publish.tab !== "export" && "hidden")}
+      >
         <div className="grid grid-cols-1 gap-3.5 overflow-y-auto sm:grid-cols-2">
           <Card className="flex flex-col justify-between">
             <CardHeader>

@@ -133,7 +133,10 @@ export const StatusBar = memo(function StatusBar() {
             <div className="width-pop-section mt-[11px] border-t border-[var(--ui-border)] pt-2.5">
               <div className="width-pop-head flex items-baseline justify-between text-xs font-semibold text-[var(--ui-text2)]">
                 <span>正文版心</span>
-                <span id="pop-editor-width-val" className="font-val">
+                <span
+                  id="pop-editor-width-val"
+                  className="font-val min-w-14 text-right text-[12.5px] text-[var(--ui-text)] tabular-nums"
+                >
                   适中
                 </span>
               </div>

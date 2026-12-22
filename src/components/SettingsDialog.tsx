@@ -74,6 +74,20 @@ const LINE_HEIGHT_PRESETS: { value: number; label: string }[] = [
   { value: 2.0, label: "宽松 2.0" },
 ];
 
+const SET_PANE_CLASS = "set-pane flex flex-col gap-3.5";
+const SET_SECTION_CLASS = "set-section flex flex-col gap-2.5";
+const SET_SECTION_TITLE_CLASS =
+  "set-section-title mx-1 mt-0.5 text-[12.5px] font-semibold tracking-[0.04em] text-[var(--ui-text2)]";
+const SET_GROUP_CLASS =
+  "set-group rounded-[var(--ui-radius-lg)] bg-[var(--ui-card)] p-3.5 [box-shadow:var(--ui-raised)] [&_h2]:m-0 [&_h2]:mb-2 [&_h2]:text-[12.5px] [&_h2]:font-semibold [&_h2]:text-[var(--ui-text2)]";
+const SET_FOLD_GROUP_CLASS =
+  "set-group rounded-[var(--ui-radius-lg)] bg-[var(--ui-panel)] p-3.5 shadow-none [&_h2]:m-0 [&_h2]:mb-2 [&_h2]:text-[12.5px] [&_h2]:font-semibold [&_h2]:text-[var(--ui-text2)]";
+const FONT_VAL_CLASS =
+  "font-val min-w-14 text-right text-[12.5px] text-[var(--ui-text)] tabular-nums";
+const MUTED_TIP_CLASS = "muted-tip m-0 text-xs leading-[1.6] text-[var(--ui-text2)]";
+const STATUS_LEVEL_CLASS =
+  "[&.ok]:text-[var(--ui-muted)] [&.warn]:text-[var(--ui-warn)] [&.error]:font-medium [&.error]:text-[var(--ui-danger)]";
+
 const CSS_SNIPPET_BUTTONS: { key: string; label: string }[] = [
   { key: "accent", label: "+ 改强调色" },
   { key: "line-height", label: "+ 改行距字距" },
@@ -372,25 +386,29 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
       </Tabs>
 
       {/* 三个面板在弹窗打开期间保持挂载，便于任意入口直接访问控件 */}
-      <div className="settings-body">
+      <div className="settings-body min-h-0 flex-1 overflow-y-auto bg-[var(--ui-panel)] px-[18px] py-4">
         <section
           id="set-pane-appearance"
-          className={cn("set-pane", dialog.tab !== "appearance" && "hidden")}
+          className={cn(SET_PANE_CLASS, dialog.tab !== "appearance" && "hidden")}
         >
-          <section className="set-section" aria-labelledby="set-sec-skin">
-            <h3 id="set-sec-skin" className="set-section-title">
+          <section className={SET_SECTION_CLASS} aria-labelledby="set-sec-skin">
+            <h3 id="set-sec-skin" className={SET_SECTION_TITLE_CLASS}>
               皮肤与明暗
             </h3>
-            <div className="set-group">
+            <div className={SET_GROUP_CLASS}>
               <h2>精选皮肤（6 套原生质感主题）</h2>
-              <div className="skin-cards">
+              <div className="skin-cards grid grid-cols-3 gap-2.5">
                 {SKINS.map((s) => {
                   const active = !settings.customThemeId && activeSkin === s.id;
                   return (
                     <button
                       key={s.id}
                       type="button"
-                      className={cn("skin-card", active && "active")}
+                      className={cn(
+                        "skin-card group flex cursor-pointer flex-col gap-0.5 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-card)] px-[9px] pt-2 pb-[9px] text-left text-[var(--ui-text)] transition-[border-color,background-color,box-shadow,scale] duration-150 hover:border-[var(--ui-border2)] hover:bg-[var(--ui-hover)] hover:[box-shadow:var(--ui-raised)]",
+                        active &&
+                          "active border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] shadow-[0_0_0_1px_color-mix(in_srgb,var(--ui-accent)_42%,transparent)]",
+                      )}
                       data-skin-card={s.id}
                       onClick={() => applySkin(s.id)}
                     >
@@ -405,11 +423,27 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
                           </span>
                         </span>
                       </span>
-                      <span className="skin-card-info">
-                        <span className="skin-card-name">
-                          {s.name} <small className="skin-card-en">{s.enName}</small>
+                      <span className="skin-card-info flex min-w-0 flex-col gap-0.5">
+                        <span
+                          className={cn(
+                            "skin-card-name flex items-baseline gap-[5px] text-[12.5px] font-semibold text-[var(--ui-text)]",
+                            active && "text-[var(--ui-accent)]",
+                          )}
+                        >
+                          {s.name}{" "}
+                          <small className="skin-card-en text-[10.5px] font-medium text-[var(--ui-muted)]">
+                            {s.enName}
+                          </small>
                         </span>
-                        <small>{s.desc}</small>
+                        <small
+                          className={cn(
+                            "text-[11px] text-[var(--ui-muted)]",
+                            active &&
+                              "text-[color-mix(in_srgb,var(--ui-accent)_82%,var(--ui-text))]",
+                          )}
+                        >
+                          {s.desc}
+                        </small>
                       </span>
                     </button>
                   );
@@ -417,7 +451,7 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
               </div>
             </div>
 
-            <div className="set-group">
+            <div className={SET_GROUP_CLASS}>
               <h2>明暗模式与自动切换</h2>
               <SettingsToggle
                 id="set-theme-follow-system"
@@ -427,7 +461,7 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
                 title="跟随系统深浅色自动切换"
                 description="开启后会随操作系统外观在下方首选浅色与深色皮肤间切换"
               />
-              <div className="theme-auto-picks">
+              <div className="theme-auto-picks mt-2 grid grid-cols-2 gap-2.5">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="set-light-skin" className="text-muted-foreground">
                     首选浅色皮肤
@@ -465,9 +499,9 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
               </div>
             </div>
 
-            <div className="set-group">
+            <div className={SET_GROUP_CLASS}>
               <h2>编辑区默认字号</h2>
-              <div className="font-row">
+              <div className="font-row flex items-center gap-2.5">
                 <Slider
                   id="set-font-size"
                   ref={fontRangeRef}
@@ -475,9 +509,10 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
                   max={28}
                   step={0.5}
                   defaultValue={editorFontSize}
+                  className="min-w-0 flex-1"
                   aria-label="编辑区字号"
                 />
-                <span id="set-font-size-val" className="font-val">
+                <span id="set-font-size-val" className={FONT_VAL_CLASS}>
                   {formatSettingsFontSize(editorFontSize)}
                 </span>
                 <Button
@@ -491,7 +526,7 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
               </div>
             </div>
 
-            <div className="set-group">
+            <div className={SET_GROUP_CLASS}>
               <h2>正文默认行距</h2>
               <ToggleGroup aria-label="正文默认行距" className="w-fit">
                 {LINE_HEIGHT_PRESETS.map((preset) => {
@@ -510,9 +545,9 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
               </ToggleGroup>
             </div>
 
-            <div className="set-group">
+            <div className={SET_GROUP_CLASS}>
               <h2>正文版心宽度</h2>
-              <div className="font-row">
+              <div className="font-row flex items-center gap-2.5">
                 <Slider
                   id="set-editor-width"
                   ref={widthRangeRef}
@@ -521,9 +556,10 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
                   step={20}
                   defaultValue={editorWidth}
                   disabled={editorFullWidth}
+                  className="min-w-0 flex-1"
                   aria-label="正文版心宽度"
                 />
-                <span id="set-editor-width-val" className="font-val">
+                <span id="set-editor-width-val" className={FONT_VAL_CLASS}>
                   {widthLabel(editorWidth, editorFullWidth)}
                 </span>
                 <Button
@@ -545,10 +581,12 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
               />
             </div>
 
-            <details className="set-fold">
-              <summary>高级：自定义 CSS 主题与样式</summary>
-              <div className="set-fold-body">
-                <div className="set-group">
+            <details className="set-fold group rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-card)] [box-shadow:var(--ui-raised)]">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5 rounded-[var(--ui-radius-lg)] px-3.5 py-[13px] text-[12.5px] font-semibold tracking-[0.02em] text-[var(--ui-text2)] select-none hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] [&::-webkit-details-marker]:hidden after:mr-0.5 after:size-[7px] after:flex-none after:-rotate-45 after:border-r-[1.5px] after:border-b-[1.5px] after:border-current after:opacity-[0.72] after:transition-transform after:duration-150 after:content-[''] group-open:after:rotate-45">
+                高级：自定义 CSS 主题与样式
+              </summary>
+              <div className="set-fold-body flex flex-col gap-2.5 px-2.5 pb-2.5">
+                <div className={SET_FOLD_GROUP_CLASS}>
                   <h2>自定义 CSS 主题</h2>
                   <div className="flex flex-wrap items-center gap-2">
                     <NativeSelect
@@ -598,12 +636,15 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
                       刷新
                     </Button>
                   </div>
-                  <p id="set-theme-hint" className={cn("muted-tip", dialog.themeHintLevel)}>
+                  <p
+                    id="set-theme-hint"
+                    className={cn(MUTED_TIP_CLASS, STATUS_LEVEL_CLASS, dialog.themeHintLevel)}
+                  >
                     {dialog.themeHintMessage}
                   </p>
                 </div>
 
-                <div className="set-group">
+                <div className={SET_FOLD_GROUP_CLASS}>
                   <h2>附加自定义 CSS</h2>
                   <div
                     className="flex flex-wrap gap-1.5"
@@ -639,16 +680,21 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
                     defaultValue={settings.customCss || ""}
                     placeholder="在这里输入自定义样式，或点击上方按钮插入示例。"
                   />
-                  <div className="set-actions">
+                  <div className="set-actions mt-2 flex items-center justify-between gap-2.5">
                     <p
                       id="set-custom-css-status"
-                      className={cn("css-status muted-tip", dialog.cssStatusLevel)}
+                      className={cn(
+                        "css-status min-h-[18px] min-w-0 flex-1 transition-colors duration-150",
+                        MUTED_TIP_CLASS,
+                        STATUS_LEVEL_CLASS,
+                        dialog.cssStatusLevel,
+                      )}
                       role="status"
                       aria-live="polite"
                     >
                       {dialog.cssStatusMessage}
                     </p>
-                    <div className="set-actions-btns">
+                    <div className="set-actions-btns flex shrink-0 gap-1.5">
                       <Button
                         id="btn-custom-css-sample"
                         variant="outline"
@@ -683,13 +729,13 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
 
         <section
           id="set-pane-writing"
-          className={cn("set-pane", dialog.tab !== "writing" && "hidden")}
+          className={cn(SET_PANE_CLASS, dialog.tab !== "writing" && "hidden")}
         >
-          <section className="set-section" aria-labelledby="set-sec-writing-env">
-            <h3 id="set-sec-writing-env" className="set-section-title">
+          <section className={SET_SECTION_CLASS} aria-labelledby="set-sec-writing-env">
+            <h3 id="set-sec-writing-env" className={SET_SECTION_TITLE_CLASS}>
               编辑与阅读
             </h3>
-            <div className="set-group wing-choice">
+            <div className={cn(SET_GROUP_CLASS, "wing-choice flex items-center gap-3")}>
               <span>沉浸两翼</span>
               <ToggleGroup aria-label="沉浸两翼" className="w-fit">
                 <ToggleGroupItem
@@ -728,13 +774,13 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
               title="单回车直接换行"
               description="和 Typora 一样，段落里按一次回车就换行显示。关闭后按标准 Markdown 合并成一段。富文本里按 Shift+Enter 始终换行。"
             />
-            <p className="set-note">
+            <p className="set-note mx-1 mt-0.5 text-[11.5px] leading-[1.6] text-[var(--ui-muted)]">
               专注模式、打字机模式与侧栏可在状态栏「写作偏好」或顶栏随时切换。
             </p>
           </section>
 
-          <section className="set-section" aria-labelledby="set-sec-startup">
-            <h3 id="set-sec-startup" className="set-section-title">
+          <section className={SET_SECTION_CLASS} aria-labelledby="set-sec-startup">
+            <h3 id="set-sec-startup" className={SET_SECTION_TITLE_CLASS}>
               启动与关闭
             </h3>
             <SettingsToggle
@@ -753,8 +799,8 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
             />
           </section>
 
-          <section className="set-section" aria-labelledby="set-sec-files">
-            <h3 id="set-sec-files" className="set-section-title">
+          <section className={SET_SECTION_CLASS} aria-labelledby="set-sec-files">
+            <h3 id="set-sec-files" className={SET_SECTION_TITLE_CLASS}>
               文件与图片
             </h3>
             <SettingsToggle
@@ -771,7 +817,7 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
               }
             />
           </section>
-          <div className="set-group">
+          <div className={SET_GROUP_CLASS}>
             <h2 id="asset-dir-heading">图片保存目录</h2>
             <ToggleGroup aria-labelledby="asset-dir-heading" className="w-fit">
               <ToggleGroupItem
@@ -791,7 +837,10 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
             </ToggleGroup>
             <div
               id="set-asset-shared"
-              className={cn("mt-2 flex flex-col gap-1.5", assetMode !== "shared" && "hidden")}
+              className={cn(
+                "mt-2.5 flex flex-col gap-1.5 text-[var(--ui-text2)]",
+                assetMode !== "shared" && "hidden",
+              )}
             >
               <Label htmlFor="set-asset-name" className="text-muted-foreground">
                 共用文件夹名
@@ -805,15 +854,23 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
                 aria-describedby="set-asset-error asset-hint"
                 className="max-w-xs"
               />
-              <p id="set-asset-error" ref={assetErrorRef} className="input-error" role="alert" />
+              <p
+                id="set-asset-error"
+                ref={assetErrorRef}
+                className="input-error m-0 min-h-4 text-xs text-[var(--ui-danger)] empty:hidden"
+                role="alert"
+              />
             </div>
-            <small id="asset-hint" className="text-muted-foreground">
+            <small id="asset-hint" className="mt-2.5 block text-[var(--ui-text2)]">
               仅对新插入的图片生效，不影响已有图片链接。
             </small>
           </div>
         </section>
 
-        <section id="set-pane-about" className={cn("set-pane", dialog.tab !== "about" && "hidden")}>
+        <section
+          id="set-pane-about"
+          className={cn(SET_PANE_CLASS, dialog.tab !== "about" && "hidden")}
+        >
           <SettingsToggle
             id="set-auto-update"
             inputRef={autoUpdateRef}
@@ -821,7 +878,7 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
             title="启动后自动静默检查更新"
             description="不会弹窗打断写作，只静默核验 GitHub Releases"
           />
-          <div className="about-row">
+          <div className="about-row flex items-center justify-between gap-2.5 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-card)] px-3 py-[11px] text-[12.5px] text-[var(--ui-text2)] [box-shadow:var(--ui-raised)] [&_strong]:text-[var(--ui-text)] [&_strong]:tabular-nums">
             <span>
               当前版本{" "}
               <strong id="set-version">
@@ -893,7 +950,7 @@ function SettingsDialogBody({ dialog }: { dialog: SettingsDialogState }) {
       </div>
 
       <div className="flex items-center justify-between gap-2 border-t border-border bg-secondary/40 px-5 py-3">
-        <span className="muted-tip">
+        <span className={MUTED_TIP_CLASS}>
           设置即时保存 · 随时 Ctrl+, 打开 · CSS 写坏可按 Ctrl+Alt+Shift+0 急救
         </span>
         <Button variant="outline" size="sm" onClick={closeSettingsDialog}>

@@ -94,7 +94,7 @@ export function HistoryDialog() {
                   }}
                 >
                   <span>{new Date(snap.ts).toLocaleString()}</span>
-                  <span className="muted-tip text-[11px] text-muted-foreground">
+                  <span className="m-0 text-[11px] leading-[1.6] text-muted-foreground">
                     {(snap.size / 1024).toFixed(1)} KB{idx === 0 ? " · 最新" : ""}
                   </span>
                 </button>
