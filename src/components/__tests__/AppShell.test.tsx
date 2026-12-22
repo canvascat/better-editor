@@ -69,6 +69,25 @@ describe("App single-root shell", () => {
     expect(topbar).not.toBeNull();
     expect(topbar!.classList.contains("h-10")).toBe(true);
 
+    const statusLeft = document.querySelector("#statusbar .status-left");
+    expect(statusLeft).not.toBeNull();
+    for (const id of ["btn-settings", "btn-help", "btn-version"]) {
+      const btn = document.getElementById(id);
+      expect(btn, `#${id}`).not.toBeNull();
+      expect(statusLeft!.contains(btn), `#${id} in .status-left`).toBe(true);
+      expect(topbar!.contains(btn), `#${id} not in #topbar`).toBe(false);
+    }
+
+    for (const [id, keyword] of [
+      ["btn-cmd", "命令面板"],
+      ["btn-immersive", "沉浸"],
+      ["btn-publish", "发布 / 导出"],
+    ] as const) {
+      const btn = document.getElementById(id)!;
+      expect(btn.textContent?.trim(), `#${id} text`).toBe("");
+      expect(btn.title, `#${id} title`).toContain(keyword);
+    }
+
     ensureAppDialogsMounted();
     expect(document.getElementById("app-dialogs-root")).toBeNull();
 

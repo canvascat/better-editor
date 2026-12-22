@@ -1,5 +1,4 @@
 import {
-  CircleHelp,
   Code,
   Columns2,
   Command,
@@ -7,7 +6,6 @@ import {
   Maximize2,
   PanelLeft,
   Plus,
-  Settings,
   Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -81,14 +79,12 @@ export function TopBar() {
         <Button
           id="btn-cmd"
           variant="ghost"
-          size="sm"
-          className={PILL_BTN_CLASS}
+          size="icon-sm"
+          className={ICON_BTN_CLASS}
           aria-label="命令面板"
           title="命令面板 (Ctrl+K 或 Ctrl+Shift+P)"
         >
-          <Command className="ui-ico" size={14} strokeWidth={1.75} aria-hidden="true" />
-          <span>命令面板</span>
-          <Kbd>Ctrl K</Kbd>
+          <Command className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
         </Button>
         <Button
           id="btn-split"
@@ -104,14 +100,14 @@ export function TopBar() {
         <Button
           id="btn-immersive"
           variant="ghost"
-          size="sm"
-          className={PILL_BTN_CLASS}
+          size="icon-sm"
+          className={ICON_BTN_CLASS}
           title="切换沉浸模式 (F11)"
           aria-keyshortcuts="F11"
           aria-label="沉浸"
+          aria-pressed="false"
         >
           <Maximize2 className="ui-ico" size={15} strokeWidth={1.7} aria-hidden="true" />
-          <span>沉浸</span>
         </Button>
         <Button
           id="btn-source"
@@ -126,33 +122,12 @@ export function TopBar() {
         <Button
           id="btn-publish"
           variant="ghost"
-          size="sm"
-          className={PILL_BTN_CLASS}
-          aria-label="发布与导出"
-          title="一稿多发与导出 (Ctrl+Shift+C)"
-        >
-          <Upload className="ui-ico" size={14} strokeWidth={1.75} aria-hidden="true" />
-          <span>发布 / 导出</span>
-        </Button>
-        <Button
-          id="btn-settings"
-          variant="ghost"
           size="icon-sm"
           className={ICON_BTN_CLASS}
-          title="设置中心 (Ctrl+,)"
-          aria-label="设置中心"
+          aria-label="发布 / 导出"
+          title="发布 / 导出：一稿多发与导出 (Ctrl+Shift+C)"
         >
-          <Settings className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
-        </Button>
-        <Button
-          id="btn-help"
-          variant="ghost"
-          size="icon-sm"
-          className={ICON_BTN_CLASS}
-          title="功能说明与快捷键速查 (F1)"
-          aria-label="功能说明"
-        >
-          <CircleHelp className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
+          <Upload className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
         </Button>
       </div>
     </header>

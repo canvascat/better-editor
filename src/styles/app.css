@@ -2323,10 +2323,6 @@ input[type="checkbox"]:focus-visible {
   #btn-peek-chapter :is(span, kbd) {
     display: inline-block;
   }
-  #btn-immersive {
-    white-space: nowrap;
-    font-weight: 500;
-  }
   #btn-peek-chapter[aria-expanded="true"] {
     background: var(--ui-hover);
   }
@@ -2529,11 +2525,6 @@ input[type="checkbox"]:focus-visible {
       transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
-@media screen and (max-width: 1120px) {
-  #btn-cmd kbd {
-    display: none;
-  }
-}
 @media screen and (max-width: 1020px) {
   .status-left:has(.split-status-controls:not(.hidden)) :is(.sep, #stat-read) {
     display: none;
@@ -2574,10 +2565,6 @@ input[type="checkbox"]:focus-visible {
   #btn-split-sync > span {
     display: none;
   }
-  #btn-help,
-  #btn-settings {
-    display: none;
-  }
   #topbar,
   #statusbar {
     padding-inline: 6px;
@@ -2595,7 +2582,7 @@ input[type="checkbox"]:focus-visible {
     max-width: 26vw;
     padding-inline: 6px 22px;
   }
-  .status-btn:not(.version-badge) {
+  .status-btn:not(.version-badge, .theme-toggle-btn, #btn-settings, #btn-help) {
     padding-inline: 4px;
   }
   .width-popover,

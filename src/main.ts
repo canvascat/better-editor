@@ -509,9 +509,11 @@ function toggleImmersive() {
   document.body.classList.toggle("immersive-mode", nextImmersive);
   scheduleSyncWindowChrome();
   $("sidebar").inert = nextImmersive;
+  const immersiveBtn = $("btn-immersive");
   const label = nextImmersive ? "退出沉浸" : "沉浸";
-  $("btn-immersive").querySelector("span")!.textContent = label;
-  $("btn-immersive").setAttribute("aria-label", label);
+  immersiveBtn.setAttribute("aria-label", label);
+  immersiveBtn.title = nextImmersive ? "退出沉浸模式 (F11)" : "切换沉浸模式 (F11)";
+  immersiveBtn.setAttribute("aria-pressed", String(nextImmersive));
   const correct = () => {
     if (
       isLargeFile() ||
@@ -3702,10 +3704,7 @@ async function bootstrap(): Promise<void> {
 
   // macOS 上用系统习惯的 ⌘K 展示命令面板快捷键
   if (isMac()) {
-    const btn = $("btn-cmd");
-    const kbd = btn.querySelector("kbd");
-    if (kbd) kbd.textContent = "⌘ K";
-    btn.title = "命令面板 (⌘K 或 ⌘⇧P)";
+    $("btn-cmd").title = "命令面板 (⌘K 或 ⌘⇧P)";
     peekTrigger.querySelector("kbd")!.textContent = "⌘J";
     peekTrigger.title = "大纲目录 (⌘J)";
     $("btn-settings").title = "设置中心 (⌘,)";

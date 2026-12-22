@@ -1,5 +1,14 @@
 import { memo } from "react";
-import { ArrowUpDown, History, Monitor, Moon, SlidersHorizontal, Sun } from "lucide-react";
+import {
+  ArrowUpDown,
+  CircleHelp,
+  History,
+  Monitor,
+  Moon,
+  Settings,
+  SlidersHorizontal,
+  Sun,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
@@ -25,6 +34,39 @@ export const StatusBar = memo(function StatusBar() {
       className="flex h-8 min-h-8 shrink-0 items-center justify-between px-3.5 text-xs whitespace-nowrap text-[var(--ui-muted)] tabular-nums select-none [transition:opacity_320ms_ease]"
     >
       <div className="status-left flex items-center gap-[5px]">
+        <Button
+          id="btn-settings"
+          variant="ghost"
+          size="sm"
+          className={cn(STATUS_BTN_CLASS, "w-6 p-0 text-[var(--ui-text2)]")}
+          title="设置中心 (Ctrl+,)"
+          aria-label="设置中心"
+        >
+          <Settings className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
+        </Button>
+        <Button
+          id="btn-help"
+          variant="ghost"
+          size="sm"
+          className={cn(STATUS_BTN_CLASS, "w-6 p-0 text-[var(--ui-text2)]")}
+          title="功能说明与快捷键速查 (F1)"
+          aria-label="功能说明"
+        >
+          <CircleHelp className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
+        </Button>
+        <Button
+          id="btn-version"
+          variant="ghost"
+          size="sm"
+          className={cn(
+            STATUS_BTN_CLASS,
+            "version-badge relative pl-3.5 font-mono text-[11px] tabular-nums before:absolute before:top-1/2 before:left-[5px] before:-mt-[2.5px] before:size-[5px] before:rounded-full before:bg-[var(--ui-border2)] before:content-[''] [&.has-update]:before:bg-[var(--ui-accent)] [&.has-update]:before:shadow-[0_0_0_3px_var(--ui-accent-soft)]",
+          )}
+          title="当前版本 · 点击检查在线更新"
+        >
+          v—
+        </Button>
+        <span className="h-3.5 w-px bg-[var(--ui-border)]" aria-hidden="true" />
         <span id="stat-words">0 字</span>
         <span id="stat-read-sep" className="sep text-[var(--ui-muted)]" aria-hidden="true">
           ·
@@ -243,18 +285,6 @@ export const StatusBar = memo(function StatusBar() {
             </span>
           </div>
         </div>
-        <Button
-          id="btn-version"
-          variant="ghost"
-          size="sm"
-          className={cn(
-            STATUS_BTN_CLASS,
-            "version-badge relative pl-3.5 font-mono text-[11px] tabular-nums before:absolute before:top-1/2 before:left-[5px] before:-mt-[2.5px] before:size-[5px] before:rounded-full before:bg-[var(--ui-border2)] before:content-[''] [&.has-update]:before:bg-[var(--ui-accent)] [&.has-update]:before:shadow-[0_0_0_3px_var(--ui-accent-soft)]",
-          )}
-          title="当前版本 · 点击检查在线更新"
-        >
-          v—
-        </Button>
         <Button
           id="btn-theme-toggle"
           variant="ghost"
