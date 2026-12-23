@@ -243,6 +243,12 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     });
     expect(applyEditorWidth).toHaveBeenCalledWith(1080, { fullWidth: false });
     expect(document.getElementById("set-editor-width-val")?.textContent).toBe("宽敞");
+    expect(
+      document
+        .getElementById("set-editor-width")
+        ?.closest(".font-row")
+        ?.parentElement?.classList.contains("flex-col"),
+    ).toBe(true);
 
     flushReactUpdate(() => {
       document.querySelector<HTMLButtonElement>('[data-set="writing"]')!.click();

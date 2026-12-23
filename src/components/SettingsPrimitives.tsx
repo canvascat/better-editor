@@ -108,8 +108,10 @@ export function SettingsRow({
       </div>
       <div
         className={cn(
-          "flex shrink-0 items-center gap-2",
-          stacked ? "w-full justify-between" : "max-sm:w-full max-sm:justify-end",
+          "flex shrink-0 gap-2",
+          stacked
+            ? "w-full flex-col items-stretch gap-2.5"
+            : "items-center max-sm:w-full max-sm:justify-end",
         )}
       >
         {children}
