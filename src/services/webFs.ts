@@ -418,6 +418,12 @@ export async function resumeSavedWorkspace(): Promise<string | null> {
   return ws.rootPath;
 }
 
+/** 清除已记住的上次工作区指向（保留当前会话内已打开标签的句柄，刷新后不再自动恢复或提示） */
+export async function clearSavedWorkspaceSelection(): Promise<void> {
+  pendingWorkspace = null;
+  await storage.setLastWorkspaceId(null).catch(() => {});
+}
+
 // ---------- 目录与文件句柄定位 ----------
 async function getDirHandle(
   root: FileSystemDirectoryHandle,

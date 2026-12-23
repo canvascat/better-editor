@@ -12,7 +12,12 @@ import { SKINS, getSkinMeta } from "../styles/skins";
 import { $ } from "./dom";
 import { hitIndexForLine } from "./tabSafety";
 import type { SidebarPane, SidebarOptions } from "./sidebarState";
-import { closeTreeContextMenu, getWorkspaceFilesFlat } from "./fileTree";
+import {
+  closeTreeContextMenu,
+  closeWorkspaceDir,
+  getWorkspaceFilesFlat,
+  hasWorkspaceDir,
+} from "./fileTree";
 import { openHelpDialog } from "./helpDialog";
 import { openHistoryDialog } from "./historyDialog";
 import {
@@ -547,6 +552,15 @@ export function collectCommands(): CmdEntry[] {
       run: () => {
         d().toggleSidebar(true, false);
         d().switchSidebarPane("search", { persist: false, autoFocus: true });
+      },
+    },
+    {
+      title: "关闭当前文件夹",
+      sub: "收起文件树与文件夹搜索，不影响已打开的文档",
+      run: () => {
+        const hadWorkspace = hasWorkspaceDir();
+        closeWorkspaceDir();
+        d().showToast(hadWorkspace ? "已关闭当前文件夹" : "当前未打开文件夹");
       },
     },
     { title: "版本时光机", sub: "查看历史快照与红绿对比", run: () => void openHistoryDialog() },

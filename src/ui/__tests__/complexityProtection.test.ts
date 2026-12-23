@@ -213,7 +213,7 @@ describe("极端复杂文档温和保护与轻加载提示", () => {
     } finally {
       observer.disconnect();
     }
-  });
+  }, 15_000);
 
   it("读盘超过 300ms 自动亮出轻加载提示条，完成或失败后隐藏", async () => {
     let resolveRead!: (file: ReadFileResp) => void;

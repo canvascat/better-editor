@@ -78,6 +78,7 @@ import {
 } from "./ui/externalSync";
 import {
   bindFileTreeEvents,
+  closeWorkspaceDir,
   deleteTreeItem,
   getSelectedTree,
   getWorkspaceDir,
@@ -149,7 +150,7 @@ import {
 } from "./ui/updateDialog";
 import { initNativeFileDrop } from "./ui/nativeFileDrop";
 import { presentToast } from "./ui/projectShare";
-import { basename, dirname, isSamePath, resolveLocalPath } from "./ui/paths";
+import { basename, isSamePath, resolveLocalPath } from "./ui/paths";
 import type { DocTab as BaseTab } from "./ui/types";
 import {
   deferToDialog,
@@ -1778,9 +1779,7 @@ function activateTab(id: string, opts?: ActivateTabOpts): void {
     } else if (tab.encoding !== "utf8") {
       showToast("为保留原文件编码，已暂停自动保存。手动保存时可确认转换。");
     }
-    const dir = dirname(tab.path);
-    if (!hasWorkspaceDir()) void setWorkspaceDir(dir);
-    else highlightCurrentInTree();
+    if (hasWorkspaceDir()) highlightCurrentInTree();
   }
   onSessionChange();
 }
@@ -2594,8 +2593,7 @@ async function saveTab(tab: DocTab, trigger: SaveTrigger): Promise<boolean> {
     showToast(`「${tab.title}」正文已保存，时光机留档失败，关闭时会重试`);
   else
     showToast(tab.dirty ? `已保存「${tab.title}」的上一版，新改动尚未保存` : `已保存 ${tab.title}`);
-  if (!hasWorkspaceDir()) void setWorkspaceDir(dirname(targetPath));
-  else void refreshFileTree(targetPath);
+  if (hasWorkspaceDir()) void refreshFileTree(targetPath);
   if (trigger === "save-as" || oldPath !== targetPath) onSessionChange();
   return !tab.dirty;
 }
@@ -3428,6 +3426,12 @@ async function openWorkspaceFolder(dir: string, { persist }: { persist: boolean 
   await setWorkspaceDir(dir);
 }
 
+function closeCurrentFolder(): void {
+  const hadWorkspace = hasWorkspaceDir();
+  closeWorkspaceDir();
+  showToast(hadWorkspace ? "已关闭当前文件夹" : "当前未打开文件夹");
+}
+
 async function pickAndOpenFolder(): Promise<void> {
   if (!bridge.isFsApiSupported()) {
     showToast("当前浏览器不支持本地文件夹访问，请使用桌面版 Chrome 或 Edge");
@@ -3514,6 +3518,7 @@ function bindEvents(): void {
   $("btn-version").addEventListener("click", () => void openUpdateDialog(true));
 
   $("btn-open-folder").addEventListener("click", () => void pickAndOpenFolder());
+  $("btn-close-folder").addEventListener("click", () => closeCurrentFolder());
 
   const sidebarTabs = [...document.querySelectorAll<HTMLElement>(".stab")];
   sidebarTabs.forEach((btn, index) => {

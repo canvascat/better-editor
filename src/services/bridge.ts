@@ -267,6 +267,7 @@ export const bridge = {
 
   checkSavedWorkspace: () => webFs.checkSavedWorkspace(),
   resumeSavedWorkspace: () => webFs.resumeSavedWorkspace(),
+  clearSavedWorkspaceSelection: () => webFs.clearSavedWorkspaceSelection(),
   getActiveWorkspace: () => webFs.getActiveWorkspace(),
   getPendingWorkspace: () => webFs.getPendingWorkspace(),
   openDroppedDirectoryHandle: (handle: FileSystemDirectoryHandle) =>
