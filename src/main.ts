@@ -55,6 +55,7 @@ import { attachSplitResizer, createSplitScroll } from "./ui/splitScroll";
 import { prepareSplitDiagrams, type SplitDiagrams } from "./ui/splitDiagrams";
 import { checkDiagramDate, scheduleDiagramThemeRead } from "./services/mermaidTheme";
 import { createImmersivePeek, extractPeekTargets, type PeekTarget } from "./ui/immersivePeek";
+import { getEffectiveShortcut, matchesActionShortcut } from "./ui/shortcuts";
 import { markSourceChanged, sourceMirror } from "./ui/sourceMirror";
 import { applyCnTypographyToEditor, countDocumentWords } from "./services/typography";
 import { setAppShellHandlers } from "./components/appShellHandlers";
@@ -622,6 +623,7 @@ const immersivePeek = createImmersivePeek({
   getHeadings: () => (currentSource() ? [] : blueEd.getHeadings()),
   getCurrentTargetIndex: resolvePeekIndex,
   onJump: jumpPeek,
+  matchesToggle: (e) => matchesActionShortcut(e, "toggleOutline", getSettings().customShortcuts),
 });
 const togglePeek = () => {
   if (!isLargeFile() && !composing && !blueEd.editor.view.composing)
@@ -3810,23 +3812,23 @@ function bindEvents(): void {
     )
       return;
     const mod = e.ctrlKey || e.metaKey;
+    const cs = getSettings().customShortcuts;
     if (
       $("math-popover").classList.contains("hidden") &&
       $("slash-menu").classList.contains("hidden")
     ) {
       if (
-        mod &&
-        e.key.toLowerCase() === "j" &&
+        matchesActionShortcut(e, "toggleOutline", cs) &&
         (isFindBarFocused() || blueEd.editor.view.composing)
       )
         return;
       if (!isLargeFile() && immersivePeek.handleKeyDown(e)) return;
-      if (e.key === "F11" && !mod && !e.altKey && !e.shiftKey) {
+      if (matchesActionShortcut(e, "toggleImmersive", cs)) {
         e.preventDefault();
         if (!e.repeat) toggleImmersive();
         return;
       }
-      if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
+      if (matchesActionShortcut(e, "cmdPalette", cs)) {
         e.preventDefault();
         openCmdPalette();
         return;
@@ -3855,7 +3857,7 @@ function bindEvents(): void {
     } else if (mod && !e.shiftKey && !e.altKey && (e.key === "0" || e.code === "Numpad0")) {
       e.preventDefault();
       if (!hasOpenModalDialog()) resetEditorFontSize();
-    } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+    } else if (matchesActionShortcut(e, "cmdPalette", cs)) {
       e.preventDefault();
       openCmdPalette();
     } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
@@ -3870,6 +3872,9 @@ function bindEvents(): void {
     ) {
       e.preventDefault();
       void pickAndOpenFolder();
+    } else if (matchesActionShortcut(e, "openCloudWorkspace", cs)) {
+      e.preventDefault();
+      openCloudWorkspaceDialog();
     } else if (
       (mod && !e.shiftKey && e.key.toLowerCase() === "n") ||
       (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === "n")
@@ -3886,29 +3891,33 @@ function bindEvents(): void {
       e.preventDefault();
       immersivePeek.closeQuickMenu();
       openFindBar();
-    } else if (mod && e.shiftKey && e.key.toLowerCase() === "f") {
+    } else if (matchesActionShortcut(e, "searchWorkspace", cs)) {
       e.preventDefault();
       toggleSidebar(true, false);
       switchSidebarPane("search", { persist: false, autoFocus: true });
-    } else if (mod && !e.shiftKey && e.key.toLowerCase() === "b") {
-      // 编辑区外 Ctrl+B 切换侧栏（编辑区内留给加粗）
-      if (!document.activeElement?.closest(".ProseMirror")) {
+    } else if (matchesActionShortcut(e, "toggleSidebar", cs)) {
+      // 默认键 Mod+B 在编辑区内留给加粗；自定义为其他组合时全局可用
+      const isDefaultSidebarKey = getEffectiveShortcut("toggleSidebar", cs) === "Mod+B";
+      if (!isDefaultSidebarKey || !document.activeElement?.closest(".ProseMirror")) {
         e.preventDefault();
         toggleSidebar();
       }
-    } else if (mod && e.key === "\\") {
+    } else if (matchesActionShortcut(e, "toggleSplit", cs)) {
       e.preventDefault();
       toggleSplitPane();
-    } else if (mod && e.key === "/") {
+    } else if (matchesActionShortcut(e, "toggleSource", cs)) {
       e.preventDefault();
       toggleSourceMode();
-    } else if (
-      (mod && e.shiftKey && e.key.toLowerCase() === "t") ||
-      (e.altKey && !mod && e.shiftKey && e.key.toLowerCase() === "t")
-    ) {
+    } else if (matchesActionShortcut(e, "toggleFocusMode", cs)) {
+      e.preventDefault();
+      setFocusMode(!getViewState().focusMode);
+    } else if (matchesActionShortcut(e, "toggleTypewriterMode", cs)) {
+      e.preventDefault();
+      setTypewriterMode(!getViewState().typewriterMode);
+    } else if (matchesActionShortcut(e, "cnTypography", cs)) {
       e.preventDefault();
       runCnTypography();
-    } else if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "d") {
+    } else if (matchesActionShortcut(e, "toggleLightDark", cs)) {
       e.preventDefault();
       toggleLightDarkSkin();
     } else if (
@@ -3931,10 +3940,10 @@ function bindEvents(): void {
       const selected = getSelectedTree();
       if (e.key === "F2") startInlineTreeRename(selected.path!, selected.kind!);
       else void deleteTreeItem(selected.path!, selected.kind!);
-    } else if (mod && e.shiftKey && e.key.toLowerCase() === "c") {
+    } else if (matchesActionShortcut(e, "openPublish", cs)) {
       e.preventDefault();
       openPublishDialog("wechat");
-    } else if (mod && e.altKey && e.key.toLowerCase() === "c") {
+    } else if (matchesActionShortcut(e, "copyMarkdown", cs)) {
       e.preventDefault();
       void copySelectionAsMarkdown();
     }

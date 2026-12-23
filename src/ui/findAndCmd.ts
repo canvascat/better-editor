@@ -50,6 +50,7 @@ import {
 } from "./skinEngine";
 import { openUpdateDialog } from "./updateDialog";
 import { flushReactUpdate } from "./reactMount";
+import { formatActionShortcut } from "./shortcuts";
 
 export interface FindCmdDeps {
   isLargeFile?: () => boolean;
@@ -457,6 +458,7 @@ export interface CmdEntry {
 
 export function collectCommands(): CmdEntry[] {
   const settings = d().getSettings();
+  const cs = settings.customShortcuts;
   const host = d().getEditorHost();
   const themeMode = getThemeMode();
   const base: CmdEntry[] = [
@@ -471,6 +473,7 @@ export function collectCommands(): CmdEntry[] {
           {
             title: "连接云端仓库 (GitHub / Gitee / WebDAV)",
             sub: "打开云端笔记仓库，支持只读模式与可选自动保存",
+            kbd: formatActionShortcut("openCloudWorkspace", cs) || undefined,
             run: () => d().openCloudWorkspace?.(),
           } satisfies CmdEntry,
         ]
@@ -478,7 +481,7 @@ export function collectCommands(): CmdEntry[] {
     {
       title: "一稿多发：公众号 / 知乎 / 掘金",
       sub: "全内联样式一键复制",
-      kbd: "Ctrl+Shift+C",
+      kbd: formatActionShortcut("openPublish", cs) || undefined,
       run: () => openPublishDialog("wechat"),
     },
     {
@@ -552,13 +555,13 @@ export function collectCommands(): CmdEntry[] {
     {
       title: "中文排版一键修正",
       sub: "自动加空格/全角标点，支持 Ctrl+Z 撤回",
-      kbd: "Ctrl+Shift+T",
+      kbd: formatActionShortcut("cnTypography", cs) || undefined,
       run: () => d().runCnTypography(),
     },
     {
       title: "搜索整个文件夹",
       sub: "在当前文件夹中查找文字",
-      kbd: "Ctrl+Shift+F",
+      kbd: formatActionShortcut("searchWorkspace", cs) || undefined,
       run: () => {
         d().toggleSidebar(true, false);
         d().switchSidebarPane("search", { persist: false, autoFocus: true });
@@ -577,17 +580,27 @@ export function collectCommands(): CmdEntry[] {
     {
       title: "切换左右分屏对照",
       sub: "实时 Markdown 源码或阅读预览",
-      kbd: "Ctrl+\\",
+      kbd: formatActionShortcut("toggleSplit", cs) || undefined,
       run: () => d().toggleSplitPane(),
     },
     {
       title: "切换源码视图",
       sub: "所见即所得 ↔ 纯净源码",
-      kbd: "Ctrl+/",
+      kbd: formatActionShortcut("toggleSource", cs) || undefined,
       run: () => d().toggleSourceMode(),
     },
-    { title: "切换沉浸模式", sub: "收起侧栏，居中写作", kbd: "F11", run: d().toggleImmersive },
-    { title: "大纲目录", sub: "按章节或段落跳转", kbd: "Ctrl+J", run: d().togglePeek },
+    {
+      title: "切换沉浸模式",
+      sub: "收起侧栏，居中写作",
+      kbd: formatActionShortcut("toggleImmersive", cs) || undefined,
+      run: d().toggleImmersive,
+    },
+    {
+      title: "大纲目录",
+      sub: "按章节或段落跳转",
+      kbd: formatActionShortcut("toggleOutline", cs) || undefined,
+      run: d().togglePeek,
+    },
     {
       title: "沉浸背景：晨雾",
       sub: "让两侧的柔光融入纸面",
@@ -651,13 +664,13 @@ export function collectCommands(): CmdEntry[] {
     {
       title: "复制选区为 Markdown",
       sub: "输出选区的精确 Markdown 源码",
-      kbd: "Ctrl+Alt+C",
+      kbd: formatActionShortcut("copyMarkdown", cs) || undefined,
       run: () => void d().copySelectionAsMarkdown(),
     },
     {
       title: "一键切换浅色 / 深色",
       sub: `当前偏好：${getSkinMeta(getLightSkin()).name} ↔ ${getSkinMeta(getDarkSkin()).name}`,
-      kbd: "Ctrl+Shift+D",
+      kbd: formatActionShortcut("toggleLightDark", cs) || undefined,
       run: () => toggleLightDarkSkin(),
     },
     {

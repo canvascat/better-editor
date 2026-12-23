@@ -5,6 +5,7 @@ import { setHelpDialogOpen } from "../store/dialogStore";
 import { type IconName } from "../utils/icons";
 import { flushReactUpdate } from "./reactMount";
 import type { SidebarOptions, SidebarPane } from "./sidebarState";
+import type { SettingsTab } from "./types";
 
 export type HelpGroup = "write" | "focus" | "publish" | "efficiency";
 
@@ -24,7 +25,7 @@ export interface HelpDialogDeps {
   toggleSidebar: (force?: boolean, persist?: boolean) => void;
   toggleEditorFullWidth: () => void;
   openPublishDialog: (tab: "wechat" | "card" | "export") => void;
-  openSettingsDialog: (tab?: "appearance" | "writing" | "about") => Promise<void>;
+  openSettingsDialog: (tab?: SettingsTab) => Promise<void>;
   createTab: () => void;
   switchSidebarPane: (pane: SidebarPane, opts?: SidebarOptions) => void;
   openCmdPalette: (query?: string) => void;

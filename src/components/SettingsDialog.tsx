@@ -1,9 +1,11 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
   Contrast,
   Info,
+  Keyboard,
   Loader2,
+  RotateCcw,
   Search,
   SlidersHorizontal,
   Star,
@@ -40,12 +42,26 @@ import {
   handleThemeFollowSystemChange,
   handleThemeImport,
   handleThemeRefresh,
+  resetAllCustomShortcuts,
+  resetCustomShortcut,
   setAutoSave,
   setCloudAutoSave,
   setCloudAutoSaveIntervalSec,
+  setCustomShortcut,
   setReadingTime,
   switchSettingsTab,
 } from "@/ui/settingsDialog";
+import {
+  SHORTCUT_CATEGORIES,
+  SHORTCUT_DEFS,
+  eventToShortcutCombo,
+  formatShortcutCombo,
+  getEffectiveShortcut,
+  hasAnyCustomShortcut,
+  isShortcutCustomized,
+  validateRecordedShortcut,
+  type CustomizableShortcutId,
+} from "@/ui/shortcuts";
 import {
   SETTINGS_CARD_CLASS,
   SETTINGS_SECTION_CLASS,
@@ -78,12 +94,14 @@ interface SettingsNavItem {
 const SETTINGS_TABS: SettingsNavItem[] = [
   { id: "appearance", label: "外观与主题", icon: Contrast },
   { id: "writing", label: "写作与文件", icon: SlidersHorizontal },
+  { id: "shortcuts", label: "快捷键", icon: Keyboard },
   { id: "about", label: "更新与关于", icon: Info, dividerBefore: true },
 ];
 
 const TAB_LABELS: Record<SettingsTab, string> = {
   appearance: "外观与主题",
   writing: "写作与文件",
+  shortcuts: "快捷键",
   about: "更新与关于",
 };
 
@@ -292,6 +310,18 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     tab: "about",
     elementId: "btn-about-github-star",
   },
+  ...SHORTCUT_DEFS.map((def): SearchableSetting => ({
+    id: `shortcut-${def.id}`,
+    title: `快捷键：${def.label}`,
+    description: def.displayOnly
+      ? formatShortcutCombo(def.displayOnly)
+      : def.defaultCombo
+        ? formatShortcutCombo(def.defaultCombo)
+        : "未设置（可自定义）",
+    keywords: `快捷键 shortcut ${def.label} ${def.defaultCombo} ${def.altDefaultCombo ?? ""} ${def.displayOnly ?? ""}`,
+    tab: "shortcuts",
+    elementId: `set-shortcut-${def.id}`,
+  })),
 ];
 
 const SET_PANE_CLASS = "set-pane flex flex-col gap-5";
@@ -314,13 +344,18 @@ function SettingsDialogBody({
   dialog,
   searchQuery,
   setSearchQuery,
+  recordingId,
+  setRecordingId,
 }: {
   dialog: SettingsDialogState;
   searchQuery: string;
   setSearchQuery: (value: string) => void;
+  recordingId: CustomizableShortcutId | null;
+  setRecordingId: (id: CustomizableShortcutId | null) => void;
 }) {
   const settings = useSettingsStore((s) => s.settings);
   const update = useDialogStore((s) => s.update);
+  const [shortcutError, setShortcutError] = useState("");
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const foldRef = useRef<HTMLDetailsElement | null>(null);
@@ -369,10 +404,53 @@ function SettingsDialogBody({
     return !error;
   }, []);
 
-  // 重新打开弹窗时清空上次搜索词
+  // 重新打开弹窗时清空上次搜索词与快捷键录制态
   useLayoutEffect(() => {
     setSearchQuery("");
-  }, [dialog.openSeq, setSearchQuery]);
+    setRecordingId(null);
+    setShortcutError("");
+  }, [dialog.openSeq, setSearchQuery, setRecordingId]);
+
+  // 快捷键录制捕获监听
+  useEffect(() => {
+    if (!recordingId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+
+      if (e.key === "Escape") {
+        setRecordingId(null);
+        setShortcutError("");
+        return;
+      }
+      if ((e.key === "Backspace" || e.key === "Delete") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        setCustomShortcut(recordingId, "");
+        setRecordingId(null);
+        setShortcutError("");
+        return;
+      }
+
+      const combo = eventToShortcutCombo(e);
+      if (!combo) {
+        if (!["Control", "Meta", "Alt", "Shift", "OS"].includes(e.key)) {
+          setShortcutError("请包含 Ctrl / ⌘ / Alt 修饰键，或使用 F1–F12 功能键");
+        }
+        return;
+      }
+      const err = validateRecordedShortcut(combo, recordingId, settings.customShortcuts);
+      if (err) {
+        setShortcutError(err);
+        return;
+      }
+      setCustomShortcut(recordingId, combo);
+      setRecordingId(null);
+      setShortcutError("");
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [recordingId, setRecordingId, settings.customShortcuts]);
 
   // 同步非受控表单项属性（兼容外部 store 更新与 jsdom 直接读写 .value/.checked）
   useLayoutEffect(() => {
@@ -503,12 +581,16 @@ function SettingsDialogBody({
 
   const handleNavClick = (tabId: SettingsTab) => {
     setSearchQuery("");
+    setRecordingId(null);
+    setShortcutError("");
     switchSettingsTab(tabId);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   };
 
   const handleSearchResultClick = (item: SearchableSetting) => {
     setSearchQuery("");
+    setRecordingId(null);
+    setShortcutError("");
     switchSettingsTab(item.tab);
     if (item.openFold && foldRef.current) {
       foldRef.current.open = true;
@@ -1089,6 +1171,151 @@ function SettingsDialogBody({
             </section>
 
             <section
+              id="set-pane-shortcuts"
+              className={cn(
+                SET_PANE_CLASS,
+                (isSearching || dialog.tab !== "shortcuts") && "hidden",
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
+                <h2 className={SET_PAGE_TITLE_CLASS}>快捷键</h2>
+                {hasAnyCustomShortcut(settings.customShortcuts) && (
+                  <Button
+                    id="btn-reset-all-shortcuts"
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      resetAllCustomShortcuts();
+                      setRecordingId(null);
+                      setShortcutError("");
+                    }}
+                  >
+                    恢复全部默认
+                  </Button>
+                )}
+              </div>
+
+              <p className={MUTED_TIP_CLASS}>
+                点击右侧按键即可录制自定义快捷键；录制中按 Esc 取消、按 Backspace 清除绑定。
+              </p>
+
+              {shortcutError && (
+                <p
+                  id="set-shortcut-error"
+                  role="alert"
+                  className="m-0 rounded-xl border border-[color-mix(in_srgb,var(--ui-danger)_35%,transparent)] bg-[color-mix(in_srgb,var(--ui-danger)_8%,transparent)] px-3.5 py-2 text-[12px] text-[var(--ui-danger)]"
+                >
+                  {shortcutError}
+                </p>
+              )}
+
+              {SHORTCUT_CATEGORIES.map((cat) => {
+                const defs = SHORTCUT_DEFS.filter((d) => d.category === cat.id);
+                return (
+                  <SettingsGroupCard
+                    key={cat.id}
+                    title={cat.label}
+                    titleId={`set-sec-shortcut-${cat.id}`}
+                  >
+                    {defs.map((def) => {
+                      if (!def.customizable) {
+                        const display = def.displayOnly
+                          ? formatShortcutCombo(def.displayOnly)
+                          : def.altDefaultCombo
+                            ? `${formatShortcutCombo(def.defaultCombo)} / ${formatShortcutCombo(def.altDefaultCombo)}`
+                            : formatShortcutCombo(def.defaultCombo);
+                        return (
+                          <div
+                            key={def.id}
+                            id={`set-shortcut-${def.id}`}
+                            className="flex min-h-[48px] items-center justify-between gap-4 px-4 py-2.5 max-sm:flex-col max-sm:items-start max-sm:gap-2"
+                          >
+                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <span className="text-[13.5px] font-normal text-[var(--ui-text)]">
+                                {def.label}
+                              </span>
+                              {def.description && (
+                                <small className="text-[12px] leading-relaxed text-[var(--ui-muted)]">
+                                  {def.description}
+                                </small>
+                              )}
+                            </div>
+                            <kbd className="shrink-0 rounded-md border border-[color-mix(in_srgb,var(--ui-border)_78%,transparent)] bg-[var(--ui-hover)] px-2 py-0.5 font-mono text-[11.5px] font-normal whitespace-nowrap text-[var(--ui-muted)]">
+                              {display}
+                            </kbd>
+                          </div>
+                        );
+                      }
+
+                      const actionId = def.id as CustomizableShortcutId;
+                      const isRecording = recordingId === actionId;
+                      const effective = getEffectiveShortcut(actionId, settings.customShortcuts);
+                      const customized = isShortcutCustomized(actionId, settings.customShortcuts);
+                      const labelText = effective ? formatShortcutCombo(effective) : "未设置";
+
+                      return (
+                        <div
+                          key={def.id}
+                          id={`set-shortcut-${def.id}`}
+                          className="flex min-h-[48px] items-center justify-between gap-4 px-4 py-2.5 max-sm:flex-col max-sm:items-start max-sm:gap-2"
+                        >
+                          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="text-[13.5px] font-normal text-[var(--ui-text)]">
+                              {def.label}
+                            </span>
+                            {def.description && (
+                              <small className="text-[12px] leading-relaxed text-[var(--ui-muted)]">
+                                {def.description}
+                              </small>
+                            )}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full max-sm:justify-end">
+                            <button
+                              type="button"
+                              data-shortcut-action={actionId}
+                              aria-pressed={isRecording}
+                              onClick={() => {
+                                setShortcutError("");
+                                setRecordingId(isRecording ? null : actionId);
+                              }}
+                              className={cn(
+                                "inline-flex h-7 min-w-[84px] cursor-pointer items-center justify-center rounded-md border px-2.5 font-mono text-[11.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent)]/35",
+                                isRecording
+                                  ? "border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent)]"
+                                  : effective
+                                    ? "border-[var(--ui-border2)] bg-[var(--ui-card)] text-[var(--ui-text)] hover:bg-[var(--ui-hover)]"
+                                    : "border-dashed border-[var(--ui-border2)] bg-transparent text-[var(--ui-muted)] hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text2)]",
+                              )}
+                            >
+                              {isRecording ? "按下快捷键…" : labelText}
+                            </button>
+                            {customized && (
+                              <button
+                                type="button"
+                                data-shortcut-reset={actionId}
+                                title="恢复默认快捷键"
+                                aria-label={`恢复「${def.label}」默认快捷键`}
+                                onClick={() => {
+                                  resetCustomShortcut(actionId);
+                                  setRecordingId(null);
+                                  setShortcutError("");
+                                }}
+                                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent text-[var(--ui-muted)] transition-colors hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent)]/35"
+                              >
+                                <RotateCcw className="size-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </SettingsGroupCard>
+                );
+              })}
+            </section>
+
+            <section
               id="set-pane-about"
               className={cn(SET_PANE_CLASS, (isSearching || dialog.tab !== "about") && "hidden")}
             >
@@ -1225,12 +1452,16 @@ function SettingsDialogBody({
 export function SettingsDialog() {
   const settingsDialog = useDialogStore((s) => s.settings);
   const [searchQuery, setSearchQuery] = useState("");
+  const [recordingId, setRecordingId] = useState<CustomizableShortcutId | null>(null);
 
   return (
     <Dialog
       open={settingsDialog.open}
       onOpenChange={(open) => {
-        if (!open) closeSettingsDialog();
+        if (!open) {
+          setRecordingId(null);
+          closeSettingsDialog();
+        }
       }}
     >
       <DialogContent
@@ -1239,6 +1470,11 @@ export function SettingsDialog() {
         aria-labelledby="settings-title"
         aria-describedby={undefined}
         onEscapeKeyDown={(e) => {
+          if (recordingId) {
+            e.preventDefault();
+            setRecordingId(null);
+            return;
+          }
           if (searchQuery) {
             e.preventDefault();
             setSearchQuery("");
@@ -1250,6 +1486,8 @@ export function SettingsDialog() {
           dialog={settingsDialog}
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
+          recordingId={recordingId}
+          setRecordingId={setRecordingId}
         />
       </DialogContent>
     </Dialog>

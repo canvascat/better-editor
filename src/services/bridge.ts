@@ -95,6 +95,8 @@ export interface AppSettings {
   cloudAutoSave?: boolean;
   /** 云端仓库自动保存间隔（秒，默认 60） */
   cloudAutoSaveIntervalSec?: number;
+  /** 用户自定义快捷键覆盖表（actionId -> 规范化组合键；空字符串表示已解绑） */
+  customShortcuts?: Record<string, string>;
   assetDirMode?: "per-doc" | "shared";
   assetDirName?: string;
   showReadingTime?: boolean;

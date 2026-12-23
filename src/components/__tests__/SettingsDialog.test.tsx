@@ -309,7 +309,7 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
 
     const tablist = document.querySelector('[role="tablist"][aria-orientation="vertical"]');
     expect(tablist).not.toBeNull();
-    expect(tablist?.querySelectorAll(".settab")).toHaveLength(3);
+    expect(tablist?.querySelectorAll(".settab")).toHaveLength(4);
 
     const search = document.getElementById("set-search") as HTMLInputElement;
     expect(search).not.toBeNull();
@@ -421,5 +421,90 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     expect(document.getElementById("settings-dialog")).not.toBeNull();
     document.getElementById("btn-apply-update")!.click();
     await vi.waitFor(() => expect(applySpy).toHaveBeenCalledOnce());
+  });
+
+  it("records, validates conflicts, cancels with Escape, and resets custom shortcuts", async () => {
+    setupSettings();
+    await openSettingsDialog("shortcuts");
+    expect(document.getElementById("set-pane-shortcuts")?.classList.contains("hidden")).toBe(false);
+
+    const focusBtn = document.querySelector<HTMLButtonElement>(
+      '[data-shortcut-action="toggleFocusMode"]',
+    )!;
+    expect(focusBtn.textContent).toBe("未设置");
+
+    // 进入录制态
+    flushReactUpdate(() => {
+      focusBtn.click();
+    });
+    expect(focusBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(focusBtn.textContent).toContain("按下快捷键");
+
+    // 录制中按 Escape 仅取消录制，不关闭设置弹窗
+    flushReactUpdate(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(focusBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(document.getElementById("settings-dialog")).not.toBeNull();
+
+    // 尝试绑定与「万能命令面板」冲突的按键
+    flushReactUpdate(() => {
+      focusBtn.click();
+    });
+    flushReactUpdate(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+    expect(document.getElementById("set-shortcut-error")?.textContent).toContain("万能命令面板");
+    expect(settingsStore.getState().settings.customShortcuts?.toggleFocusMode).toBeUndefined();
+
+    // 录制合法组合键
+    flushReactUpdate(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "g",
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(settingsStore.getState().settings.customShortcuts?.toggleFocusMode).toBe("Mod+Shift+G");
+    expect(document.getElementById("set-shortcut-error")).toBeNull();
+
+    // 单项重置
+    const resetBtn = document.querySelector<HTMLButtonElement>(
+      '[data-shortcut-reset="toggleFocusMode"]',
+    )!;
+    expect(resetBtn).not.toBeNull();
+    flushReactUpdate(() => {
+      resetBtn.click();
+    });
+    expect(settingsStore.getState().settings.customShortcuts?.toggleFocusMode).toBeUndefined();
+
+    // 再次录制后点「恢复全部默认」
+    flushReactUpdate(() => {
+      focusBtn.click();
+    });
+    flushReactUpdate(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "g",
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    const resetAllBtn = document.getElementById("btn-reset-all-shortcuts")!;
+    flushReactUpdate(() => {
+      resetAllBtn.click();
+    });
+    expect(settingsStore.getState().settings.customShortcuts).toEqual({});
   });
 });

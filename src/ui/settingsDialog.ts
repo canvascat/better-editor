@@ -23,6 +23,7 @@ import {
   setThemeMode,
   syncSkinUi,
 } from "./skinEngine";
+import { getShortcutDef, type CustomizableShortcutId } from "./shortcuts";
 import type { SettingsTab } from "./types";
 import { checkUpdatesInline } from "./updateDialog";
 
@@ -131,6 +132,30 @@ export function setCloudAutoSaveIntervalSec(sec: number) {
   const clamped = Math.min(600, Math.max(15, Math.round(sec) || 60));
   flushIfOpen(() => savePreference({ cloudAutoSaveIntervalSec: clamped }));
   d().onAutoSaveChange();
+}
+
+export function setCustomShortcut(id: CustomizableShortcutId, combo: string): void {
+  const prev = d().getSettings().customShortcuts ?? {};
+  const next: Record<string, string> = { ...prev };
+  const def = getShortcutDef(id);
+  if (def && combo === def.defaultCombo) {
+    delete next[id];
+  } else {
+    next[id] = combo;
+  }
+  flushIfOpen(() => savePreference({ customShortcuts: next }));
+}
+
+export function resetCustomShortcut(id: CustomizableShortcutId): void {
+  const prev = d().getSettings().customShortcuts;
+  if (!prev || !(id in prev)) return;
+  const next: Record<string, string> = { ...prev };
+  delete next[id];
+  flushIfOpen(() => savePreference({ customShortcuts: next }));
+}
+
+export function resetAllCustomShortcuts(): void {
+  flushIfOpen(() => savePreference({ customShortcuts: {} }));
 }
 
 export function assetDirectoryError(raw: string): string {
