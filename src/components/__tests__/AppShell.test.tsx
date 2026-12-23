@@ -72,6 +72,13 @@ describe("App single-root shell", () => {
     expect(topbar).not.toBeNull();
     expect(topbar!.classList.contains("h-10")).toBe(true);
 
+    // 皮肤弹窗顶部明暗 tab 应均分铺满轨道
+    for (const mode of ["light", "dark", "system"] as const) {
+      const tab = document.querySelector<HTMLElement>(`#skin-popover [data-theme-mode="${mode}"]`);
+      expect(tab, `theme mode ${mode}`).not.toBeNull();
+      expect(tab!.classList.contains("flex-1")).toBe(true);
+    }
+
     const statusLeft = document.querySelector("#statusbar .status-left");
     expect(statusLeft).not.toBeNull();
     for (const id of ["btn-settings", "btn-help", "btn-version"]) {

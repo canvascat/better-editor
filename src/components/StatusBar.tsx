@@ -152,7 +152,7 @@ export const StatusBar = memo(function StatusBar() {
               </span>
               <ToggleGroup aria-label="明暗模式" className="theme-mode-group flex-1">
                 <ToggleGroupItem
-                  className="mode-btn h-6 px-2"
+                  className="mode-btn h-6 flex-1 px-2"
                   data-theme-mode="light"
                   title="浅色模式"
                 >
@@ -160,7 +160,7 @@ export const StatusBar = memo(function StatusBar() {
                   <span>浅色</span>
                 </ToggleGroupItem>
                 <ToggleGroupItem
-                  className="mode-btn h-6 px-2"
+                  className="mode-btn h-6 flex-1 px-2"
                   data-theme-mode="dark"
                   title="深色模式"
                 >
@@ -168,7 +168,7 @@ export const StatusBar = memo(function StatusBar() {
                   <span>深色</span>
                 </ToggleGroupItem>
                 <ToggleGroupItem
-                  className="mode-btn h-6 px-2"
+                  className="mode-btn h-6 flex-1 px-2"
                   data-theme-mode="system"
                   title="跟随系统深浅色"
                 >
