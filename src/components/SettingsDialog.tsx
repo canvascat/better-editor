@@ -1412,7 +1412,7 @@ function SettingsDialogBody({
               <SettingsGroupCard title="开源与支持" titleId="set-sec-about-oss">
                 <SettingsRow
                   title="Blue Editor"
-                  description="采用 MIT 开源协议、完全免费无广告。如果它帮你省下了写文档和读 AI 报告的时间，欢迎去 GitHub 点一颗 Star 支持作者持续迭代。"
+                  description="采用 GPL-3.0 开源协议、完全免费无广告。如果它帮你省下了写文档和读 AI 报告的时间，欢迎去 GitHub 点一颗 Star 支持作者持续迭代。"
                 >
                   <Button
                     id="btn-about-github-star"
