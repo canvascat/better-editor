@@ -448,7 +448,9 @@ describe("App single-root shell", () => {
 
     const printIdx = css.indexOf("@media print", wcoIdx);
     const wcoCss = css.slice(wcoIdx, printIdx > -1 ? printIdx : undefined);
-    expect(wcoCss).toContain("max(40px, env(titlebar-area-height, 40px))");
+    expect(wcoCss).toContain("height: env(titlebar-area-height, 40px);");
+    expect(wcoCss).toMatch(/#tabbar\s*\{[^}]*padding-block:\s*2px;/);
+    expect(wcoCss).toMatch(/#tabbar \.tab-item\s*\{[^}]*height:\s*26px;/);
     expect(wcoCss).toContain("env(titlebar-area-x, 0px)");
     expect(wcoCss).toContain("env(titlebar-area-width, 100%)");
     expect(wcoCss).toMatch(/-webkit-app-region:\s*drag;\s*app-region:\s*drag;/);
