@@ -238,4 +238,77 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     expect(hasOpenModalDialog()).toBe(false);
     expect(document.getElementById("settings-dialog")).toBeNull();
   });
+
+  it("renders left vertical navigation rail and supports live search across tabs", async () => {
+    setupSettings();
+    await openSettingsDialog("appearance");
+
+    const tablist = document.querySelector('[role="tablist"][aria-orientation="vertical"]');
+    expect(tablist).not.toBeNull();
+    expect(tablist?.querySelectorAll(".settab")).toHaveLength(3);
+
+    const search = document.getElementById("set-search") as HTMLInputElement;
+    expect(search).not.toBeNull();
+
+    // 跨页签搜索「自动保存」
+    const setReactInputValue = (el: HTMLInputElement, value: string) => {
+      // oxlint-disable-next-line typescript/unbound-method
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+
+    flushReactUpdate(() => {
+      setReactInputValue(search, "自动保存");
+    });
+    const autoSaveHit = document.querySelector<HTMLButtonElement>(
+      '[data-search-result="auto-save"]',
+    );
+    expect(autoSaveHit).not.toBeNull();
+    expect(document.getElementById("set-pane-appearance")?.classList.contains("hidden")).toBe(true);
+
+    // 按 Escape 有搜索词时仅清空搜索，不关闭弹窗
+    flushReactUpdate(() => {
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(search.value).toBe("");
+    expect(dialogStore.getState().settings.open).toBe(true);
+    expect(document.getElementById("set-pane-appearance")?.classList.contains("hidden")).toBe(
+      false,
+    );
+
+    // 搜索「附加自定义 CSS」并点击跳转，自动展开高级折叠区
+    flushReactUpdate(() => {
+      setReactInputValue(search, "附加自定义 CSS");
+    });
+    const cssHit = document.querySelector<HTMLButtonElement>('[data-search-result="custom-css"]');
+    expect(cssHit).not.toBeNull();
+    flushReactUpdate(() => {
+      cssHit!.click();
+    });
+    expect(search.value).toBe("");
+    expect(document.getElementById("set-pane-appearance")?.classList.contains("hidden")).toBe(
+      false,
+    );
+    expect(document.querySelector<HTMLDetailsElement>(".set-fold")?.open).toBe(true);
+
+    // 搜索「自动保存」点击跳转切到「写作与文件」页签
+    flushReactUpdate(() => {
+      setReactInputValue(search, "自动保存");
+    });
+    flushReactUpdate(() => {
+      document.querySelector<HTMLButtonElement>('[data-search-result="auto-save"]')!.click();
+    });
+    expect(document.getElementById("set-pane-writing")?.classList.contains("hidden")).toBe(false);
+
+    // 无匹配结果时显示空态
+    flushReactUpdate(() => {
+      setReactInputValue(search, "不存在的设置关键字xyz");
+    });
+    expect(document.getElementById("set-search-results")?.textContent).toContain(
+      "未找到匹配的设置项",
+    );
+  });
 });
