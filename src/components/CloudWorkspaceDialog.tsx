@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { Cloud, Loader2, Lock } from "lucide-react";
+import { Cloud, ExternalLink, Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,6 +15,8 @@ import { bridge } from "@/services/bridge";
 import { parseGitHubRepoInput } from "@/services/githubFs";
 import { setCloudWorkspaceOpen, useDialogStore } from "@/store";
 import { useAppShellHandlers } from "./appShellHandlers";
+
+const GITHUB_PAT_NEW_URL = "https://github.com/settings/personal-access-tokens/new";
 
 function CloudWorkspaceDialogBody() {
   const { onCloudWorkspaceConnected } = useAppShellHandlers();
@@ -160,9 +162,21 @@ function CloudWorkspaceDialogBody() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="gh-token-input" className="text-[12.5px] text-[var(--ui-text)]">
-            GitHub Token（可选）
-          </Label>
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="gh-token-input" className="text-[12.5px] text-[var(--ui-text)]">
+              GitHub Token（可选）
+            </Label>
+            <a
+              id="gh-token-help-link"
+              href={GITHUB_PAT_NEW_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--ui-accent)] hover:underline"
+            >
+              <span>获取 Token</span>
+              <ExternalLink className="size-3" aria-hidden="true" />
+            </a>
+          </div>
           <Input
             id="gh-token-input"
             type="password"
@@ -172,9 +186,12 @@ function CloudWorkspaceDialogBody() {
             placeholder="Fine-grained PAT（公开仓库只读可留空）"
             className="h-8.5 text-[12.5px]"
           />
-          <p className="m-0 flex items-center gap-1 text-[11.5px] leading-snug text-[var(--ui-muted)]">
-            <Lock className="size-3 shrink-0" aria-hidden="true" />
-            <span>仅保存在当前浏览器本地存储，建议只授权单个笔记仓库的 Contents 权限。</span>
+          <p className="m-0 flex items-start gap-1 text-[11.5px] leading-snug text-[var(--ui-muted)]">
+            <Lock className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+            <span>
+              仅保存在当前浏览器本地。创建时选 Only select repositories 勾选笔记仓库，在 Repository
+              permissions 中开启 Contents（读写选 Read and write，仅浏览选 Read-only）。
+            </span>
           </p>
         </div>
 
