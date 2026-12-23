@@ -14,6 +14,7 @@ export interface WorkspaceDirEntries {
 
 export interface WorkspaceRootMeta {
   id?: string | null;
+  name?: string | null;
   kind?: WorkspaceKind | null;
   readOnly?: boolean;
   subtitle?: string | null;
@@ -21,6 +22,7 @@ export interface WorkspaceRootMeta {
 
 export interface WorkspaceState {
   workspaceDir: string | null;
+  workspaceName: string | null;
   activeWorkspaceId: string | null;
   workspaceKind: WorkspaceKind | null;
   workspaceReadOnly: boolean;
@@ -38,6 +40,7 @@ export interface WorkspaceState {
 function createInitialWorkspaceState(): WorkspaceState {
   return {
     workspaceDir: null,
+    workspaceName: null,
     activeWorkspaceId: null,
     workspaceKind: null,
     workspaceReadOnly: false,
@@ -65,6 +68,7 @@ export function setWorkspaceRoot(
     nextVersion = state.workspaceVersion + 1;
     return {
       workspaceDir: dir,
+      workspaceName: dir === null ? null : (resolved.name ?? null),
       activeWorkspaceId: dir === null ? null : (resolved.id ?? null),
       workspaceKind: dir === null ? null : (resolved.kind ?? "local"),
       workspaceReadOnly: dir === null ? false : Boolean(resolved.readOnly),

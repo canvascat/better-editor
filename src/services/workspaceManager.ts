@@ -110,10 +110,13 @@ export async function listRecentWorkspaces(limit = 10): Promise<RecentWorkspaceI
   const records = await storage.listWorkspaceRecords().catch(() => []);
   return records.slice(0, Math.max(0, limit)).map((rec) => {
     if (rec.kind === "github") {
+      const repoPath = rec.github.subpath
+        ? `${rec.github.owner}/${rec.github.repo}/${rec.github.subpath}`
+        : `${rec.github.owner}/${rec.github.repo}`;
       return {
         id: rec.id,
         kind: "github" as const,
-        name: rec.name,
+        name: repoPath,
         rootPath: rec.rootPath,
         readOnly: Boolean(rec.github.readOnly || !rec.github.token.trim()),
         subtitle: `${rec.github.owner}/${rec.github.repo} · ${rec.github.branch}`,

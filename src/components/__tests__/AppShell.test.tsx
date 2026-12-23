@@ -270,22 +270,66 @@ describe("App single-root shell", () => {
     });
     expect(onCloseFolder).toHaveBeenCalledOnce();
 
-    // 云端只读工作区展示只读标签并禁用文件树右键菜单
+    // 云端只读工作区展示只读标签并禁用文件树右键菜单；选中项不显示前置平台图标且单行展示仓库路径
     const onOpenCloudWorkspace = vi.fn();
     flushReactUpdate(() => {
       setAppShellHandlers({ onOpenCloudWorkspace });
+      setRecentWorkspaces([
+        {
+          id: "gh:bob/cloud-notes@main",
+          kind: "github",
+          name: "bob/cloud-notes",
+          rootPath: "/cloud-notes",
+          readOnly: true,
+          subtitle: "bob/cloud-notes · main",
+          updatedAt: 300,
+        },
+        {
+          id: "gh:carol/wiki@main",
+          kind: "github",
+          name: "carol/wiki/docs",
+          rootPath: "/wiki_docs",
+          readOnly: false,
+          subtitle: "carol/wiki · main",
+          updatedAt: 200,
+        },
+        {
+          id: "ws-local",
+          kind: "local",
+          name: "obsidian",
+          rootPath: "/obsidian",
+          updatedAt: 100,
+        },
+      ]);
       setWorkspaceRoot("/cloud-notes", {
         id: "gh:bob/cloud-notes@main",
+        name: "bob/cloud-notes",
         kind: "github",
         readOnly: true,
         subtitle: "bob/cloud-notes · main",
       });
     });
+    expect(document.getElementById("workspace-dir")?.textContent).toBe("bob/cloud-notes");
     expect(document.getElementById("workspace-readonly-badge")?.textContent).toBe("只读");
+    expect(switcher.querySelector('[data-ws-icon="github"]')).not.toBeNull();
 
     flushReactUpdate(() => {
       switcher.click();
     });
+    const cloudMenu = document.getElementById("workspace-switcher-menu")!;
+    const currentCloudItem = cloudMenu.querySelector('[data-recent-ws="gh:bob/cloud-notes@main"]')!;
+    expect(currentCloudItem.getAttribute("data-current")).toBe("true");
+    expect(currentCloudItem.textContent).toContain("bob/cloud-notes");
+    expect(currentCloudItem.querySelector('[data-ws-icon="github"]')).toBeNull();
+    expect(currentCloudItem.querySelector("small")).toBeNull();
+
+    const otherCloudItem = cloudMenu.querySelector('[data-recent-ws="gh:carol/wiki@main"]')!;
+    expect(otherCloudItem.textContent).toContain("carol/wiki/docs");
+    expect(otherCloudItem.querySelector('[data-ws-icon="github"]')).not.toBeNull();
+
+    const localItem = cloudMenu.querySelector('[data-recent-ws="ws-local"]')!;
+    expect(localItem.querySelector('[data-ws-icon="local"]')).not.toBeNull();
+
     flushReactUpdate(() => {
       document.getElementById("btn-open-cloud")!.click();
     });

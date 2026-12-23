@@ -15,6 +15,7 @@ import { bridge } from "@/services/bridge";
 import { parseGitHubRepoInput } from "@/services/githubFs";
 import { setCloudWorkspaceOpen, useDialogStore } from "@/store";
 import { useAppShellHandlers } from "./appShellHandlers";
+import { GitHubIcon } from "./WorkspaceKindIcon";
 
 const GITHUB_PAT_NEW_URL = "https://github.com/settings/personal-access-tokens/new";
 
@@ -102,8 +103,9 @@ function CloudWorkspaceDialogBody() {
 
       <form className="mt-2 flex flex-col gap-3.5" onSubmit={(e) => void handleSubmit(e)}>
         <div className="flex items-center gap-1.5">
-          <span className="inline-flex h-7 items-center rounded-lg border border-[color-mix(in_srgb,var(--ui-accent)_32%,transparent)] bg-[var(--ui-accent-soft)] px-2.5 text-[12px] font-medium text-[var(--ui-accent)]">
-            GitHub
+          <span className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--ui-accent)_32%,transparent)] bg-[var(--ui-accent-soft)] px-2.5 text-[12px] font-medium text-[var(--ui-accent)]">
+            <GitHubIcon className="size-3.5" />
+            <span>GitHub</span>
           </span>
           <span className="text-[11.5px] text-[var(--ui-muted)]">
             更多云端来源（Gitee / WebDAV）后续可扩展接入

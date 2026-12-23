@@ -161,11 +161,11 @@ export async function restoreWorkspaceDir(dir: string) {
 }
 
 function syncWorkspaceHead(): void {
-  const dir = workspaceStore.getState().workspaceDir;
+  const { workspaceDir: dir, workspaceName } = workspaceStore.getState();
   const label = document.getElementById("workspace-dir");
   if (label) {
-    label.textContent = dir ? basename(dir) || dir : "未打开文件夹";
-    label.title = dir || "";
+    label.textContent = dir ? workspaceName || basename(dir) || dir : "未打开文件夹";
+    label.title = dir ? workspaceName || dir : "";
   }
   document.getElementById("btn-close-folder")?.classList.toggle("hidden", !dir);
 }
@@ -178,6 +178,7 @@ function selectWorkspace(dir: string) {
     ws
       ? {
           id: ws.id,
+          name: ws.name,
           kind: ws.kind,
           readOnly: ws.readOnly,
           subtitle: ws.subtitle ?? null,

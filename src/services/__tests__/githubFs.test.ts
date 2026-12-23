@@ -104,6 +104,7 @@ describe("GitHub 云端工作区提供者", () => {
       readOnly: false,
     });
     expect(meta.kind).toBe("github");
+    expect(meta.name).toBe("alice/public-notes");
     expect(meta.readOnly).toBe(true);
     expect(meta.subtitle).toBe("alice/public-notes · main");
 

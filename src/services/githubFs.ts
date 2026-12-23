@@ -305,10 +305,9 @@ function makeSubtitle(config: { owner: string; repo: string; branch: string }): 
   return `${config.owner}/${config.repo} · ${config.branch}`;
 }
 
-function makeDisplayName(config: { repo: string; subpath: string }): string {
-  if (!config.subpath) return sanitizeRootName(config.repo);
-  const last = config.subpath.split("/").filter(Boolean).pop() || config.repo;
-  return sanitizeRootName(`${config.repo}/${last}`);
+function makeDisplayName(config: { owner: string; repo: string; subpath: string }): string {
+  const base = `${config.owner}/${config.repo}`;
+  return config.subpath ? `${base}/${config.subpath}` : base;
 }
 
 function requireWorkspace(): ActiveGitHubWorkspace {
@@ -673,7 +672,7 @@ export async function connectGitHubWorkspace(
 
   const id = makeWorkspaceId(config);
   const name = makeDisplayName(config);
-  const rootPath = makeRootPath(name);
+  const rootPath = makeRootPath(config.subpath ? `${config.repo}_${config.subpath}` : config.repo);
   const subtitle = makeSubtitle(config);
 
   const record: storage.GitHubWorkspaceRecord = {
@@ -731,9 +730,10 @@ export async function checkSavedGitHubWorkspace(
     const meta = await connectGitHubWorkspace(record.github);
     return { status: "granted", id: meta.id, name: meta.name, rootPath: meta.rootPath };
   } catch {
+    const displayName = makeDisplayName(record.github);
     pendingWs = {
       id: record.id,
-      name: record.name,
+      name: displayName,
       rootPath: record.rootPath,
       subtitle: makeSubtitle(record.github),
       readOnly: Boolean(record.github.readOnly || !record.github.token.trim()),
@@ -743,7 +743,7 @@ export async function checkSavedGitHubWorkspace(
       headEtag: null,
       lastCheckAt: 0,
     };
-    return { status: "prompt", id: record.id, name: record.name, rootPath: record.rootPath };
+    return { status: "prompt", id: record.id, name: displayName, rootPath: record.rootPath };
   }
 }
 
