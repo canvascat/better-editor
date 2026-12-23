@@ -148,4 +148,4 @@ pnpm preview                        # 预览生产构建与离线 PWA
 
 ## License
 
-以 [GNU General Public License v3.0](LICENSE) 发布。原项目的 MIT 声明见 [NOTICE](NOTICE)。
+以 [GNU General Public License v3.0](LICENSE) 发布。原项目的 MIT 声明见 [LICENSE](https://github.com/betterblueblue/blue-editor/blob/main/LICENSE)。
