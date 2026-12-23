@@ -3,6 +3,7 @@ import { mountMermaid, renderMermaid, type DiagramFrame } from "../services/merm
 import { findMermaidBlocks } from "../services/mermaidDom";
 import { applyDiagramScale, diagramScale } from "../services/mermaidZoom";
 import { readDiagramTheme, subscribeDiagramTheme } from "../services/mermaidTheme";
+import { styleAsButton } from "./domButton";
 
 export interface SplitDiagrams {
   start(): void;
@@ -205,7 +206,7 @@ export function prepareSplitDiagrams(
         if (failed) retryable.add(entry);
         if (failures === 2) {
           const button = document.createElement("button");
-          button.type = "button";
+          styleAsButton(button, { variant: "outline", size: "sm" });
           button.textContent = "重试";
           button.onclick = () => {
             if (id !== batch || !current(entry.box)) return;

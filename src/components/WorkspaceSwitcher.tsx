@@ -1,8 +1,8 @@
 import { memo, useMemo, useState } from "react";
 import { Check, ChevronsUpDown, Cloud, FolderOpen, History, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
 import { isMac, type RecentWorkspaceItem } from "@/services/bridge";
 import { useWorkspaceStore } from "@/store/useStore";
 import { basename } from "@/ui/paths";
@@ -77,10 +77,10 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
-        <button
+        <Button
           id="btn-workspace-switcher"
-          type="button"
-          className="flex h-8 w-full min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-[var(--ui-radius-sm)] border border-transparent bg-transparent px-2 text-left text-[13.5px] font-semibold text-[var(--ui-heading)] transition-colors hover:bg-[var(--ui-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ui-accent)] data-[state=open]:bg-[var(--ui-hover)]"
+          variant="ghost"
+          className="h-8 w-full min-w-0 justify-between px-2 text-left text-[13.5px] font-semibold"
           aria-label={workspaceDir ? `切换工作区：${currentName}` : "打开或切换工作区"}
           title={
             workspaceDir
@@ -113,7 +113,7 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
             strokeWidth={1.8}
             aria-hidden="true"
           />
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent
         id="workspace-switcher-menu"
@@ -182,21 +182,21 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
                       </span>
                     )}
                   </button>
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     data-remove-recent-ws={item.id}
                     title="从历史工作区移除"
                     aria-label={`从历史工作区移除 ${item.name}`}
+                    className="mr-1 size-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                     onClick={(e) => {
                       e.stopPropagation();
                       onRemoveRecentWorkspace(item.id);
                     }}
-                    className={cn(
-                      "mr-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-[var(--ui-muted)] opacity-0 transition-[opacity,background-color,color] group-hover:opacity-100 hover:bg-[color-mix(in_srgb,var(--ui-text)_8%,transparent)] hover:text-[var(--ui-text)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--ui-accent)]",
-                    )}
                   >
                     <X className="size-3" strokeWidth={1.85} aria-hidden="true" />
-                  </button>
+                  </Button>
                 </div>
               );
             })
@@ -209,66 +209,54 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
         />
 
         <div className="flex flex-col gap-0.5 pt-0.5">
-          <button
+          <Button
             id="btn-open-folder"
-            type="button"
+            variant="ghost"
+            className="w-full justify-start"
             aria-label="打开本地文件夹"
             title="打开本地文件夹 (Ctrl+O / Alt+O)"
             onClick={() => {
               setOpen(false);
               onPickFolder();
             }}
-            className="flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] text-[var(--ui-text)] transition-colors hover:bg-[var(--ui-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-accent)]"
           >
-            <FolderOpen
-              className="size-3.5 shrink-0 text-[var(--ui-text2)]"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
+            <FolderOpen className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <span className="min-w-0 flex-1">打开文件夹…</span>
             <Kbd variant="plain" className="shrink-0">
               {openShortcut}
             </Kbd>
-          </button>
+          </Button>
 
-          <button
+          <Button
             id="btn-open-cloud"
-            type="button"
+            variant="ghost"
+            className="w-full justify-start"
             aria-label="连接云端仓库"
             title="连接 GitHub 等云端笔记仓库"
             onClick={() => {
               setOpen(false);
               onOpenCloudWorkspace();
             }}
-            className="flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] text-[var(--ui-text)] transition-colors hover:bg-[var(--ui-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-accent)]"
           >
-            <Cloud
-              className="size-3.5 shrink-0 text-[var(--ui-text2)]"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
+            <Cloud className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <span className="min-w-0 flex-1">连接云端仓库…</span>
-          </button>
+          </Button>
 
           {workspaceDir && (
-            <button
+            <Button
               id="btn-close-folder"
-              type="button"
+              variant="ghost"
+              className="w-full justify-start"
               aria-label="关闭当前文件夹"
               title="关闭当前文件夹"
               onClick={() => {
                 setOpen(false);
                 onCloseFolder();
               }}
-              className="flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] text-[var(--ui-text)] transition-colors hover:bg-[var(--ui-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-accent)]"
             >
-              <X
-                className="size-3.5 shrink-0 text-[var(--ui-text2)]"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
+              <X className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <span className="min-w-0 flex-1">关闭工作区</span>
-            </button>
+            </Button>
           )}
         </div>
       </PopoverContent>

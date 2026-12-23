@@ -3,7 +3,10 @@
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { findTable, type FindNodeResult } from "@tiptap/pm/tables";
+import { styleAsButton } from "../ui/domButton";
 import { iconSvg, type IconName } from "../utils/icons";
+
+const BAR_ACTIVE_CLASS = "[&.active]:bg-accent [&.active]:text-accent-foreground";
 
 export class TableToolbarController {
   private el: HTMLElement;
@@ -47,9 +50,12 @@ export class TableToolbarController {
     danger = false,
   ): HTMLButtonElement {
     const btn = document.createElement("button");
-    btn.type = "button";
+    styleAsButton(btn, {
+      variant: "ghost",
+      size: "sm",
+      className: danger ? "danger h-7 px-1.5 text-xs" : "h-7 px-1.5 text-xs",
+    });
     btn.title = title;
-    if (danger) btn.className = "danger";
     btn.innerHTML = `${iconSvg(icon, 13)}<span>${label}</span>`;
     btn.addEventListener("mousedown", (e) => {
       e.preventDefault();
@@ -106,8 +112,11 @@ export class TableToolbarController {
 
     // 最右侧删表按钮：二次轻确认防误删
     const delTableBtn = document.createElement("button");
-    delTableBtn.type = "button";
-    delTableBtn.className = "danger";
+    styleAsButton(delTableBtn, {
+      variant: "ghost",
+      size: "sm",
+      className: "danger h-7 px-1.5 text-xs",
+    });
     delTableBtn.title = "删除整个表格";
     delTableBtn.innerHTML = `${iconSvg("trash", 13)}<span>删表</span>`;
     delTableBtn.addEventListener("mousedown", (e) => {
@@ -253,7 +262,11 @@ export class BubbleToolbarController {
 
     for (const item of formatItems) {
       const btn = document.createElement("button");
-      btn.type = "button";
+      styleAsButton(btn, {
+        variant: "ghost",
+        size: "icon-sm",
+        className: BAR_ACTIVE_CLASS,
+      });
       btn.title = item.title;
       btn.setAttribute("aria-label", item.title);
       btn.innerHTML = iconSvg(item.icon, 14);
@@ -272,7 +285,11 @@ export class BubbleToolbarController {
     this.mainRow.appendChild(sep);
 
     const linkBtn = document.createElement("button");
-    linkBtn.type = "button";
+    styleAsButton(linkBtn, {
+      variant: "ghost",
+      size: "icon-sm",
+      className: BAR_ACTIVE_CLASS,
+    });
     linkBtn.title = "插入或编辑链接";
     linkBtn.setAttribute("aria-label", "插入或编辑链接");
     linkBtn.innerHTML = iconSvg("link", 14);
@@ -285,10 +302,13 @@ export class BubbleToolbarController {
 
     // 选区落在链接上时出现的克制小按钮，用 click 打开，方便不熟悉快捷键的用户。
     const linkOpenBtn = document.createElement("button");
-    linkOpenBtn.type = "button";
+    styleAsButton(linkOpenBtn, {
+      variant: "ghost",
+      size: "sm",
+      className: "hidden h-7 px-1.5 text-xs",
+    });
     linkOpenBtn.title = "打开链接";
     linkOpenBtn.setAttribute("aria-label", "打开链接");
-    linkOpenBtn.className = "hidden";
     linkOpenBtn.innerHTML = `${iconSvg("external", 13)}<span>打开</span>`;
     linkOpenBtn.addEventListener("mousedown", (e) => {
       if (e.button === 0) e.preventDefault();
@@ -303,7 +323,11 @@ export class BubbleToolbarController {
     this.mainRow.appendChild(linkOpenBtn);
 
     const cardBtn = document.createElement("button");
-    cardBtn.type = "button";
+    styleAsButton(cardBtn, {
+      variant: "ghost",
+      size: "sm",
+      className: "h-7 px-1.5 text-xs",
+    });
     cardBtn.title = "用选中文字生成分享卡片";
     cardBtn.innerHTML = `${iconSvg("card", 14)}<span>金句卡</span>`;
     cardBtn.addEventListener("mousedown", (e) => {
@@ -336,19 +360,25 @@ export class BubbleToolbarController {
     this.linkInput.setAttribute("aria-label", "链接地址");
 
     const okBtn = document.createElement("button");
-    okBtn.type = "button";
-    okBtn.className = "active";
+    styleAsButton(okBtn, { size: "sm", className: "active h-7 px-1.5 text-xs" });
     okBtn.title = "应用链接 (Enter)";
     okBtn.innerHTML = `${iconSvg("check", 13)}<span>确定</span>`;
 
     this.linkClearBtn = document.createElement("button");
-    this.linkClearBtn.type = "button";
-    this.linkClearBtn.className = "danger hidden";
+    styleAsButton(this.linkClearBtn, {
+      variant: "ghost",
+      size: "sm",
+      className: "danger hidden h-7 px-1.5 text-xs",
+    });
     this.linkClearBtn.title = "清除链接";
     this.linkClearBtn.textContent = "清除链接";
 
     const cancelBtn = document.createElement("button");
-    cancelBtn.type = "button";
+    styleAsButton(cancelBtn, {
+      variant: "outline",
+      size: "sm",
+      className: "h-7 px-1.5 text-xs",
+    });
     cancelBtn.title = "取消 (Esc)";
     cancelBtn.textContent = "取消";
 

@@ -24,8 +24,8 @@ function createSidebarDom() {
       <div class="workspace-head">
         <span id="workspace-dir" title="">未打开文件夹</span>
         <div class="workspace-head-actions">
-          <button id="btn-close-folder" type="button" class="icon-btn hidden" title="关闭当前文件夹" aria-label="关闭当前文件夹"></button>
-          <button id="btn-open-folder" type="button" class="icon-btn" title="打开本地文件夹" aria-label="打开本地文件夹"></button>
+          <button id="btn-close-folder" type="button" class="hidden" title="关闭当前文件夹" aria-label="关闭当前文件夹"></button>
+          <button id="btn-open-folder" type="button" title="打开本地文件夹" aria-label="打开本地文件夹"></button>
         </div>
       </div>
       <ul id="file-tree" class="tree-list"></ul>

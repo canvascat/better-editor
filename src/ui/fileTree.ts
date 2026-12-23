@@ -14,6 +14,7 @@ import {
   replacePathPrefix,
 } from "./paths";
 import { readWithTimeout } from "./session";
+import { styleAsButton } from "./domButton";
 import { flushReactUpdate } from "./reactMount";
 import {
   dialogStore,
@@ -257,13 +258,11 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
       const hint = document.createElement("small");
       hint.textContent = "浏览器重启后需点击一次授权以恢复读写";
       const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "primary-btn ws-restore-btn";
+      styleAsButton(btn, { className: "ws-restore-btn" });
       btn.textContent = `恢复「${pendingWorkspaceInfo.name}」`;
       btn.addEventListener("click", () => void pendingResumeHandler?.());
       const other = document.createElement("button");
-      other.type = "button";
-      other.className = "mini-btn ws-open-btn";
+      styleAsButton(other, { variant: "outline", size: "sm", className: "ws-open-btn" });
       other.textContent = "选择其他文件夹";
       other.addEventListener("click", () => void d().pickFolder());
       card.append(title, hint, btn, other);
@@ -271,8 +270,7 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
     } else {
       const empty = emptyTip("从本地文件夹开始", "选择一个文件夹作为写作工作区");
       const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "primary-btn ws-open-btn";
+      styleAsButton(btn, { className: "ws-open-btn" });
       btn.textContent = "打开本地文件夹";
       btn.title = "打开本地文件夹 (Ctrl+O / Alt+O)";
       btn.addEventListener("click", () => void d().pickFolder());

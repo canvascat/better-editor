@@ -213,22 +213,19 @@ function HelpDialogBody({
         </nav>
 
         <div className="mt-auto flex flex-col gap-2 px-1 pt-3 max-sm:hidden">
-          <button
+          <Button
             id="help-open-shortcuts"
-            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full justify-start"
             onClick={() => {
               closeHelpDialog();
               void getHelpDeps()?.openSettingsDialog("shortcuts");
             }}
-            className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)] px-2.5 py-1.5 text-left text-[12px] font-medium text-[var(--ui-text)] transition-colors hover:bg-[var(--ui-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent)]/35"
           >
-            <Keyboard
-              className="size-3.5 shrink-0 opacity-80"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
+            <Keyboard className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <span className="truncate">查看 / 自定义快捷键</span>
-          </button>
+          </Button>
           <div className="px-1 text-[11px] leading-relaxed text-[var(--ui-muted)]">
             <p className="m-0">每项可点击右侧直达功能</p>
             <p className="m-0 opacity-80">F1 随时唤起 · Esc 关闭</p>

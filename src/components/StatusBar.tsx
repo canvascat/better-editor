@@ -11,11 +11,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { cn } from "@/lib/utils";
 import { WritingPreferencesPopover } from "./WritingPreferences";
 
-const STATUS_BTN_CLASS =
-  "status-btn inline-flex h-[22px] cursor-pointer items-center justify-center gap-[5px] rounded-[var(--ui-radius-xs)] border-0 bg-transparent px-[7px] text-xs text-inherit transition-[background-color,color,border-color,box-shadow,opacity,filter,scale] duration-150 hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ui-accent)] [&.active]:bg-[var(--ui-accent-soft)] [&.active]:font-semibold [&.active]:text-[var(--ui-accent)]";
+const STATUS_ACTIVE_CLASS = "[&.active]:bg-accent [&.active]:text-accent-foreground";
 
 export const StatusBar = memo(function StatusBar() {
   return (
@@ -28,7 +26,7 @@ export const StatusBar = memo(function StatusBar() {
           id="btn-settings"
           variant="ghost"
           size="sm"
-          className={cn(STATUS_BTN_CLASS, "w-6 p-0 text-[var(--ui-text2)]")}
+          className="size-7 p-0"
           title="设置中心 (Ctrl+,)"
           aria-label="设置中心"
         >
@@ -38,7 +36,7 @@ export const StatusBar = memo(function StatusBar() {
           id="btn-help"
           variant="ghost"
           size="sm"
-          className={cn(STATUS_BTN_CLASS, "w-6 p-0 text-[var(--ui-text2)]")}
+          className="size-7 p-0"
           title="功能说明与快捷键速查 (F1)"
           aria-label="功能说明"
         >
@@ -48,10 +46,7 @@ export const StatusBar = memo(function StatusBar() {
           id="btn-version"
           variant="ghost"
           size="sm"
-          className={cn(
-            STATUS_BTN_CLASS,
-            "version-badge relative pl-3.5 font-mono text-[11px] tabular-nums before:absolute before:top-1/2 before:left-[5px] before:-mt-[2.5px] before:size-[5px] before:rounded-full before:bg-[var(--ui-border2)] before:content-[''] [&.has-update]:before:bg-[var(--ui-accent)] [&.has-update]:before:shadow-[0_0_0_3px_var(--ui-accent-soft)]",
-          )}
+          className="version-badge relative pl-3.5 font-mono text-[11px] tabular-nums before:absolute before:top-1/2 before:left-[5px] before:-mt-[2.5px] before:size-[5px] before:rounded-full before:bg-border before:content-[''] [&.has-update]:before:bg-primary [&.has-update]:before:shadow-[0_0_0_3px_var(--ui-accent-soft)]"
           title="当前版本 · 点击检查在线更新"
         >
           v—
@@ -70,7 +65,7 @@ export const StatusBar = memo(function StatusBar() {
             id="btn-split-sync"
             variant="ghost"
             size="sm"
-            className={STATUS_BTN_CLASS}
+            className={STATUS_ACTIVE_CLASS}
             aria-label="同步滚动"
             aria-pressed="true"
             title="关闭同步滚动"
@@ -88,7 +83,7 @@ export const StatusBar = memo(function StatusBar() {
           id="btn-history"
           variant="ghost"
           size="sm"
-          className={STATUS_BTN_CLASS}
+          className={STATUS_ACTIVE_CLASS}
           title="版本时光机：写作时定期留档，手动保存和关闭时保留最新版本，可对比和恢复"
         >
           <History className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
@@ -99,10 +94,7 @@ export const StatusBar = memo(function StatusBar() {
             id="btn-width-popover"
             variant="ghost"
             size="sm"
-            className={cn(
-              STATUS_BTN_CLASS,
-              "width-btn tabular-nums aria-expanded:bg-[var(--ui-hover)]",
-            )}
+            className="width-btn tabular-nums"
             aria-haspopup="dialog"
             aria-controls="width-popover"
             aria-expanded="false"
@@ -125,10 +117,7 @@ export const StatusBar = memo(function StatusBar() {
           id="btn-theme-toggle"
           variant="ghost"
           size="sm"
-          className={cn(
-            STATUS_BTN_CLASS,
-            "theme-toggle-btn w-6 border border-transparent p-0 text-[var(--ui-text2)]",
-          )}
+          className="theme-toggle-btn size-7 p-0"
           title="一键切换浅色 / 深色模式"
           aria-label="切换浅色或深色模式"
         >
@@ -139,10 +128,7 @@ export const StatusBar = memo(function StatusBar() {
             id="btn-skin-popover"
             variant="ghost"
             size="sm"
-            className={cn(
-              STATUS_BTN_CLASS,
-              "skin-pill aria-expanded:bg-[var(--ui-hover)] aria-expanded:text-[var(--ui-text)]",
-            )}
+            className="skin-pill"
             aria-haspopup="true"
             aria-expanded="false"
             title="切换界面皮肤与明暗模式"

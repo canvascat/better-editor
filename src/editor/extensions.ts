@@ -32,6 +32,7 @@ import { common, createLowlight } from "lowlight";
 import katex from "katex";
 import { resolveImageDisplaySrc, resolveImageDisplaySrcAsync } from "../services/bridge";
 import { decodeRawHtmlB64, isAllowedImage, renderRawHtmlPreview } from "../services/markdown";
+import { styleAsButton } from "../ui/domButton";
 import { iconSvg } from "../utils/icons";
 
 export const lowlight = createLowlight(common);
@@ -667,8 +668,12 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
       langWrap.className = "code-lang-wrap";
 
       const langBtn = document.createElement("button");
-      langBtn.type = "button";
-      langBtn.className = "code-lang-btn";
+      styleAsButton(langBtn, {
+        variant: "ghost",
+        size: "sm",
+        className:
+          "code-lang-btn h-6 px-1.5 font-mono text-[11.5px] aria-expanded:bg-accent aria-expanded:text-accent-foreground",
+      });
       langBtn.setAttribute("aria-haspopup", "listbox");
       langBtn.setAttribute("aria-expanded", "false");
       langBtn.setAttribute("aria-label", "选择代码语言");
@@ -854,8 +859,11 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
 
       // 复制按钮带 SVG 图标状态切换
       const copyBtn = document.createElement("button");
-      copyBtn.type = "button";
-      copyBtn.className = "code-copy-btn";
+      styleAsButton(copyBtn, {
+        variant: "outline",
+        size: "icon-sm",
+        className: "code-copy-btn",
+      });
       copyBtn.setAttribute("aria-label", "复制代码");
       copyBtn.title = "复制代码";
       // 纯图标：成功/失败瞬时切换图标，文字保留在 title 与 aria 上。
@@ -1410,8 +1418,11 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
       preview.className = "raw-html-block-preview";
 
       const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "raw-html-edit-btn";
+      styleAsButton(editBtn, {
+        variant: "outline",
+        size: "sm",
+        className: "raw-html-edit-btn h-6 px-2 font-mono text-[10.5px]",
+      });
       editBtn.textContent = "HTML";
       editBtn.title = "编辑 HTML 源码";
 
@@ -1522,8 +1533,11 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
           ["cancel", "取消", discard],
         ] as const) {
           const button = document.createElement("button");
-          button.type = "button";
-          button.className = `raw-html-${name}`;
+          styleAsButton(button, {
+            variant: name === "save" ? "default" : "outline",
+            size: "sm",
+            className: `raw-html-${name}`,
+          });
           button.textContent = label;
           button.addEventListener("mousedown", (e) => e.preventDefault());
           button.addEventListener("click", action);

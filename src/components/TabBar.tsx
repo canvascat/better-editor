@@ -71,10 +71,10 @@ export function TabBar({ onActivate, onClose, containerEl }: TabBarProps) {
               variant="ghost"
               size="icon-sm"
               className={cn(
-                "tab-close absolute top-1/2 right-1 inline-flex size-[18px] -translate-y-1/2 items-center justify-center rounded-[var(--ui-radius-xs)] border-0 bg-transparent p-0 text-[13px] leading-none text-[var(--ui-muted)] transition-[opacity,scale,background-color,color] duration-150 hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)]",
+                "tab-close absolute top-1/2 right-1 size-[18px] -translate-y-1/2 p-0",
                 isActive && !pending
-                  ? "pointer-events-auto scale-100 opacity-100"
-                  : "pointer-events-none scale-80 opacity-0 group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:scale-100 focus-visible:opacity-100",
+                  ? "pointer-events-auto opacity-100"
+                  : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100",
               )}
               title="关闭标签页"
               aria-label="关闭标签页"

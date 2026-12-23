@@ -5,6 +5,7 @@ import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { bridge } from "../services/bridge";
 import { closeHistoryDialog, dialogStore, setHistoryDialogState } from "../store/dialogStore";
 import { errorText, LARGE_FILE_BYTES, MAX_FILE_BYTES, utf8Bytes } from "./largeFile";
+import { styleAsButton } from "./domButton";
 import { flushReactUpdate } from "./reactMount";
 
 export interface HistoryConfirmOptions {
@@ -109,8 +110,7 @@ export function renderDiffHtml(container: HTMLElement, oldText: string, newText:
   let chunk = 0;
   let index = 0;
   const more = document.createElement("button");
-  more.className = "secondary-btn diff-more";
-  more.type = "button";
+  styleAsButton(more, { variant: "outline", size: "sm", className: "diff-more" });
   const appendBatch = () => {
     const fragment = document.createDocumentFragment();
     for (let count = 0; count < 1200 && remaining; count++, remaining--) {

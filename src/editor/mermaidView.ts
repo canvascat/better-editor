@@ -14,6 +14,7 @@ import {
   type DiagramZoom,
 } from "../services/mermaidZoom";
 import { readDiagramTheme, subscribeDiagramTheme } from "../services/mermaidTheme";
+import { styleAsButton } from "../ui/domButton";
 import { iconSvg } from "../utils/icons";
 
 export interface DiagramOptions {
@@ -101,8 +102,11 @@ export function createDiagramBlock(
   status.contentEditable = "false";
   status.setAttribute("role", "status");
   const toggle = document.createElement("button");
-  toggle.type = "button";
-  toggle.className = "blue-diagram-toggle";
+  styleAsButton(toggle, {
+    variant: "ghost",
+    size: "icon-sm",
+    className: "blue-diagram-toggle",
+  });
   // 缩放控件：适宽为默认档，手动档配合拖拽平移查看宽图。
   const zoomBox = document.createElement("div");
   zoomBox.className = "blue-diagram-zoom";
@@ -113,7 +117,7 @@ export function createDiagramBlock(
   zoomValue.className = "blue-diagram-zoom-val";
   const zoomButton = (content: string, act: string, aria: string) => {
     const button = document.createElement("button");
-    button.type = "button";
+    styleAsButton(button, { variant: "ghost", size: "icon-sm" });
     button.innerHTML = content;
     button.dataset.act = act;
     button.setAttribute("aria-label", aria);
@@ -229,7 +233,7 @@ export function createDiagramBlock(
     status.textContent = (last ? "图表还没更新。" : "") + message;
     if (retry) {
       const button = document.createElement("button");
-      button.type = "button";
+      styleAsButton(button, { variant: "outline", size: "sm" });
       button.textContent = "重试";
       button.setAttribute("aria-label", "重试");
       button.onclick = () => schedule();

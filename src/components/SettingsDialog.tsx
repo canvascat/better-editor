@@ -1271,31 +1271,25 @@ function SettingsDialogBody({
                             )}
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full max-sm:justify-end">
-                            <button
+                            <Button
                               type="button"
+                              variant={isRecording ? "secondary" : "outline"}
+                              size="sm"
                               data-shortcut-action={actionId}
                               aria-pressed={isRecording}
+                              className="min-w-[84px] font-kbd tabular-nums"
                               onClick={() => {
                                 setShortcutError("");
                                 setRecordingId(isRecording ? null : actionId);
                               }}
-                              className={cn(
-                                "inline-flex h-7 min-w-[84px] cursor-pointer items-center justify-center rounded-md border px-2.5 font-kbd tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent)]/35",
-                                !isRecording && effective
-                                  ? "text-[11px] font-medium tracking-[0.04em]"
-                                  : "text-[11.5px] font-normal tracking-normal",
-                                isRecording
-                                  ? "border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent)]"
-                                  : effective
-                                    ? "border-[var(--ui-border2)] bg-[var(--ui-card)] text-[var(--ui-text)] hover:bg-[var(--ui-hover)]"
-                                    : "border-dashed border-[var(--ui-border2)] bg-transparent text-[var(--ui-muted)] hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text2)]",
-                              )}
                             >
                               {isRecording ? "按下快捷键…" : labelText}
-                            </button>
+                            </Button>
                             {customized && (
-                              <button
+                              <Button
                                 type="button"
+                                variant="ghost"
+                                size="icon-sm"
                                 data-shortcut-reset={actionId}
                                 title="恢复默认快捷键"
                                 aria-label={`恢复「${def.label}」默认快捷键`}
@@ -1304,10 +1298,9 @@ function SettingsDialogBody({
                                   setRecordingId(null);
                                   setShortcutError("");
                                 }}
-                                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent text-[var(--ui-muted)] transition-colors hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent)]/35"
                               >
                                 <RotateCcw className="size-3.5" aria-hidden="true" />
-                              </button>
+                              </Button>
                             )}
                           </div>
                         </div>

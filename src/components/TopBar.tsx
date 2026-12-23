@@ -14,11 +14,7 @@ import { cn } from "@/lib/utils";
 import { useAppShellHandlers } from "./appShellHandlers";
 import { TabBar } from "./TabBar";
 
-const ICON_BTN_CLASS =
-  "icon-btn inline-flex size-7 cursor-pointer items-center justify-center gap-[5px] rounded-[var(--ui-radius-sm)] border border-transparent bg-transparent p-0 text-sm text-[var(--ui-text2)] transition-[background-color,color,border-color,box-shadow,opacity,filter,scale] duration-150 hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)] [&.active]:border-[color-mix(in_srgb,var(--ui-accent)_26%,transparent)] [&.active]:bg-[var(--ui-accent-soft)] [&.active]:text-[var(--ui-accent)]";
-
-const PILL_BTN_CLASS =
-  "pill-btn inline-flex h-7 cursor-pointer items-center justify-center gap-[5px] rounded-[var(--ui-radius-sm)] border-0 bg-transparent px-2 text-[12.5px] text-[var(--ui-text2)] transition-[background-color,color,border-color,box-shadow,opacity,filter,scale] duration-150 hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)]";
+const TOOLBAR_ACTIVE_CLASS = "[&.active]:bg-accent [&.active]:text-accent-foreground";
 
 export function TopBar() {
   const { onActivateTab, onCloseTab } = useAppShellHandlers();
@@ -33,7 +29,7 @@ export function TopBar() {
           id="btn-sidebar"
           variant="ghost"
           size="icon-sm"
-          className={ICON_BTN_CLASS}
+          className={TOOLBAR_ACTIVE_CLASS}
           title="切换侧栏 (Ctrl+B)"
           aria-label="切换侧栏"
         >
@@ -43,7 +39,7 @@ export function TopBar() {
           id="btn-peek-chapter"
           variant="ghost"
           size="sm"
-          className={PILL_BTN_CLASS}
+          className={TOOLBAR_ACTIVE_CLASS}
           title="大纲目录 (Ctrl+J)"
           aria-label="大纲目录"
           aria-haspopup="menu"
@@ -67,7 +63,7 @@ export function TopBar() {
           id="btn-new-tab"
           variant="ghost"
           size="icon-sm"
-          className={cn(ICON_BTN_CLASS, "shrink-0")}
+          className={cn(TOOLBAR_ACTIVE_CLASS, "shrink-0")}
           title="新建标签页 (Alt+N / Ctrl+N)"
           aria-label="新建标签页"
         >
@@ -80,7 +76,7 @@ export function TopBar() {
           id="btn-cmd"
           variant="ghost"
           size="icon-sm"
-          className={ICON_BTN_CLASS}
+          className={TOOLBAR_ACTIVE_CLASS}
           aria-label="命令面板"
           title="命令面板 (Ctrl+K 或 Ctrl+Shift+P)"
         >
@@ -90,7 +86,7 @@ export function TopBar() {
           id="btn-split"
           variant="ghost"
           size="icon-sm"
-          className={ICON_BTN_CLASS}
+          className={TOOLBAR_ACTIVE_CLASS}
           title="分屏对照：所见即所得配源码，源码模式配预览 (Ctrl+\)"
           aria-label="左右分屏"
           aria-pressed="false"
@@ -101,7 +97,7 @@ export function TopBar() {
           id="btn-immersive"
           variant="ghost"
           size="icon-sm"
-          className={ICON_BTN_CLASS}
+          className={TOOLBAR_ACTIVE_CLASS}
           title="切换沉浸模式 (F11)"
           aria-keyshortcuts="F11"
           aria-label="沉浸"
@@ -113,7 +109,7 @@ export function TopBar() {
           id="btn-source"
           variant="ghost"
           size="icon-sm"
-          className={ICON_BTN_CLASS}
+          className={TOOLBAR_ACTIVE_CLASS}
           title="切换源码视图 (Ctrl+/)"
           aria-label="源码视图"
         >
@@ -123,7 +119,7 @@ export function TopBar() {
           id="btn-publish"
           variant="ghost"
           size="icon-sm"
-          className={ICON_BTN_CLASS}
+          className={TOOLBAR_ACTIVE_CLASS}
           aria-label="发布 / 导出"
           title="发布 / 导出：一稿多发与导出 (Ctrl+Shift+C)"
         >
