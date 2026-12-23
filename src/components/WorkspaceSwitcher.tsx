@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import { Check, ChevronsUpDown, Cloud, FolderOpen, History, X } from "lucide-react";
+import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { isMac, type RecentWorkspaceItem } from "@/services/bridge";
@@ -225,9 +226,9 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
               aria-hidden="true"
             />
             <span className="min-w-0 flex-1">打开文件夹…</span>
-            <kbd className="shrink-0 font-sans text-[11.5px] text-[var(--ui-muted)]">
+            <Kbd variant="plain" className="shrink-0">
               {openShortcut}
-            </kbd>
+            </Kbd>
           </button>
 
           <button

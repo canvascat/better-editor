@@ -38,6 +38,7 @@
   --color-input: var(--input, var(--ui-border));
   --color-ring: var(--ring, var(--ui-accent));
   --font-sans: var(--font-ui);
+  --font-kbd: var(--font-kbd);
   --font-mono: var(--font-mono);
   --radius-sm: var(--ui-radius-sm);
   --radius-md: var(--ui-radius-md);

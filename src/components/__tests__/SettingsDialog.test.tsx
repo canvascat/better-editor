@@ -432,6 +432,18 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
       '[data-shortcut-action="toggleFocusMode"]',
     )!;
     expect(focusBtn.textContent).toBe("未设置");
+    expect(focusBtn.classList.contains("font-kbd")).toBe(true);
+    expect(focusBtn.classList.contains("font-mono")).toBe(false);
+    expect(focusBtn.classList.contains("tracking-normal")).toBe(true);
+
+    const readonlyKbds = Array.from(
+      document.querySelectorAll<HTMLElement>("#set-pane-shortcuts kbd"),
+    );
+    expect(readonlyKbds.length).toBeGreaterThan(0);
+    for (const kbd of readonlyKbds) {
+      expect(kbd.classList.contains("font-kbd")).toBe(true);
+      expect(kbd.classList.contains("font-mono")).toBe(false);
+    }
 
     // 进入录制态
     flushReactUpdate(() => {
@@ -475,6 +487,8 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     });
     expect(settingsStore.getState().settings.customShortcuts?.toggleFocusMode).toBe("Mod+Shift+G");
     expect(document.getElementById("set-shortcut-error")).toBeNull();
+    expect(focusBtn.classList.contains("tracking-[0.04em]")).toBe(true);
+    expect(focusBtn.classList.contains("font-medium")).toBe(true);
 
     // 单项重置
     const resetBtn = document.querySelector<HTMLButtonElement>(

@@ -1,6 +1,7 @@
 import * as React from "react";
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu";
 import { Check, ChevronRight, Circle } from "lucide-react";
+import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 
 const ContextMenu = ContextMenuPrimitive.Root;
@@ -154,16 +155,8 @@ const ContextMenuSeparator = React.forwardRef<
 ));
 ContextMenuSeparator.displayName = ContextMenuPrimitive.Separator.displayName;
 
-function ContextMenuShortcut({ className, ...props }: React.HTMLAttributes<HTMLSpanElement>) {
-  return (
-    <span
-      className={cn(
-        "ml-auto font-mono text-[10.5px] tracking-wide text-muted-foreground",
-        className,
-      )}
-      {...props}
-    />
-  );
+function ContextMenuShortcut({ className, ...props }: React.HTMLAttributes<HTMLElement>) {
+  return <Kbd variant="plain" className={cn("ml-auto", className)} {...props} />;
 }
 ContextMenuShortcut.displayName = "ContextMenuShortcut";
 

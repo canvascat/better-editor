@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -1241,9 +1242,7 @@ function SettingsDialogBody({
                                 </small>
                               )}
                             </div>
-                            <kbd className="shrink-0 rounded-md border border-[color-mix(in_srgb,var(--ui-border)_78%,transparent)] bg-[var(--ui-hover)] px-2 py-0.5 font-mono text-[11.5px] font-normal whitespace-nowrap text-[var(--ui-muted)]">
-                              {display}
-                            </kbd>
+                            <Kbd className="shrink-0 text-[var(--ui-muted)]">{display}</Kbd>
                           </div>
                         );
                       }
@@ -1280,7 +1279,10 @@ function SettingsDialogBody({
                                 setRecordingId(isRecording ? null : actionId);
                               }}
                               className={cn(
-                                "inline-flex h-7 min-w-[84px] cursor-pointer items-center justify-center rounded-md border px-2.5 font-mono text-[11.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent)]/35",
+                                "inline-flex h-7 min-w-[84px] cursor-pointer items-center justify-center rounded-md border px-2.5 font-kbd tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent)]/35",
+                                !isRecording && effective
+                                  ? "text-[11px] font-medium tracking-[0.04em]"
+                                  : "text-[11.5px] font-normal tracking-normal",
                                 isRecording
                                   ? "border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent)]"
                                   : effective

@@ -33,6 +33,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 import { setHelpDialogOpen, useDialogStore } from "@/store";
 import { closeHelpDialog, getHelpDeps, getHelpGroups, type HelpGroup } from "@/ui/helpDialog";
@@ -289,11 +290,7 @@ function HelpDialogBody({
                           </div>
                           {(card.kbd || card.try) && (
                             <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-end">
-                              {card.kbd && (
-                                <kbd className="rounded-md border border-[color-mix(in_srgb,var(--ui-border)_85%,transparent)] bg-[var(--ui-hover)] px-1.5 py-0.5 font-mono text-[11px] font-normal whitespace-nowrap text-[var(--ui-text2)]">
-                                  {card.kbd}
-                                </kbd>
-                              )}
+                              {card.kbd && <Kbd className="shrink-0">{card.kbd}</Kbd>}
                               {card.try && (
                                 <Button
                                   type="button"

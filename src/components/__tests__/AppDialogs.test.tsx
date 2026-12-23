@@ -141,6 +141,13 @@ describe("Phase 2 React + shadcn/ui dialogs & banner", () => {
     expect(document.getElementById("help-star")).not.toBeNull();
     expect(document.getElementById("help-share")).not.toBeNull();
 
+    const helpKbds = Array.from(document.querySelectorAll<HTMLElement>("#help-dialog kbd"));
+    expect(helpKbds.length).toBeGreaterThan(0);
+    for (const kbd of helpKbds) {
+      expect(kbd.classList.contains("font-kbd")).toBe(true);
+      expect(kbd.classList.contains("font-mono")).toBe(false);
+    }
+
     // 切换分类
     flushReactUpdate(() => {
       document.querySelector<HTMLButtonElement>('.htab[data-help="publish"]')!.click();

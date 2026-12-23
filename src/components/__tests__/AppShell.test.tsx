@@ -245,6 +245,11 @@ describe("App single-root shell", () => {
     const menu = document.getElementById("workspace-switcher-menu")!;
     expect(menu.textContent).toContain("关闭工作区");
     expect(menu.textContent).not.toMatch(/打开文件(?!夹)/);
+    const openShortcutKbd = menu.querySelector<HTMLElement>("#btn-open-folder kbd");
+    expect(openShortcutKbd).not.toBeNull();
+    expect(openShortcutKbd?.classList.contains("font-kbd")).toBe(true);
+    expect(openShortcutKbd?.classList.contains("font-mono")).toBe(false);
+    expect(openShortcutKbd?.classList.contains("border")).toBe(false);
 
     const currentItem = menu.querySelector<HTMLButtonElement>('[data-recent-ws="ws-1"]');
     expect(currentItem?.getAttribute("data-current")).toBe("true");
