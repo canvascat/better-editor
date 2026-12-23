@@ -1,4 +1,9 @@
-import type { DirEntryItem, PendingWorkspaceInfo, RecentWorkspaceItem } from "../services/bridge";
+import type {
+  DirEntryItem,
+  PendingWorkspaceInfo,
+  RecentWorkspaceItem,
+  WorkspaceKind,
+} from "../services/bridge";
 import { isPathInside, isSamePath, replacePathPrefix } from "../ui/paths";
 import { createStore } from "./createStore";
 
@@ -7,9 +12,19 @@ export interface WorkspaceDirEntries {
   files: DirEntryItem[];
 }
 
+export interface WorkspaceRootMeta {
+  id?: string | null;
+  kind?: WorkspaceKind | null;
+  readOnly?: boolean;
+  subtitle?: string | null;
+}
+
 export interface WorkspaceState {
   workspaceDir: string | null;
   activeWorkspaceId: string | null;
+  workspaceKind: WorkspaceKind | null;
+  workspaceReadOnly: boolean;
+  workspaceSubtitle: string | null;
   workspaceVersion: number;
   pendingWorkspace: PendingWorkspaceInfo | null;
   recentWorkspaces: RecentWorkspaceItem[];
@@ -24,6 +39,9 @@ function createInitialWorkspaceState(): WorkspaceState {
   return {
     workspaceDir: null,
     activeWorkspaceId: null,
+    workspaceKind: null,
+    workspaceReadOnly: false,
+    workspaceSubtitle: null,
     workspaceVersion: 0,
     pendingWorkspace: null,
     recentWorkspaces: [],
@@ -37,13 +55,20 @@ function createInitialWorkspaceState(): WorkspaceState {
 
 export const workspaceStore = createStore<WorkspaceState>(createInitialWorkspaceState);
 
-export function setWorkspaceRoot(dir: string | null, activeWorkspaceId?: string | null): number {
+export function setWorkspaceRoot(
+  dir: string | null,
+  meta?: string | WorkspaceRootMeta | null,
+): number {
   let nextVersion = 0;
+  const resolved: WorkspaceRootMeta = typeof meta === "string" ? { id: meta } : meta ? meta : {};
   workspaceStore.setState((state) => {
     nextVersion = state.workspaceVersion + 1;
     return {
       workspaceDir: dir,
-      activeWorkspaceId: dir === null ? null : (activeWorkspaceId ?? null),
+      activeWorkspaceId: dir === null ? null : (resolved.id ?? null),
+      workspaceKind: dir === null ? null : (resolved.kind ?? "local"),
+      workspaceReadOnly: dir === null ? false : Boolean(resolved.readOnly),
+      workspaceSubtitle: dir === null ? null : (resolved.subtitle ?? null),
       workspaceVersion: nextVersion,
       pendingWorkspace: null,
       workspaceFilesFlat: [],

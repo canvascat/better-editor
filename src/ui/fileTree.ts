@@ -172,7 +172,18 @@ function syncWorkspaceHead(): void {
 
 function selectWorkspace(dir: string) {
   closeTreeContextMenu();
-  setWorkspaceRoot(dir, bridge.getActiveWorkspace()?.id ?? null);
+  const ws = bridge.getActiveWorkspace();
+  setWorkspaceRoot(
+    dir,
+    ws
+      ? {
+          id: ws.id,
+          kind: ws.kind,
+          readOnly: ws.readOnly,
+          subtitle: ws.subtitle ?? null,
+        }
+      : null,
+  );
   pendingResumeHandler = null;
   const searchInput = document.getElementById("ws-search-input") as HTMLInputElement | null;
   if (searchInput) searchInput.value = "";
@@ -432,8 +443,16 @@ export async function startInlineTreeCreate(
   kind: "file" | "dir",
   targetDir: string,
 ): Promise<void> {
-  const { workspaceDir: root, workspaceVersion: version } = workspaceStore.getState();
+  const {
+    workspaceDir: root,
+    workspaceVersion: version,
+    workspaceReadOnly,
+  } = workspaceStore.getState();
   if (!root) return;
+  if (workspaceReadOnly) {
+    d().showToast("当前工作区为只读模式，无法修改文件");
+    return;
+  }
   const request = ++inlineCreateRequest;
   // 目录切换/关闭或又发起了一次新建：等待前的上下文已失效，迟到的界面更新与创建一律作废
   const stillCurrent = () => {
@@ -574,7 +593,15 @@ export async function startInlineTreeCreate(
 }
 
 export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): void {
-  const { workspaceDir: root, workspaceVersion: version } = workspaceStore.getState();
+  const {
+    workspaceDir: root,
+    workspaceVersion: version,
+    workspaceReadOnly,
+  } = workspaceStore.getState();
+  if (workspaceReadOnly) {
+    d().showToast("当前工作区为只读模式，无法修改文件");
+    return;
+  }
   const stillCurrent = () => {
     const ws = workspaceStore.getState();
     return Boolean(root) && ws.workspaceVersion === version && ws.workspaceDir === root;
@@ -705,7 +732,15 @@ export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): v
 }
 
 export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Promise<void> {
-  const { workspaceDir: root, workspaceVersion: version } = workspaceStore.getState();
+  const {
+    workspaceDir: root,
+    workspaceVersion: version,
+    workspaceReadOnly,
+  } = workspaceStore.getState();
+  if (workspaceReadOnly) {
+    d().showToast("当前工作区为只读模式，无法修改文件");
+    return;
+  }
   if (
     !root ||
     isSamePath(itemPath, root) ||

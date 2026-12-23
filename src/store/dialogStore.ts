@@ -115,6 +115,7 @@ export interface DialogState {
     resolve: (value: string | null) => void;
   } | null;
   helpOpen: boolean;
+  cloudWorkspaceOpen: boolean;
   update: UpdateDialogState;
   progress: ProgressDialogState;
   conflict: ConflictDialogState;
@@ -130,6 +131,7 @@ function createInitialDialogState(): DialogState {
     confirm: null,
     input: null,
     helpOpen: false,
+    cloudWorkspaceOpen: false,
     update: {
       checking: false,
       busy: false,
@@ -230,6 +232,10 @@ export function settleInputModal(value: string | null): void {
 
 export function setHelpDialogOpen(helpOpen: boolean): void {
   dialogStore.setState({ helpOpen });
+}
+
+export function setCloudWorkspaceOpen(cloudWorkspaceOpen: boolean): void {
+  dialogStore.setState({ cloudWorkspaceOpen });
 }
 
 export function setUpdateDialogState(patch: Partial<UpdateDialogState>): void {
@@ -336,12 +342,23 @@ export function isConfirmOrInputDialogOpen(): boolean {
 }
 
 export function hasOpenModalDialog(): boolean {
-  const { confirm, input, helpOpen, progress, conflict, history, cmd, publish, settings } =
-    dialogStore.getState();
+  const {
+    confirm,
+    input,
+    helpOpen,
+    cloudWorkspaceOpen,
+    progress,
+    conflict,
+    history,
+    cmd,
+    publish,
+    settings,
+  } = dialogStore.getState();
   if (
     confirm ||
     input ||
     helpOpen ||
+    cloudWorkspaceOpen ||
     progress.open ||
     conflict.open ||
     history.open ||

@@ -86,6 +86,7 @@ export interface FindCmdDeps {
   copySelectionAsMarkdown: () => Promise<void>;
   openFileByPath: (path: string) => Promise<unknown>;
   pickFolder: () => Promise<void>;
+  openCloudWorkspace?: () => void;
 }
 
 let deps: FindCmdDeps | null = null;
@@ -465,6 +466,15 @@ export function collectCommands(): CmdEntry[] {
       kbd: "Ctrl+O / Alt+O",
       run: () => void d().pickFolder(),
     },
+    ...(d().openCloudWorkspace
+      ? [
+          {
+            title: "连接云端仓库 (GitHub)",
+            sub: "打开 GitHub 笔记仓库，支持只读模式与可选自动保存",
+            run: () => d().openCloudWorkspace?.(),
+          } satisfies CmdEntry,
+        ]
+      : []),
     {
       title: "一稿多发：公众号 / 知乎 / 掘金",
       sub: "全内联样式一键复制",

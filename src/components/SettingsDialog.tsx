@@ -41,6 +41,8 @@ import {
   handleThemeImport,
   handleThemeRefresh,
   setAutoSave,
+  setCloudAutoSave,
+  setCloudAutoSaveIntervalSec,
   setReadingTime,
   switchSettingsTab,
 } from "@/ui/settingsDialog";
@@ -243,6 +245,14 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     elementId: "set-auto-save",
   },
   {
+    id: "cloud-auto-save",
+    title: "云端仓库自动保存",
+    description: "默认手动 Ctrl+S 提交，开启后可按设定间隔自动推送到 GitHub",
+    keywords: "云端 github 自动 保存 提交 推送 间隔 cloud auto save",
+    tab: "writing",
+    elementId: "set-cloud-auto-save",
+  },
+  {
     id: "asset-dir",
     title: "图片保存目录",
     description: "按文档分开或同目录共用图片文件夹",
@@ -330,6 +340,8 @@ function SettingsDialogBody({
   const showPublishRef = useRef<HTMLInputElement | null>(null);
   const showReadingRef = useRef<HTMLInputElement | null>(null);
   const autoSaveRef = useRef<HTMLInputElement | null>(null);
+  const cloudAutoSaveRef = useRef<HTMLInputElement | null>(null);
+  const cloudAutoSaveIntervalRef = useRef<HTMLSelectElement | null>(null);
   const restoreSessionRef = useRef<HTMLInputElement | null>(null);
   const assetNameRef = useRef<HTMLInputElement | null>(null);
   const assetErrorRef = useRef<HTMLParagraphElement | null>(null);
@@ -375,6 +387,13 @@ function SettingsDialogBody({
       autoSaveRef.current.disabled = autoSaveDisabled;
       autoSaveRef.current.checked = !autoSaveDisabled && settings.autoSave !== false;
     }
+    if (cloudAutoSaveRef.current) {
+      cloudAutoSaveRef.current.disabled = autoSaveDisabled;
+      cloudAutoSaveRef.current.checked = !autoSaveDisabled && settings.cloudAutoSave === true;
+    }
+    if (cloudAutoSaveIntervalRef.current) {
+      cloudAutoSaveIntervalRef.current.value = String(settings.cloudAutoSaveIntervalSec ?? 60);
+    }
     if (restoreSessionRef.current) {
       restoreSessionRef.current.checked = settings.restoreSession === true;
     }
@@ -389,6 +408,8 @@ function SettingsDialogBody({
     settings.showPublishButton,
     settings.showReadingTime,
     settings.autoSave,
+    settings.cloudAutoSave,
+    settings.cloudAutoSaveIntervalSec,
     settings.restoreSession,
     settings.autoCheckUpdate,
     autoSaveDisabled,
@@ -442,6 +463,14 @@ function SettingsDialogBody({
       setReadingTime(Boolean(showReadingRef.current?.checked)),
     );
     listen(autoSaveRef.current, "change", () => setAutoSave(Boolean(autoSaveRef.current?.checked)));
+    listen(cloudAutoSaveRef.current, "change", () =>
+      setCloudAutoSave(Boolean(cloudAutoSaveRef.current?.checked)),
+    );
+    listen(cloudAutoSaveIntervalRef.current, "change", () => {
+      if (cloudAutoSaveIntervalRef.current) {
+        setCloudAutoSaveIntervalSec(Number(cloudAutoSaveIntervalRef.current.value));
+      }
+    });
     listen(restoreSessionRef.current, "change", () =>
       handleRestoreSessionChange(Boolean(restoreSessionRef.current?.checked)),
     );
@@ -972,6 +1001,39 @@ function SettingsDialogBody({
                       : "停笔 2 秒后自动保存，未命名文档只保留草稿"
                   }
                 />
+                <SettingsToggle
+                  id="set-cloud-auto-save"
+                  inputRef={cloudAutoSaveRef}
+                  defaultChecked={!autoSaveDisabled && settings.cloudAutoSave === true}
+                  disabled={autoSaveDisabled}
+                  title="云端仓库自动保存"
+                  description="默认按 Ctrl+S 手动提交；开启后停笔满设定间隔自动提交推送"
+                />
+                <div
+                  id="set-cloud-auto-save-row"
+                  className={cn(
+                    "flex items-center justify-between gap-4 px-4 py-3 max-sm:flex-col max-sm:items-start max-sm:gap-2",
+                    (!settings.cloudAutoSave || autoSaveDisabled) && "hidden",
+                  )}
+                >
+                  <Label
+                    htmlFor="set-cloud-auto-save-interval"
+                    className="text-[13px] font-normal text-[var(--ui-text2)]"
+                  >
+                    云端自动保存间隔
+                  </Label>
+                  <NativeSelect
+                    id="set-cloud-auto-save-interval"
+                    ref={cloudAutoSaveIntervalRef}
+                    defaultValue={String(settings.cloudAutoSaveIntervalSec ?? 60)}
+                    wrapperClassName="w-[176px]"
+                  >
+                    <NativeSelectOption value="30">30 秒</NativeSelectOption>
+                    <NativeSelectOption value="60">1 分钟（推荐）</NativeSelectOption>
+                    <NativeSelectOption value="120">2 分钟</NativeSelectOption>
+                    <NativeSelectOption value="300">5 分钟</NativeSelectOption>
+                  </NativeSelect>
+                </div>
                 <SettingsRow
                   title="图片保存目录"
                   titleId="asset-dir-heading"

@@ -58,6 +58,7 @@ import { markSourceChanged, sourceMirror } from "./ui/sourceMirror";
 import { applyCnTypographyToEditor, countDocumentWords } from "./services/typography";
 import { setAppShellHandlers } from "./components/appShellHandlers";
 import { mountApp, unmountApp } from "./components/mountApp";
+import { ensureAppDialogsMounted } from "./components/mountAppDialogs";
 import { flushReactUpdate } from "./ui/reactMount";
 import { showConfirmDialog, showInputDialog } from "./ui/dialogs";
 import { $ } from "./ui/dom";
@@ -181,6 +182,7 @@ import {
   removeTabById,
   setActiveTabId,
   setBootReady,
+  setCloudWorkspaceOpen,
   setClosingTab,
   setClosingWindow,
   setEditorFontSize,
@@ -1029,6 +1031,7 @@ initFindAndCmd({
   copySelectionAsMarkdown,
   openFileByPath,
   pickFolder: pickAndOpenFolder,
+  openCloudWorkspace: openCloudWorkspaceDialog,
 } satisfies FindCmdDeps);
 
 initSettingsDialog({
@@ -1986,6 +1989,11 @@ function stopAuto(tab: DocTab) {
 }
 
 function canAutoSave(tab: DocTab) {
+  if (bridge.isWorkspaceReadOnly()) return false;
+  const isCloud = bridge.getActiveWorkspaceKind() === "github";
+  const autoSaveEnabled = isCloud
+    ? getSettings().cloudAutoSave === true
+    : getSettings().autoSave !== false;
   return (
     !tab.largeFileMode &&
     tab.dirty &&
@@ -2000,10 +2008,18 @@ function canAutoSave(tab: DocTab) {
     !hasDecodingErrors(tab) &&
     !!tab.diskFingerprint &&
     !wasSettingsLoadFailed() &&
-    getSettings().autoSave !== false &&
+    autoSaveEnabled &&
     !(tab === getActiveTab() && (composing || blueEd.editor.view.composing)) &&
     !getTabs().some((other) => other !== tab && isSamePath(tab.path, other.path))
   );
+}
+
+function getAutoSaveDelayMs(): number {
+  if (bridge.getActiveWorkspaceKind() === "github") {
+    const sec = getSettings().cloudAutoSaveIntervalSec ?? 60;
+    return Math.min(600, Math.max(15, sec)) * 1000;
+  }
+  return 2000;
 }
 
 function triggerAuto(tab: DocTab) {
@@ -2017,7 +2033,7 @@ function scheduleAuto(tab: DocTab) {
   stopAuto(tab);
   const { isClosingWindow, closingTab } = tabsStore.getState();
   if (!isClosingWindow && closingTab !== tab && canAutoSave(tab)) {
-    tab.autoTimer = window.setTimeout(() => triggerAuto(tab), 2000);
+    tab.autoTimer = window.setTimeout(() => triggerAuto(tab), getAutoSaveDelayMs());
   }
 }
 
@@ -2302,6 +2318,10 @@ async function pickWorkspaceSavePath(
 }
 
 async function saveTab(tab: DocTab, trigger: SaveTrigger): Promise<boolean> {
+  if (bridge.isWorkspaceReadOnly()) {
+    showToast("当前工作区为只读模式，无法保存到云端（可通过「发布 / 导出」导出副本）");
+    return false;
+  }
   const initialActive = getActiveTab() === tab;
   const mode = trigger === "save-as" ? "manual" : trigger;
   const oldPath = tab.path;
@@ -3407,11 +3427,14 @@ async function pickAndOpenFolder(): Promise<void> {
   }
 }
 
+function openCloudWorkspaceDialog(): void {
+  ensureAppDialogsMounted();
+  flushReactUpdate(() => {
+    setCloudWorkspaceOpen(true);
+  });
+}
+
 async function openRecentWorkspaceById(id: string): Promise<void> {
-  if (!bridge.isFsApiSupported()) {
-    showToast("当前浏览器不支持本地文件夹访问，请使用桌面版 Chrome 或 Edge");
-    return;
-  }
   try {
     const root = await bridge.openRecentWorkspace(id);
     if (!root) {
@@ -3419,6 +3442,10 @@ async function openRecentWorkspaceById(id: string): Promise<void> {
       return;
     }
     await openWorkspaceFolder(root, { persist: false });
+    const ws = bridge.getActiveWorkspace();
+    if (ws?.readOnly) {
+      showToast(`已以只读模式打开「${ws.name}」`);
+    }
   } catch (err) {
     void refreshRecentWorkspaces();
     showToast(`切换工作区失败：${err instanceof Error ? err.message : String(err)}`);
@@ -4091,6 +4118,13 @@ async function bootstrap(): Promise<void> {
     onExternalDiff: () => void showExternalConflictDiff(),
     onExternalIgnore: ignoreExternalChange,
     onPickFolder: () => void pickAndOpenFolder(),
+    onOpenCloudWorkspace: openCloudWorkspaceDialog,
+    onCloudWorkspaceConnected: (meta) => {
+      void openWorkspaceFolder(meta.rootPath, { persist: false }).then(() => {
+        if (meta.readOnly) showToast(`已以只读模式打开「${meta.name}」`);
+        else showToast(`已连接云端仓库「${meta.name}」`);
+      });
+    },
     onCloseFolder: () => closeCurrentFolder(),
     onOpenRecentWorkspace: (id) => void openRecentWorkspaceById(id),
     onRemoveRecentWorkspace: (id) => void removeRecentWorkspaceById(id),
@@ -4176,7 +4210,12 @@ async function bootstrap(): Promise<void> {
       await openWorkspaceFolder(root, { persist: false });
     },
     hasWorkspace: hasWorkspaceDir,
-    importFiles: (files) => bridge.importFilesToWorkspace(files),
+    importFiles: (files) => {
+      if (bridge.isWorkspaceReadOnly()) {
+        return Promise.reject(new Error("当前工作区为只读模式，无法导入文件"));
+      }
+      return bridge.importFilesToWorkspace(files);
+    },
     openFileByPath,
     refreshFileTree,
     showToast,

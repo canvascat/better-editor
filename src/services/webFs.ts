@@ -3,11 +3,16 @@
 import { isPathInside, isSamePath } from "../ui/paths";
 import { isLargeDocument, MAX_FILE_BYTES, outputBytes } from "../ui/largeFile";
 import * as storage from "./pwaStorage";
+import type { RecentWorkspaceItem, WorkspaceProvider } from "./workspaceProvider";
+
+export type { RecentWorkspaceItem };
 
 export interface ActiveWorkspace {
   id: string;
+  kind: "local";
   name: string;
   rootPath: string;
+  readOnly: false;
   handle: FileSystemDirectoryHandle;
 }
 
@@ -15,13 +20,6 @@ export interface PendingWorkspaceInfo {
   id: string;
   name: string;
   rootPath: string;
-}
-
-export interface RecentWorkspaceItem {
-  id: string;
-  name: string;
-  rootPath: string;
-  updatedAt: number;
 }
 
 export type SavedWorkspaceCheck =
@@ -276,10 +274,12 @@ async function resolveOrCreateWorkspaceRecord(
 ): Promise<ActiveWorkspace> {
   const records = await storage.listWorkspaceRecords();
   for (const rec of records) {
+    if (rec.kind === "github") continue;
     try {
       if (await rec.handle.isSameEntry(handle)) {
-        const updated: storage.WorkspaceRecord = {
+        const updated: storage.LocalWorkspaceRecord = {
           ...rec,
+          kind: "local",
           name: handle.name || rec.name,
           rootPath: makeRootPath(handle.name || rec.name),
           handle,
@@ -289,8 +289,10 @@ async function resolveOrCreateWorkspaceRecord(
         await storage.setLastWorkspaceId(updated.id);
         return {
           id: updated.id,
+          kind: "local",
           name: updated.name,
           rootPath: updated.rootPath,
+          readOnly: false,
           handle,
         };
       }
@@ -301,8 +303,9 @@ async function resolveOrCreateWorkspaceRecord(
   const id = genId();
   const name = sanitizeRootName(handle.name);
   const rootPath = makeRootPath(name);
-  const record: storage.WorkspaceRecord = {
+  const record: storage.LocalWorkspaceRecord = {
     id,
+    kind: "local",
     name,
     rootPath,
     handle,
@@ -310,7 +313,16 @@ async function resolveOrCreateWorkspaceRecord(
   };
   await storage.saveWorkspaceRecord(record);
   await storage.setLastWorkspaceId(id);
-  return { id, name, rootPath, handle };
+  return { id, kind: "local", name, rootPath, readOnly: false, handle };
+}
+
+export function deactivateLocalWorkspace(): void {
+  stopObserver();
+  revokeWorkspaceImages();
+  watchedFiles.clear();
+  internalWriteState.clear();
+  activeWorkspace = null;
+  pendingWorkspace = null;
 }
 
 function activateWorkspace(ws: ActiveWorkspace): void {
@@ -396,12 +408,14 @@ export async function openDroppedDirectoryHandle(
 export async function checkSavedWorkspace(): Promise<SavedWorkspaceCheck> {
   if (!isFsApiSupported()) return { status: "none" };
   const record = await storage.getLastWorkspaceRecord().catch(() => null);
-  if (!record?.handle) return { status: "none" };
+  if (!record || record.kind === "github" || !record.handle) return { status: "none" };
   const perm = await ensurePermission(record.handle, "readwrite", false);
   const ws: ActiveWorkspace = {
     id: record.id,
+    kind: "local",
     name: sanitizeRootName(record.handle.name || record.name),
     rootPath: makeRootPath(record.handle.name || record.name),
+    readOnly: false,
     handle: record.handle,
   };
   if (perm === "granted") {
@@ -433,20 +447,26 @@ export async function clearSavedWorkspaceSelection(): Promise<void> {
 
 export async function listRecentWorkspaces(limit = 8): Promise<RecentWorkspaceItem[]> {
   const records = await storage.listWorkspaceRecords().catch(() => []);
-  return records.slice(0, Math.max(0, limit)).map((rec) => {
+  const out: RecentWorkspaceItem[] = [];
+  for (const rec of records) {
+    if (rec.kind === "github") continue;
     const name = sanitizeRootName(rec.handle?.name || rec.name);
-    return {
+    out.push({
       id: rec.id,
+      kind: "local",
       name,
       rootPath: makeRootPath(name),
+      readOnly: false,
       updatedAt: rec.updatedAt,
-    };
-  });
+    });
+    if (out.length >= Math.max(0, limit)) break;
+  }
+  return out;
 }
 
 export async function openRecentWorkspace(id: string): Promise<string | null> {
   const record = await storage.getWorkspaceRecord(id).catch(() => null);
-  if (!record?.handle) {
+  if (!record || record.kind === "github" || !record.handle) {
     throw new Error("该历史工作区记录已失效");
   }
   const perm = await ensurePermission(record.handle, "readwrite", true);
@@ -466,15 +486,23 @@ export async function openRecentWorkspace(id: string): Promise<string | null> {
 
   const name = sanitizeRootName(record.handle.name || record.name);
   const rootPath = makeRootPath(name);
-  const updated: storage.WorkspaceRecord = {
+  const updated: storage.LocalWorkspaceRecord = {
     ...record,
+    kind: "local",
     name,
     rootPath,
     updatedAt: Date.now(),
   };
   await storage.saveWorkspaceRecord(updated);
   await storage.setLastWorkspaceId(updated.id);
-  activateWorkspace({ id: updated.id, name, rootPath, handle: record.handle });
+  activateWorkspace({
+    id: updated.id,
+    kind: "local",
+    name,
+    rootPath,
+    readOnly: false,
+    handle: record.handle,
+  });
   return rootPath;
 }
 
@@ -1405,3 +1433,44 @@ export function acquireSessionOwnership(): Promise<boolean> {
 export function isSameWorkspacePath(a?: string | null, b?: string | null): boolean {
   return isSamePath(a, b);
 }
+
+export function clearPendingLocalWorkspace(): void {
+  pendingWorkspace = null;
+}
+
+export const localWorkspaceProvider: WorkspaceProvider = {
+  kind: "local",
+  getActiveWorkspace() {
+    if (!activeWorkspace) return null;
+    return {
+      id: activeWorkspace.id,
+      kind: "local",
+      name: activeWorkspace.name,
+      rootPath: activeWorkspace.rootPath,
+      readOnly: false,
+    };
+  },
+  isReadOnly: () => false,
+  deactivate: deactivateLocalWorkspace,
+  listDir,
+  readTextFile,
+  writeTextFile,
+  createFile,
+  createDir,
+  renameItem,
+  deleteItem,
+  searchWorkspace,
+  saveAsset,
+  getCachedImageBlobUrl,
+  getImageBlobUrl,
+  readImageBase64,
+  importFilesToWorkspace,
+  watchFile,
+  unwatchFile,
+  onExternalFileChanged,
+  checkWatchedFiles,
+  historyList,
+  historyRead,
+  historySnap,
+  historyClear,
+};

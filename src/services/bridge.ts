@@ -6,14 +6,20 @@ import { fileUrlToLocalPath, resolveLocalPath } from "../ui/paths";
 import { checkedFile, outputBytes } from "../ui/largeFile";
 import type { LastSession } from "../ui/session";
 import * as webFs from "./webFs";
+import * as workspaceManager from "./workspaceManager";
 
 export type {
   ActiveWorkspace,
   ExportFileOptions,
   PendingWorkspaceInfo,
-  RecentWorkspaceItem,
   SavedWorkspaceCheck,
 } from "./webFs";
+export type {
+  ActiveWorkspaceMeta,
+  GitHubWorkspaceConfig,
+  RecentWorkspaceItem,
+  WorkspaceKind,
+} from "./workspaceProvider";
 
 export interface ReadFileResp {
   diskBytes?: number;
@@ -82,6 +88,10 @@ export interface CustomThemeMeta {
 
 export interface AppSettings {
   autoSave?: boolean;
+  /** 云端仓库是否自动保存（默认 false，手动 Ctrl+S 提交） */
+  cloudAutoSave?: boolean;
+  /** 云端仓库自动保存间隔（秒，默认 60） */
+  cloudAutoSaveIntervalSec?: number;
   assetDirMode?: "per-doc" | "shared";
   assetDirName?: string;
   showReadingTime?: boolean;
@@ -224,9 +234,9 @@ export function resolveImageDisplaySrc(src: string, docPath: string | null): str
   if (/^(?:https?:|data:|blob:)/i.test(src)) return src;
   const path = resolveLocalPath(docPath, src);
   if (path) {
-    const ws = webFs.getActiveWorkspace();
+    const ws = workspaceManager.getActiveWorkspace();
     if (!ws || !path.startsWith(ws.rootPath + "/")) return "";
-    return webFs.getCachedImageBlobUrl(path);
+    return workspaceManager.getCachedImageBlobUrl(path);
   }
   return /^file:\/\//i.test(src) ? "" : src;
 }
@@ -239,9 +249,9 @@ export async function resolveImageDisplaySrcAsync(
   if (/^(?:https?:|data:|blob:)/i.test(src)) return src;
   const path = resolveLocalPath(docPath, src);
   if (!path) return /^file:\/\//i.test(src) ? "" : src;
-  const ws = webFs.getActiveWorkspace();
+  const ws = workspaceManager.getActiveWorkspace();
   if (!ws || !path.startsWith(ws.rootPath + "/")) return "";
-  return webFs.getImageBlobUrl(path);
+  return workspaceManager.getImageBlobUrl(path);
 }
 
 export const fileUrlToPath = fileUrlToLocalPath;
@@ -250,7 +260,7 @@ export function resolveLocalFilePath(src: string, docPath: string | null): strin
   if (/^(?:https?:|data:|blob:)/i.test(src)) return null;
   const resolved = resolveLocalPath(docPath, src);
   if (!resolved) return null;
-  const ws = webFs.getActiveWorkspace();
+  const ws = workspaceManager.getActiveWorkspace();
   if (!ws) return resolved;
   return resolved.startsWith(ws.rootPath + "/") ? resolved : null;
 }
@@ -266,19 +276,23 @@ function rgbToHex([r, g, b]: [number, number, number]): string {
 export const bridge = {
   isFsApiSupported: (): boolean => webFs.isFsApiSupported(),
 
-  checkSavedWorkspace: () => webFs.checkSavedWorkspace(),
-  resumeSavedWorkspace: () => webFs.resumeSavedWorkspace(),
-  clearSavedWorkspaceSelection: () => webFs.clearSavedWorkspaceSelection(),
-  listRecentWorkspaces: (limit?: number) => webFs.listRecentWorkspaces(limit),
-  openRecentWorkspace: (id: string) => webFs.openRecentWorkspace(id),
-  removeRecentWorkspace: (id: string) => webFs.removeRecentWorkspace(id),
-  getActiveWorkspace: () => webFs.getActiveWorkspace(),
+  checkSavedWorkspace: () => workspaceManager.checkSavedWorkspace(),
+  resumeSavedWorkspace: () => workspaceManager.resumeSavedWorkspace(),
+  clearSavedWorkspaceSelection: () => workspaceManager.clearSavedWorkspaceSelection(),
+  listRecentWorkspaces: (limit?: number) => workspaceManager.listRecentWorkspaces(limit),
+  openRecentWorkspace: (id: string) => workspaceManager.openRecentWorkspace(id),
+  removeRecentWorkspace: (id: string) => workspaceManager.removeRecentWorkspace(id),
+  connectGitHubWorkspace: (config: import("./workspaceProvider").GitHubWorkspaceConfig) =>
+    workspaceManager.connectGitHubWorkspace(config),
+  getActiveWorkspace: () => workspaceManager.getActiveWorkspace(),
+  getActiveWorkspaceKind: () => workspaceManager.getActiveWorkspaceKind(),
+  isWorkspaceReadOnly: () => workspaceManager.isWorkspaceReadOnly(),
   getPendingWorkspace: () => webFs.getPendingWorkspace(),
   openDroppedDirectoryHandle: (handle: FileSystemDirectoryHandle) =>
-    webFs.openDroppedDirectoryHandle(handle),
+    workspaceManager.openDroppedDirectoryHandle(handle),
   importFilesToWorkspace: (files: File[], targetDir?: string) =>
-    webFs.importFilesToWorkspace(files, targetDir),
-  checkWatchedFiles: () => webFs.checkWatchedFiles(),
+    workspaceManager.importFilesToWorkspace(files, targetDir),
+  checkWatchedFiles: () => workspaceManager.checkWatchedFiles(),
   exportBinaryFile: (defaultName: string, bytes: Uint8Array, opts?: webFs.ExportFileOptions) =>
     webFs.exportBinaryFile(defaultName, bytes, opts),
 
@@ -293,11 +307,11 @@ export const bridge = {
   },
 
   async pickFolder(): Promise<string | null> {
-    return webFs.pickWorkspaceFolder();
+    return workspaceManager.pickLocalFolder();
   },
 
   async readTextFile(path: string, opts?: { smallOnly?: boolean }): Promise<ReadFileResp> {
-    return checkedFile(await webFs.readTextFile(path, opts), opts?.smallOnly);
+    return checkedFile(await workspaceManager.readTextFile(path, opts), opts?.smallOnly);
   },
 
   async writeTextFile(
@@ -312,44 +326,44 @@ export const bridge = {
     } = {},
   ): Promise<WriteFileResp> {
     const diskBytes = outputBytes(content, eol);
-    const res = await webFs.writeTextFile(path, content, eol, opts);
+    const res = await workspaceManager.writeTextFile(path, content, eol, opts);
     return { ...res, diskBytes: res.diskBytes ?? diskBytes };
   },
 
   async watchFile(path: string): Promise<void> {
-    webFs.watchFile(path);
+    workspaceManager.watchFile(path);
   },
 
   async unwatchFile(path: string): Promise<void> {
-    webFs.unwatchFile(path);
+    workspaceManager.unwatchFile(path);
   },
 
   async onExternalFileChanged(cb: (ev: ExternalFileChangeEvent) => void): Promise<() => void> {
-    return webFs.onExternalFileChanged(cb);
+    return workspaceManager.onExternalFileChanged(cb);
   },
 
   async listDir(dir: string): Promise<ListDirResp> {
-    return webFs.listDir(dir);
+    return workspaceManager.listDir(dir);
   },
 
   async createFile(dir: string, name: string): Promise<string> {
-    return webFs.createFile(dir, name);
+    return workspaceManager.createFile(dir, name);
   },
 
   async createDir(dir: string, name: string): Promise<string> {
-    return webFs.createDir(dir, name);
+    return workspaceManager.createDir(dir, name);
   },
 
   async renameItem(from: string, newName: string): Promise<string> {
-    return webFs.renameItem(from, newName);
+    return workspaceManager.renameItem(from, newName);
   },
 
   async deleteItem(path: string): Promise<void> {
-    return webFs.deleteItem(path);
+    return workspaceManager.deleteItem(path);
   },
 
   async searchWorkspace(root: string, query: string, limit = 150): Promise<SearchHit[]> {
-    return webFs.searchWorkspace(root, query, limit);
+    return workspaceManager.searchWorkspace(root, query, limit);
   },
 
   async saveAsset(
@@ -358,19 +372,19 @@ export const bridge = {
     bytes: Uint8Array,
     opts: Pick<AppSettings, "assetDirMode" | "assetDirName"> = {},
   ): Promise<string> {
-    return webFs.saveAsset(docPath, fileName, bytes, opts);
+    return workspaceManager.saveAsset(docPath, fileName, bytes, opts);
   },
 
   async readImageBase64(path: string): Promise<{ mime: string; base64: string }> {
-    return webFs.readImageBase64(path);
+    return workspaceManager.readImageBase64(path);
   },
 
   async historyList(docPath: string): Promise<HistorySnapMeta[]> {
-    return webFs.historyList(docPath);
+    return workspaceManager.historyList(docPath);
   },
 
   async historyRead(docPath: string, ts: number): Promise<string> {
-    return webFs.historyRead(docPath, ts);
+    return workspaceManager.historyRead(docPath, ts);
   },
 
   async historySnap(
@@ -378,11 +392,11 @@ export const bridge = {
     content: string,
     kind?: "doc" | "backup",
   ): Promise<"saved" | "unchanged"> {
-    return webFs.historySnap(docPath, content, kind);
+    return workspaceManager.historySnap(docPath, content, kind);
   },
 
   async historyClear(docPath: string): Promise<void> {
-    return webFs.historyClear(docPath);
+    return workspaceManager.historyClear(docPath);
   },
 
   async draftSave(

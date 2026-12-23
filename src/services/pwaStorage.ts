@@ -1,13 +1,29 @@
-// PWA IndexedDB 持久层：保存工作区句柄、版本时光机快照与崩溃草稿
+// PWA IndexedDB 持久层：保存工作区句柄/配置、版本时光机快照与崩溃草稿
 // 在无 IndexedDB 环境（如 jsdom 单测）下自动退化为内存存储
 
-export interface WorkspaceRecord {
+import type { GitHubWorkspaceConfig } from "./workspaceProvider";
+
+export type { GitHubWorkspaceConfig };
+
+export interface LocalWorkspaceRecord {
   id: string;
+  kind?: "local";
   name: string;
   rootPath: string;
   handle: FileSystemDirectoryHandle;
   updatedAt: number;
 }
+
+export interface GitHubWorkspaceRecord {
+  id: string;
+  kind: "github";
+  name: string;
+  rootPath: string;
+  github: GitHubWorkspaceConfig;
+  updatedAt: number;
+}
+
+export type WorkspaceRecord = LocalWorkspaceRecord | GitHubWorkspaceRecord;
 
 export interface HistorySnapRecord {
   id?: number;

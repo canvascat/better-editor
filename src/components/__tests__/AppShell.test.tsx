@@ -209,7 +209,7 @@ describe("App single-root shell", () => {
       });
     });
 
-    // 未打开工作区：打开菜单后应有「打开文件夹…」，无「关闭工作区」和「打开文件…」
+    // 未打开工作区：打开菜单后应有「打开文件夹…」「连接云端仓库…」，无「关闭工作区」和「打开文件…」
     const switcher = document.getElementById("btn-workspace-switcher")!;
     flushReactUpdate(() => {
       switcher.click();
@@ -219,6 +219,7 @@ describe("App single-root shell", () => {
     expect(emptyMenu).not.toBeNull();
     expect(emptyMenu.textContent).toContain("最近工作区");
     expect(emptyMenu.textContent).toContain("打开文件夹…");
+    expect(emptyMenu.textContent).toContain("连接云端仓库…");
     expect(emptyMenu.textContent).not.toMatch(/打开文件(?!夹)/);
     expect(document.getElementById("btn-close-folder")).toBeNull();
 
@@ -231,8 +232,8 @@ describe("App single-root shell", () => {
     flushReactUpdate(() => {
       setWorkspaceRoot("/obsidian", "ws-1");
       setRecentWorkspaces([
-        { id: "ws-1", name: "obsidian", rootPath: "/obsidian", updatedAt: 200 },
-        { id: "ws-2", name: "notes", rootPath: "/notes", updatedAt: 100 },
+        { id: "ws-1", kind: "local", name: "obsidian", rootPath: "/obsidian", updatedAt: 200 },
+        { id: "ws-2", kind: "local", name: "notes", rootPath: "/notes", updatedAt: 100 },
       ]);
     });
     expect(document.getElementById("workspace-dir")?.textContent).toBe("obsidian");
@@ -268,6 +269,33 @@ describe("App single-root shell", () => {
       document.getElementById("btn-close-folder")!.click();
     });
     expect(onCloseFolder).toHaveBeenCalledOnce();
+
+    // 云端只读工作区展示只读标签并禁用文件树右键菜单
+    const onOpenCloudWorkspace = vi.fn();
+    flushReactUpdate(() => {
+      setAppShellHandlers({ onOpenCloudWorkspace });
+      setWorkspaceRoot("/cloud-notes", {
+        id: "gh:bob/cloud-notes@main",
+        kind: "github",
+        readOnly: true,
+        subtitle: "bob/cloud-notes · main",
+      });
+    });
+    expect(document.getElementById("workspace-readonly-badge")?.textContent).toBe("只读");
+
+    flushReactUpdate(() => {
+      switcher.click();
+    });
+    flushReactUpdate(() => {
+      document.getElementById("btn-open-cloud")!.click();
+    });
+    expect(onOpenCloudWorkspace).toHaveBeenCalledOnce();
+
+    const paneFiles = document.getElementById("pane-files")!;
+    flushReactUpdate(() => {
+      paneFiles.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    expect(document.getElementById("tree-context-menu")).toBeNull();
   });
 
   it("restores rich-text and preview defaults overridden by Tailwind Preflight", () => {

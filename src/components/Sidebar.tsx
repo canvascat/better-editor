@@ -59,6 +59,7 @@ const FileTreePaneContent = memo(function FileTreePaneContent() {
 
 function FileTreePane() {
   const workspaceDir = useWorkspaceStore((s) => s.workspaceDir);
+  const workspaceReadOnly = useWorkspaceStore((s) => s.workspaceReadOnly);
   const treeMenu = useDialogStore((s) => s.treeMenu);
   const hasItem = Boolean(treeMenu.itemPath && treeMenu.itemKind);
 
@@ -69,12 +70,12 @@ function FileTreePane() {
         else resetTreeContextMenuState();
       }}
     >
-      <ContextMenuTrigger asChild disabled={!workspaceDir}>
+      <ContextMenuTrigger asChild disabled={!workspaceDir || workspaceReadOnly}>
         <section
           id="pane-files"
           className="spane flex min-h-0 flex-1 flex-col overflow-y-auto"
           onContextMenu={(e) => {
-            if (!workspaceDir) return;
+            if (!workspaceDir || workspaceReadOnly) return;
             if ((e.target as HTMLElement | null)?.closest("#file-tree li[data-path]")) return;
             prepareTreeContextMenu(workspaceDir, null, null);
           }}

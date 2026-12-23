@@ -1,3 +1,4 @@
+import type { ActiveWorkspaceMeta } from "@/services/bridge";
 import { createStore } from "@/store/createStore";
 import { useStore } from "@/store/useStore";
 
@@ -8,6 +9,8 @@ export interface AppShellHandlers {
   onExternalDiff: () => void;
   onExternalIgnore: () => void;
   onPickFolder: () => void;
+  onOpenCloudWorkspace: () => void;
+  onCloudWorkspaceConnected: (meta: ActiveWorkspaceMeta) => void;
   onCloseFolder: () => void;
   onOpenRecentWorkspace: (id: string) => void;
   onRemoveRecentWorkspace: (id: string) => void;
@@ -24,6 +27,8 @@ function createDefaultHandlers(): AppShellHandlers {
     onExternalDiff: noop,
     onExternalIgnore: noop,
     onPickFolder: noop,
+    onOpenCloudWorkspace: noop,
+    onCloudWorkspaceConnected: noop,
     onCloseFolder: noop,
     onOpenRecentWorkspace: noop,
     onRemoveRecentWorkspace: noop,

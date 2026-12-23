@@ -1,3 +1,4 @@
+import { CloudWorkspaceDialog } from "./CloudWorkspaceDialog";
 import { CommandPalette } from "./CommandPalette";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ConflictDialog } from "./ConflictDialog";
@@ -12,6 +13,7 @@ export function AppDialogs() {
   return (
     <>
       <CommandPalette />
+      <CloudWorkspaceDialog />
       <PublishDialog />
       <SettingsDialog />
       <HistoryDialog />

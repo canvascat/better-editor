@@ -118,6 +118,21 @@ export function setAutoSave(on: boolean) {
   d().onAutoSaveChange();
 }
 
+export function setCloudAutoSave(on: boolean) {
+  if (wasSettingsLoadFailed()) {
+    d().showToast("设置读取失败，本次已暂停自动保存");
+    return;
+  }
+  flushIfOpen(() => savePreference({ cloudAutoSave: on }));
+  d().onAutoSaveChange();
+}
+
+export function setCloudAutoSaveIntervalSec(sec: number) {
+  const clamped = Math.min(600, Math.max(15, Math.round(sec) || 60));
+  flushIfOpen(() => savePreference({ cloudAutoSaveIntervalSec: clamped }));
+  d().onAutoSaveChange();
+}
+
 export function assetDirectoryError(raw: string): string {
   const name = raw.trim();
   // 拦截文件夹名中的路径符号与控制字符

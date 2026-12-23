@@ -231,6 +231,28 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     expect(settingsStore.getState().settings.assetDirName).toBe("images");
   });
 
+  it("toggles cloud auto-save (off by default) and updates interval", async () => {
+    setupSettings();
+    await openSettingsDialog("writing");
+
+    const cloudToggle = document.getElementById("set-cloud-auto-save") as HTMLInputElement;
+    const intervalRow = document.getElementById("set-cloud-auto-save-row")!;
+    expect(cloudToggle.checked).toBe(false);
+    expect(intervalRow.classList.contains("hidden")).toBe(true);
+
+    cloudToggle.checked = true;
+    cloudToggle.dispatchEvent(new Event("change"));
+    expect(settingsStore.getState().settings.cloudAutoSave).toBe(true);
+    expect(intervalRow.classList.contains("hidden")).toBe(false);
+
+    const intervalSel = document.getElementById(
+      "set-cloud-auto-save-interval",
+    ) as HTMLSelectElement;
+    intervalSel.value = "120";
+    intervalSel.dispatchEvent(new Event("change"));
+    expect(settingsStore.getState().settings.cloudAutoSaveIntervalSec).toBe(120);
+  });
+
   it("shows focus/typewriter modes and width presets in SettingsDialog and keeps removed toggles absent", async () => {
     const { onFocusModeChange, onTypewriterModeChange, applyEditorWidth } = setupSettings();
     await openSettingsDialog("appearance");
