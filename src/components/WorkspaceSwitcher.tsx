@@ -212,7 +212,7 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
           <Button
             id="btn-open-folder"
             variant="ghost"
-            className="w-full justify-start"
+            className="w-full justify-start text-left"
             aria-label="打开本地文件夹"
             title="打开本地文件夹 (Ctrl+O / Alt+O)"
             onClick={() => {
@@ -230,7 +230,7 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
           <Button
             id="btn-open-cloud"
             variant="ghost"
-            className="w-full justify-start"
+            className="w-full justify-start text-left"
             aria-label="连接云端仓库"
             title="连接 GitHub 等云端笔记仓库"
             onClick={() => {
@@ -246,7 +246,7 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
             <Button
               id="btn-close-folder"
               variant="ghost"
-              className="w-full justify-start"
+              className="w-full justify-start text-left"
               aria-label="关闭当前文件夹"
               title="关闭当前文件夹"
               onClick={() => {

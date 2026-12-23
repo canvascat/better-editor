@@ -224,6 +224,10 @@ describe("App single-root shell", () => {
     expect(emptyMenu.textContent).not.toMatch(/打开文件(?!夹)/);
     expect(document.getElementById("btn-close-folder")).toBeNull();
 
+    // 菜单操作项文字应左对齐
+    expect(document.getElementById("btn-open-folder")!.classList.contains("text-left")).toBe(true);
+    expect(document.getElementById("btn-open-cloud")!.classList.contains("text-left")).toBe(true);
+
     flushReactUpdate(() => {
       document.getElementById("btn-open-folder")!.click();
     });
@@ -245,6 +249,7 @@ describe("App single-root shell", () => {
     const menu = document.getElementById("workspace-switcher-menu")!;
     expect(menu.textContent).toContain("关闭工作区");
     expect(menu.textContent).not.toMatch(/打开文件(?!夹)/);
+    expect(document.getElementById("btn-close-folder")!.classList.contains("text-left")).toBe(true);
     const openShortcutKbd = menu.querySelector<HTMLElement>("#btn-open-folder kbd");
     expect(openShortcutKbd).not.toBeNull();
     expect(openShortcutKbd?.classList.contains("font-kbd")).toBe(true);
