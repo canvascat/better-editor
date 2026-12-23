@@ -42,21 +42,14 @@ jobs:
           VITE_BASE: /blue-editor/
         run: vp run build
 
-  deploy:
-    name: 部署到 GitHub Pages
+  build-pages:
+    name: 构建 Pages 产物
     needs: verify
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: write
-      id-token: write
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
@@ -81,6 +74,21 @@ jobs:
         with:
           path: dist
 
+  deploy:
+    name: 发布到 GitHub Pages
+    needs: build-pages
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: 发布到 GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
