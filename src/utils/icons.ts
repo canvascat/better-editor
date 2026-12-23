@@ -3,70 +3,73 @@
  */
 
 export type IconName =
-  | 'sidebar'
-  | 'plus'
-  | 'close'
-  | 'command'
-  | 'split'
-  | 'code'
-  | 'publish'
-  | 'settings'
-  | 'help'
-  | 'sun'
-  | 'moon'
-  | 'system'
-  | 'palette'
-  | 'folder'
-  | 'folderOpen'
-  | 'file'
-  | 'chevronRight'
-  | 'chevronDown'
-  | 'search'
-  | 'h1'
-  | 'h2'
-  | 'h3'
-  | 'table'
-  | 'callout'
-  | 'task'
-  | 'quote'
-  | 'math'
-  | 'hr'
-  | 'bold'
-  | 'italic'
-  | 'strike'
-  | 'link'
-  | 'card'
-  | 'copy'
-  | 'check'
-  | 'trash'
-  | 'rowAbove'
-  | 'rowBelow'
-  | 'colLeft'
-  | 'colRight'
-  | 'delRow'
-  | 'delCol'
-  | 'alignLeft'
-  | 'alignCenter'
-  | 'alignRight'
-  | 'winMin'
-  | 'winMax'
-  | 'winRestore'
-  | 'winClose'
-  | 'typography'
-  | 'focus'
-  | 'typewriter'
-  | 'history'
-  | 'layout'
-  | 'image'
-  | 'keyboard'
-  | 'mobile'
-  | 'desktop'
-  | 'refresh'
-  | 'external'
-  | 'star'
-  | 'edit'
-  | 'folderPlus'
-  | 'filePlus';
+  | "sidebar"
+  | "plus"
+  | "close"
+  | "command"
+  | "split"
+  | "code"
+  | "publish"
+  | "settings"
+  | "help"
+  | "sun"
+  | "moon"
+  | "system"
+  | "palette"
+  | "folder"
+  | "folderOpen"
+  | "file"
+  | "chevronRight"
+  | "chevronDown"
+  | "search"
+  | "h1"
+  | "h2"
+  | "h3"
+  | "table"
+  | "callout"
+  | "task"
+  | "quote"
+  | "math"
+  | "hr"
+  | "bold"
+  | "italic"
+  | "strike"
+  | "link"
+  | "card"
+  | "copy"
+  | "check"
+  | "trash"
+  | "rowAbove"
+  | "rowBelow"
+  | "colLeft"
+  | "colRight"
+  | "delRow"
+  | "delCol"
+  | "alignLeft"
+  | "alignCenter"
+  | "alignRight"
+  | "winMin"
+  | "winMax"
+  | "winRestore"
+  | "winClose"
+  | "typography"
+  | "focus"
+  | "typewriter"
+  | "history"
+  | "layout"
+  | "image"
+  | "keyboard"
+  | "mobile"
+  | "desktop"
+  | "refresh"
+  | "external"
+  | "star"
+  | "edit"
+  | "folderPlus"
+  | "filePlus"
+  | "fitWidth"
+  | "zoomOut"
+  | "zoomIn";
 
 interface IconDef {
   body: string;
@@ -178,6 +181,15 @@ const ICON_DEFS: Record<IconName, IconDef> = {
   copy: {
     body: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   },
+  fitWidth: {
+    body: '<path d="M4 9V6a2 2 0 0 1 2-2h3"/><path d="M15 4h3a2 2 0 0 1 2 2v3"/><path d="M20 15v3a2 2 0 0 1-2 2h-3"/><path d="M9 20H6a2 2 0 0 1-2-2v-3"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
+  },
+  zoomOut: {
+    body: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8 11h6"/>',
+  },
+  zoomIn: {
+    body: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v6"/><path d="M8 11h6"/>',
+  },
   check: {
     body: '<path d="m5 12.5 4.5 4.5L19 7"/>',
   },
@@ -212,23 +224,23 @@ const ICON_DEFS: Record<IconName, IconDef> = {
     body: '<path d="M4 6h16M10 12h10M6 18h14"/>',
   },
   winMin: {
-    viewBox: '0 0 16 16',
-    strokeWidth: '1.3',
+    viewBox: "0 0 16 16",
+    strokeWidth: "1.3",
     body: '<path d="M3 8h10"/>',
   },
   winMax: {
-    viewBox: '0 0 16 16',
-    strokeWidth: '1.3',
+    viewBox: "0 0 16 16",
+    strokeWidth: "1.3",
     body: '<rect x="3.5" y="3.5" width="9" height="9" rx="1"/>',
   },
   winRestore: {
-    viewBox: '0 0 16 16',
-    strokeWidth: '1.3',
+    viewBox: "0 0 16 16",
+    strokeWidth: "1.3",
     body: '<rect x="3.5" y="5.5" width="7" height="7" rx="1"/><path d="M5.5 5.5V4a1 1 0 0 1 1-1h5.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1H10.5"/>',
   },
   winClose: {
-    viewBox: '0 0 16 16',
-    strokeWidth: '1.3',
+    viewBox: "0 0 16 16",
+    strokeWidth: "1.3",
     body: '<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>',
   },
   typography: {
@@ -281,10 +293,10 @@ const ICON_DEFS: Record<IconName, IconDef> = {
 /**
  * 生成规范的内联 SVG 图标 HTML 字符串，继承当前文字颜色
  */
-export function iconSvg(name: IconName, size = 15, className = ''): string {
+export function iconSvg(name: IconName, size = 15, className = ""): string {
   const def = ICON_DEFS[name];
-  const cls = className ? `ui-ico ${className}` : 'ui-ico';
-  const viewBox = def.viewBox || '0 0 24 24';
-  const strokeWidth = def.strokeWidth || '1.75';
+  const cls = className ? `ui-ico ${className}` : "ui-ico";
+  const viewBox = def.viewBox || "0 0 24 24";
+  const strokeWidth = def.strokeWidth || "1.75";
   return `<svg class="${cls}" width="${size}" height="${size}" viewBox="${viewBox}" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${def.body}</svg>`;
 }
