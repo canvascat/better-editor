@@ -274,7 +274,7 @@ async function resolveOrCreateWorkspaceRecord(
 ): Promise<ActiveWorkspace> {
   const records = await storage.listWorkspaceRecords();
   for (const rec of records) {
-    if (rec.kind === "github") continue;
+    if (rec.kind && rec.kind !== "local") continue;
     try {
       if (await rec.handle.isSameEntry(handle)) {
         const updated: storage.LocalWorkspaceRecord = {
@@ -408,7 +408,9 @@ export async function openDroppedDirectoryHandle(
 export async function checkSavedWorkspace(): Promise<SavedWorkspaceCheck> {
   if (!isFsApiSupported()) return { status: "none" };
   const record = await storage.getLastWorkspaceRecord().catch(() => null);
-  if (!record || record.kind === "github" || !record.handle) return { status: "none" };
+  if (!record || (record.kind && record.kind !== "local") || !record.handle) {
+    return { status: "none" };
+  }
   const perm = await ensurePermission(record.handle, "readwrite", false);
   const ws: ActiveWorkspace = {
     id: record.id,
@@ -449,7 +451,7 @@ export async function listRecentWorkspaces(limit = 8): Promise<RecentWorkspaceIt
   const records = await storage.listWorkspaceRecords().catch(() => []);
   const out: RecentWorkspaceItem[] = [];
   for (const rec of records) {
-    if (rec.kind === "github") continue;
+    if (rec.kind && rec.kind !== "local") continue;
     const name = sanitizeRootName(rec.handle?.name || rec.name);
     out.push({
       id: rec.id,
@@ -466,7 +468,7 @@ export async function listRecentWorkspaces(limit = 8): Promise<RecentWorkspaceIt
 
 export async function openRecentWorkspace(id: string): Promise<string | null> {
   const record = await storage.getWorkspaceRecord(id).catch(() => null);
-  if (!record || record.kind === "github" || !record.handle) {
+  if (!record || (record.kind && record.kind !== "local") || !record.handle) {
     throw new Error("该历史工作区记录已失效");
   }
   const perm = await ensurePermission(record.handle, "readwrite", true);

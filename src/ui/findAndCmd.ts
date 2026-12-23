@@ -469,8 +469,8 @@ export function collectCommands(): CmdEntry[] {
     ...(d().openCloudWorkspace
       ? [
           {
-            title: "连接云端仓库 (GitHub)",
-            sub: "打开 GitHub 笔记仓库，支持只读模式与可选自动保存",
+            title: "连接云端仓库 (GitHub / Gitee / WebDAV)",
+            sub: "打开云端笔记仓库，支持只读模式与可选自动保存",
             run: () => d().openCloudWorkspace?.(),
           } satisfies CmdEntry,
         ]

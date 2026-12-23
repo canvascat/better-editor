@@ -1,6 +1,10 @@
 // 可扩展工作区提供者抽象层（本地目录 / GitHub / 后续可扩展 Gitee、WebDAV 等）
 
-export type WorkspaceKind = "local" | "github";
+export type WorkspaceKind = "local" | "github" | "gitee" | "webdav";
+
+export function isCloudWorkspaceKind(kind: WorkspaceKind | null | undefined): boolean {
+  return Boolean(kind && kind !== "local");
+}
 
 export interface ActiveWorkspaceMeta {
   id: string;
@@ -29,6 +33,24 @@ export interface GitHubWorkspaceConfig {
   token: string;
   readOnly: boolean;
   apiBase?: string;
+}
+
+export interface GiteeWorkspaceConfig {
+  owner: string;
+  repo: string;
+  branch: string;
+  subpath: string;
+  token: string;
+  readOnly: boolean;
+  apiBase?: string;
+}
+
+export interface WebDavWorkspaceConfig {
+  url: string;
+  username: string;
+  password: string;
+  readOnly: boolean;
+  label?: string;
 }
 
 export interface ProviderReadFileResp {

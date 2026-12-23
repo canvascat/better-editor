@@ -1,14 +1,18 @@
-// 统一工作区管理器：按 WorkspaceKind 分流到本地目录或云端提供者（GitHub 等）
+// 统一工作区管理器：按 WorkspaceKind 分流到本地目录或云端提供者（GitHub / Gitee / WebDAV 等）
 
+import * as giteeFs from "./giteeFs";
 import * as githubFs from "./githubFs";
 import * as storage from "./pwaStorage";
+import * as webdavFs from "./webdavFs";
 import * as webFs from "./webFs";
 import type {
   ActiveWorkspaceMeta,
+  GiteeWorkspaceConfig,
   GitHubWorkspaceConfig,
   ProviderExternalChangeEvent,
   ProviderSaveMode,
   RecentWorkspaceItem,
+  WebDavWorkspaceConfig,
   WorkspaceKind,
   WorkspaceProvider,
 } from "./workspaceProvider";
@@ -16,6 +20,8 @@ import type {
 const providers: Record<WorkspaceKind, WorkspaceProvider> = {
   local: webFs.localWorkspaceProvider,
   github: githubFs.githubWorkspaceProvider,
+  gitee: giteeFs.giteeWorkspaceProvider,
+  webdav: webdavFs.webdavWorkspaceProvider,
 };
 
 let activeProvider: WorkspaceProvider = providers.local;
@@ -68,24 +74,52 @@ export async function connectGitHubWorkspace(
   return meta;
 }
 
+export async function connectGiteeWorkspace(
+  config: GiteeWorkspaceConfig,
+): Promise<ActiveWorkspaceMeta> {
+  const prev = activeProvider;
+  const meta = await giteeFs.connectGiteeWorkspace(config);
+  if (prev !== providers.gitee) prev.deactivate();
+  activeProvider = providers.gitee;
+  pendingKind = null;
+  return meta;
+}
+
+export async function connectWebDavWorkspace(
+  config: WebDavWorkspaceConfig,
+): Promise<ActiveWorkspaceMeta> {
+  const prev = activeProvider;
+  const meta = await webdavFs.connectWebDavWorkspace(config);
+  if (prev !== providers.webdav) prev.deactivate();
+  activeProvider = providers.webdav;
+  pendingKind = null;
+  return meta;
+}
+
 export async function checkSavedWorkspace(): Promise<webFs.SavedWorkspaceCheck> {
   const record = await storage.getLastWorkspaceRecord().catch(() => null);
   if (!record) return { status: "none" };
   if (record.kind === "github") {
     const res = await githubFs.checkSavedGitHubWorkspace(record);
-    if (res.status === "granted") {
-      activateProvider("github");
-    } else if (res.status === "prompt") {
-      pendingKind = "github";
-    }
+    if (res.status === "granted") activateProvider("github");
+    else if (res.status === "prompt") pendingKind = "github";
+    return res;
+  }
+  if (record.kind === "gitee") {
+    const res = await giteeFs.checkSavedGiteeWorkspace(record);
+    if (res.status === "granted") activateProvider("gitee");
+    else if (res.status === "prompt") pendingKind = "gitee";
+    return res;
+  }
+  if (record.kind === "webdav") {
+    const res = await webdavFs.checkSavedWebDavWorkspace(record);
+    if (res.status === "granted") activateProvider("webdav");
+    else if (res.status === "prompt") pendingKind = "webdav";
     return res;
   }
   const res = await webFs.checkSavedWorkspace();
-  if (res.status === "granted") {
-    activateProvider("local");
-  } else if (res.status === "prompt") {
-    pendingKind = "local";
-  }
+  if (res.status === "granted") activateProvider("local");
+  else if (res.status === "prompt") pendingKind = "local";
   return res;
 }
 
@@ -93,6 +127,16 @@ export async function resumeSavedWorkspace(): Promise<string | null> {
   if (pendingKind === "github") {
     const root = await githubFs.resumeSavedGitHubWorkspace();
     if (root) activateProvider("github");
+    return root;
+  }
+  if (pendingKind === "gitee") {
+    const root = await giteeFs.resumeSavedGiteeWorkspace();
+    if (root) activateProvider("gitee");
+    return root;
+  }
+  if (pendingKind === "webdav") {
+    const root = await webdavFs.resumeSavedWebDavWorkspace();
+    if (root) activateProvider("webdav");
     return root;
   }
   const root = await webFs.resumeSavedWorkspace();
@@ -103,6 +147,8 @@ export async function resumeSavedWorkspace(): Promise<string | null> {
 export async function clearSavedWorkspaceSelection(): Promise<void> {
   pendingKind = null;
   githubFs.clearPendingGitHubWorkspace();
+  giteeFs.clearPendingGiteeWorkspace();
+  webdavFs.clearPendingWebDavWorkspace();
   await webFs.clearSavedWorkspaceSelection();
 }
 
@@ -120,6 +166,39 @@ export async function listRecentWorkspaces(limit = 10): Promise<RecentWorkspaceI
         rootPath: rec.rootPath,
         readOnly: Boolean(rec.github.readOnly || !rec.github.token.trim()),
         subtitle: `${rec.github.owner}/${rec.github.repo} · ${rec.github.branch}`,
+        updatedAt: rec.updatedAt,
+      };
+    }
+    if (rec.kind === "gitee") {
+      const repoPath = rec.gitee.subpath
+        ? `${rec.gitee.owner}/${rec.gitee.repo}/${rec.gitee.subpath}`
+        : `${rec.gitee.owner}/${rec.gitee.repo}`;
+      return {
+        id: rec.id,
+        kind: "gitee" as const,
+        name: repoPath,
+        rootPath: rec.rootPath,
+        readOnly: Boolean(rec.gitee.readOnly || !rec.gitee.token.trim()),
+        subtitle: `${rec.gitee.owner}/${rec.gitee.repo} · ${rec.gitee.branch}`,
+        updatedAt: rec.updatedAt,
+      };
+    }
+    if (rec.kind === "webdav") {
+      const name = webdavFs.makeWebDavDisplayName(rec.webdav);
+      let subtitle = rec.webdav.url;
+      try {
+        const u = new URL(rec.webdav.url);
+        subtitle = rec.webdav.username.trim() ? `${rec.webdav.username.trim()}@${u.host}` : u.host;
+      } catch {
+        // 保留原始 URL
+      }
+      return {
+        id: rec.id,
+        kind: "webdav" as const,
+        name,
+        rootPath: rec.rootPath,
+        readOnly: Boolean(rec.webdav.readOnly),
+        subtitle,
         updatedAt: rec.updatedAt,
       };
     }
@@ -145,6 +224,16 @@ export async function openRecentWorkspace(id: string): Promise<string | null> {
     activateProvider("github");
     return root;
   }
+  if (record.kind === "gitee") {
+    const root = await giteeFs.openRecentGiteeWorkspace(id);
+    activateProvider("gitee");
+    return root;
+  }
+  if (record.kind === "webdav") {
+    const root = await webdavFs.openRecentWebDavWorkspace(id);
+    activateProvider("webdav");
+    return root;
+  }
   if (!webFs.isFsApiSupported()) {
     throw new Error("当前浏览器不支持本地文件夹访问，请使用桌面版 Chrome 或 Edge");
   }
@@ -156,6 +245,8 @@ export async function openRecentWorkspace(id: string): Promise<string | null> {
 export async function removeRecentWorkspace(id: string): Promise<void> {
   if (webFs.getPendingWorkspace()?.id === id) webFs.clearPendingLocalWorkspace();
   githubFs.clearPendingGitHubWorkspace(id);
+  giteeFs.clearPendingGiteeWorkspace(id);
+  webdavFs.clearPendingWebDavWorkspace(id);
   await storage.deleteWorkspaceRecord(id).catch(() => {});
 }
 
@@ -195,11 +286,9 @@ export const importFilesToWorkspace = (files: File[], targetDir?: string) =>
 export const watchFile = (path: string) => activeProvider.watchFile(path);
 export const unwatchFile = (path: string) => activeProvider.unwatchFile(path);
 export const onExternalFileChanged = (cb: (ev: ProviderExternalChangeEvent) => void) => {
-  const unsubLocal = providers.local.onExternalFileChanged(cb);
-  const unsubGithub = providers.github.onExternalFileChanged(cb);
+  const unsubs = Object.values(providers).map((p) => p.onExternalFileChanged(cb));
   return () => {
-    unsubLocal();
-    unsubGithub();
+    for (const unsub of unsubs) unsub();
   };
 };
 export const checkWatchedFiles = () => activeProvider.checkWatchedFiles();

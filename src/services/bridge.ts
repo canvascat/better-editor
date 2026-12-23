@@ -14,10 +14,13 @@ export type {
   PendingWorkspaceInfo,
   SavedWorkspaceCheck,
 } from "./webFs";
+export { isCloudWorkspaceKind } from "./workspaceProvider";
 export type {
   ActiveWorkspaceMeta,
+  GiteeWorkspaceConfig,
   GitHubWorkspaceConfig,
   RecentWorkspaceItem,
+  WebDavWorkspaceConfig,
   WorkspaceKind,
 } from "./workspaceProvider";
 
@@ -284,6 +287,10 @@ export const bridge = {
   removeRecentWorkspace: (id: string) => workspaceManager.removeRecentWorkspace(id),
   connectGitHubWorkspace: (config: import("./workspaceProvider").GitHubWorkspaceConfig) =>
     workspaceManager.connectGitHubWorkspace(config),
+  connectGiteeWorkspace: (config: import("./workspaceProvider").GiteeWorkspaceConfig) =>
+    workspaceManager.connectGiteeWorkspace(config),
+  connectWebDavWorkspace: (config: import("./workspaceProvider").WebDavWorkspaceConfig) =>
+    workspaceManager.connectWebDavWorkspace(config),
   getActiveWorkspace: () => workspaceManager.getActiveWorkspace(),
   getActiveWorkspaceKind: () => workspaceManager.getActiveWorkspaceKind(),
   isWorkspaceReadOnly: () => workspaceManager.isWorkspaceReadOnly(),

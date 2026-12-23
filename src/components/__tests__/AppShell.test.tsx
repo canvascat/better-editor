@@ -4,6 +4,7 @@ import {
   appendTabRecord,
   dialogStore,
   setActiveTabId,
+  setCloudWorkspaceOpen,
   setRecentWorkspaces,
   setWorkspaceRoot,
   tabsStore,
@@ -282,7 +283,7 @@ describe("App single-root shell", () => {
           rootPath: "/cloud-notes",
           readOnly: true,
           subtitle: "bob/cloud-notes · main",
-          updatedAt: 300,
+          updatedAt: 400,
         },
         {
           id: "gh:carol/wiki@main",
@@ -291,7 +292,25 @@ describe("App single-root shell", () => {
           rootPath: "/wiki_docs",
           readOnly: false,
           subtitle: "carol/wiki · main",
+          updatedAt: 300,
+        },
+        {
+          id: "gitee:dave/notes@master",
+          kind: "gitee",
+          name: "dave/notes",
+          rootPath: "/notes",
+          readOnly: false,
+          subtitle: "dave/notes · master",
           updatedAt: 200,
+        },
+        {
+          id: "webdav:https://dav.example.com/notes",
+          kind: "webdav",
+          name: "坚果云笔记",
+          rootPath: "/dav",
+          readOnly: true,
+          subtitle: "alice@dav.example.com",
+          updatedAt: 150,
         },
         {
           id: "ws-local",
@@ -327,6 +346,14 @@ describe("App single-root shell", () => {
     expect(otherCloudItem.textContent).toContain("carol/wiki/docs");
     expect(otherCloudItem.querySelector('[data-ws-icon="github"]')).not.toBeNull();
 
+    const giteeItem = cloudMenu.querySelector('[data-recent-ws="gitee:dave/notes@master"]')!;
+    expect(giteeItem.querySelector('[data-ws-icon="gitee"]')).not.toBeNull();
+
+    const webdavItem = cloudMenu.querySelector(
+      '[data-recent-ws="webdav:https://dav.example.com/notes"]',
+    )!;
+    expect(webdavItem.querySelector('[data-ws-icon="webdav"]')).not.toBeNull();
+
     const localItem = cloudMenu.querySelector('[data-recent-ws="ws-local"]')!;
     expect(localItem.querySelector('[data-ws-icon="local"]')).not.toBeNull();
 
@@ -340,6 +367,43 @@ describe("App single-root shell", () => {
       paneFiles.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     });
     expect(document.getElementById("tree-context-menu")).toBeNull();
+  });
+
+  it("switches CloudWorkspaceDialog between GitHub, Gitee, and WebDAV forms", () => {
+    mountApp();
+    flushReactUpdate(() => {
+      setCloudWorkspaceOpen(true);
+    });
+
+    const dlg = document.getElementById("cloud-workspace-dialog")!;
+    expect(dlg).not.toBeNull();
+    expect(document.getElementById("gh-repo-input")).not.toBeNull();
+    expect(document.getElementById("gh-token-help-link")?.getAttribute("href")).toContain(
+      "github.com",
+    );
+
+    // 切换至 Gitee
+    flushReactUpdate(() => {
+      dlg.querySelector<HTMLButtonElement>('[data-cloud-provider="gitee"]')!.click();
+    });
+    expect(document.getElementById("gh-repo-input")).not.toBeNull();
+    expect(document.getElementById("gh-token-help-link")?.getAttribute("href")).toContain(
+      "gitee.com",
+    );
+
+    // 切换至 WebDAV
+    flushReactUpdate(() => {
+      dlg.querySelector<HTMLButtonElement>('[data-cloud-provider="webdav"]')!.click();
+    });
+    expect(document.getElementById("webdav-url-input")).not.toBeNull();
+    expect(document.getElementById("webdav-user-input")).not.toBeNull();
+    expect(document.getElementById("webdav-pass-input")).not.toBeNull();
+    expect(document.getElementById("webdav-readonly-toggle")).not.toBeNull();
+    expect(document.getElementById("gh-repo-input")).toBeNull();
+
+    flushReactUpdate(() => {
+      setCloudWorkspaceOpen(false);
+    });
   });
 
   it("restores rich-text and preview defaults overridden by Tailwind Preflight", () => {

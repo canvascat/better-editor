@@ -1,9 +1,13 @@
 // PWA IndexedDB 持久层：保存工作区句柄/配置、版本时光机快照与崩溃草稿
 // 在无 IndexedDB 环境（如 jsdom 单测）下自动退化为内存存储
 
-import type { GitHubWorkspaceConfig } from "./workspaceProvider";
+import type {
+  GiteeWorkspaceConfig,
+  GitHubWorkspaceConfig,
+  WebDavWorkspaceConfig,
+} from "./workspaceProvider";
 
-export type { GitHubWorkspaceConfig };
+export type { GiteeWorkspaceConfig, GitHubWorkspaceConfig, WebDavWorkspaceConfig };
 
 export interface LocalWorkspaceRecord {
   id: string;
@@ -23,7 +27,29 @@ export interface GitHubWorkspaceRecord {
   updatedAt: number;
 }
 
-export type WorkspaceRecord = LocalWorkspaceRecord | GitHubWorkspaceRecord;
+export interface GiteeWorkspaceRecord {
+  id: string;
+  kind: "gitee";
+  name: string;
+  rootPath: string;
+  gitee: GiteeWorkspaceConfig;
+  updatedAt: number;
+}
+
+export interface WebDavWorkspaceRecord {
+  id: string;
+  kind: "webdav";
+  name: string;
+  rootPath: string;
+  webdav: WebDavWorkspaceConfig;
+  updatedAt: number;
+}
+
+export type WorkspaceRecord =
+  | LocalWorkspaceRecord
+  | GitHubWorkspaceRecord
+  | GiteeWorkspaceRecord
+  | WebDavWorkspaceRecord;
 
 export interface HistorySnapRecord {
   id?: number;

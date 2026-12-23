@@ -1,7 +1,7 @@
-import { Folder } from "lucide-react";
+import { Folder, Server } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { WorkspaceKind } from "@/services/bridge";
-import { SimpleIconsGithub } from "./BrandIcons";
+import { SimpleIconsGitee, SimpleIconsGithub } from "./BrandIcons";
 
 export function WorkspaceKindIcon({
   kind,
@@ -15,6 +15,24 @@ export function WorkspaceKindIcon({
       <SimpleIconsGithub
         data-ws-icon="github"
         className={cn("size-3.5 shrink-0 text-[var(--ui-text2)]", className)}
+      />
+    );
+  }
+  if (kind === "gitee") {
+    return (
+      <SimpleIconsGitee
+        data-ws-icon="gitee"
+        className={cn("size-3.5 shrink-0 text-[var(--ui-text2)]", className)}
+      />
+    );
+  }
+  if (kind === "webdav") {
+    return (
+      <Server
+        data-ws-icon="webdav"
+        className={cn("size-3.5 shrink-0 text-[var(--ui-text2)]", className)}
+        strokeWidth={1.75}
+        aria-hidden="true"
       />
     );
   }

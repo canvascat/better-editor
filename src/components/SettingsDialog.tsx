@@ -247,8 +247,8 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
   {
     id: "cloud-auto-save",
     title: "云端仓库自动保存",
-    description: "默认手动 Ctrl+S 提交，开启后可按设定间隔自动推送到 GitHub",
-    keywords: "云端 github 自动 保存 提交 推送 间隔 cloud auto save",
+    description: "默认手动 Ctrl+S 提交，开启后可按设定间隔自动推送到 GitHub / Gitee / WebDAV",
+    keywords: "云端 github gitee webdav 自动 保存 提交 推送 间隔 cloud auto save",
     tab: "writing",
     elementId: "set-cloud-auto-save",
   },

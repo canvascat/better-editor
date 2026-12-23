@@ -26,6 +26,7 @@ import { createBlueEditor } from "./editor/createEditor";
 import { refreshLineBreakDisplay } from "./editor/extensions";
 import {
   bridge,
+  isCloudWorkspaceKind,
   isMac,
   isWindows,
   resolveImageDisplaySrc,
@@ -1990,7 +1991,7 @@ function stopAuto(tab: DocTab) {
 
 function canAutoSave(tab: DocTab) {
   if (bridge.isWorkspaceReadOnly()) return false;
-  const isCloud = bridge.getActiveWorkspaceKind() === "github";
+  const isCloud = isCloudWorkspaceKind(bridge.getActiveWorkspaceKind());
   const autoSaveEnabled = isCloud
     ? getSettings().cloudAutoSave === true
     : getSettings().autoSave !== false;
@@ -2015,7 +2016,7 @@ function canAutoSave(tab: DocTab) {
 }
 
 function getAutoSaveDelayMs(): number {
-  if (bridge.getActiveWorkspaceKind() === "github") {
+  if (isCloudWorkspaceKind(bridge.getActiveWorkspaceKind())) {
     const sec = getSettings().cloudAutoSaveIntervalSec ?? 60;
     return Math.min(600, Math.max(15, sec)) * 1000;
   }
