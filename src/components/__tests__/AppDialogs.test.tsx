@@ -135,6 +135,19 @@ describe("Phase 2 React + shadcn/ui dialogs & banner", () => {
     unmount = mountReactIsland(root, <AppDialogs />);
     openHelpDialog();
 
+    const tablist = document.querySelector('[role="tablist"][aria-orientation="vertical"]');
+    expect(tablist).not.toBeNull();
+    expect(tablist?.querySelectorAll(".htab")).toHaveLength(4);
+    expect(document.getElementById("help-star")).not.toBeNull();
+    expect(document.getElementById("help-share")).not.toBeNull();
+
+    // 切换分类
+    flushReactUpdate(() => {
+      document.querySelector<HTMLButtonElement>('.htab[data-help="publish"]')!.click();
+    });
+    expect(document.getElementById("help-pane-publish")?.classList.contains("hidden")).toBe(false);
+    expect(document.getElementById("help-pane-write")?.classList.contains("hidden")).toBe(true);
+
     const setNativeValue = (input: HTMLInputElement, value: string) => {
       // oxlint-disable-next-line typescript/unbound-method
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -147,6 +160,15 @@ describe("Phase 2 React + shadcn/ui dialogs & banner", () => {
       setNativeValue(filter, "不存在的关键词xyz");
     });
     expect(document.getElementById("help-empty")?.classList.contains("hidden")).toBe(false);
+
+    // 按 Escape 有搜索词时仅清空搜索，不关闭弹窗
+    flushReactUpdate(() => {
+      filter.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(filter.value).toBe("");
+    expect(document.getElementById("help-dialog")).not.toBeNull();
 
     flushReactUpdate(() => {
       setNativeValue(filter, "源码视图");
