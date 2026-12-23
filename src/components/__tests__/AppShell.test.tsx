@@ -377,6 +377,9 @@ describe("App single-root shell", () => {
 
     const dlg = document.getElementById("cloud-workspace-dialog")!;
     expect(dlg).not.toBeNull();
+    const tablist = dlg.querySelector('[role="tablist"][aria-orientation="vertical"]');
+    expect(tablist).not.toBeNull();
+    expect(tablist?.querySelectorAll("[data-cloud-provider]")).toHaveLength(3);
     expect(document.getElementById("gh-repo-input")).not.toBeNull();
     expect(document.getElementById("gh-token-help-link")?.getAttribute("href")).toContain(
       "github.com",
