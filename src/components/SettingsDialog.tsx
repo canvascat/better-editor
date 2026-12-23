@@ -7,7 +7,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { ChevronRight, Contrast, Info, Search, SlidersHorizontal, Star, X } from "lucide-react";
+import {
+  ChevronRight,
+  Contrast,
+  Info,
+  Loader2,
+  Search,
+  SlidersHorizontal,
+  Star,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -65,7 +74,7 @@ import {
   setPreferredSkin,
 } from "@/ui/skinEngine";
 import type { SettingsTab } from "@/ui/types";
-import { fmtVer } from "@/ui/updateDialog";
+import { fmtVer, triggerApplyPwaUpdate } from "@/ui/updateDialog";
 
 interface SettingsNavItem {
   id: SettingsTab;
@@ -459,6 +468,7 @@ function SettingsDialogBody({
   const editorLineHeight = useSettingsStore((s) => s.editorLineHeight);
   const editorWidth = useSettingsStore((s) => s.editorWidth);
   const editorFullWidth = useSettingsStore((s) => s.editorFullWidth);
+  const update = useDialogStore((s) => s.update);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const foldRef = useRef<HTMLDetailsElement | null>(null);
@@ -1317,32 +1327,70 @@ function SettingsDialogBody({
               <SettingsGroupCard title="应用与更新" titleId="set-sec-about-update">
                 <SettingsRow
                   title={
-                    <span className="inline-flex items-baseline gap-1.5">
-                      <span>版本</span>
-                      <strong
-                        id="set-version"
-                        className="font-medium tabular-nums text-[var(--ui-text2)]"
-                      >
-                        {dialog.appVersion ? fmtVer(dialog.appVersion) : "—"}
-                      </strong>
+                    <span className="inline-flex items-center gap-2">
+                      <span>
+                        版本{" "}
+                        <strong
+                          id="set-version"
+                          className="font-medium tabular-nums text-[var(--ui-text2)]"
+                        >
+                          {dialog.appVersion ? fmtVer(dialog.appVersion) : "—"}
+                        </strong>
+                      </span>
+                      <span className="rounded-md bg-[var(--ui-hover)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--ui-muted)]">
+                        离线 PWA
+                      </span>
                     </span>
                   }
+                  description={
+                    <span
+                      className={cn(
+                        !update.checking && update.info?.hasUpdate && "text-[var(--ui-accent)]",
+                      )}
+                    >
+                      {update.checking
+                        ? "正在核对最新离线版本…"
+                        : (update.info?.message ?? "离线缓存就绪，可随时检查在线更新。")}
+                    </span>
+                  }
+                  descriptionId="set-update-status"
                 >
-                  <Button
-                    id="btn-check-update"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleCheckUpdateClick}
-                  >
-                    立即检查更新
-                  </Button>
+                  {update.info?.hasUpdate ? (
+                    <Button
+                      id="btn-apply-update"
+                      size="sm"
+                      disabled={update.busy}
+                      onClick={triggerApplyPwaUpdate}
+                    >
+                      {update.busy ? "正在应用更新…" : "刷新并更新"}
+                    </Button>
+                  ) : (
+                    <Button
+                      id="btn-check-update"
+                      variant="outline"
+                      size="sm"
+                      disabled={update.checking || update.busy}
+                      onClick={handleCheckUpdateClick}
+                    >
+                      {update.checking ? (
+                        <>
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                          <span>检查中…</span>
+                        </>
+                      ) : update.info ? (
+                        "重新检查"
+                      ) : (
+                        "检查更新"
+                      )}
+                    </Button>
+                  )}
                 </SettingsRow>
                 <SettingsToggle
                   id="set-auto-update"
                   inputRef={autoUpdateRef}
                   defaultChecked={settings.autoCheckUpdate !== false}
                   title="启动后自动静默检查更新"
-                  description="不会弹窗打断写作，只静默核验 GitHub Releases"
+                  description="不会弹窗打断写作，发现新版本后在底部版本号亮起提示"
                 />
               </SettingsGroupCard>
 

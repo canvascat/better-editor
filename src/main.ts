@@ -141,7 +141,6 @@ import {
   type SkinEngineDeps,
 } from "./ui/skinEngine";
 import {
-  bindUpdateDialogEvents,
   checkUpdatesSilently,
   fmtVer,
   handlePwaUpdateEvent,
@@ -905,6 +904,7 @@ initUpdateDialog({
     void bridge.settingsSet(patch);
   },
   showToast,
+  openSettingsAbout: () => openSettingsDialog("about"),
 });
 
 initHelpDialog({
@@ -3453,7 +3453,6 @@ function bindEvents(): void {
   bindCustomCssControls();
   bindPublishDialogEvents();
   bindHistoryDialogEvents();
-  bindUpdateDialogEvents();
   bindHelpDialogEvents();
   bindExternalChangeBanner();
   bindFileTreeEvents();
@@ -4211,7 +4210,7 @@ async function bootstrap(): Promise<void> {
     setCachedAppVersion(v);
     const label = fmtVer(v);
     $("btn-version").textContent = label;
-    $("btn-version").title = `当前版本 ${label} · 点击检查离线更新`;
+    $("btn-version").title = `当前版本 ${label} · 点击查看与检查更新`;
   });
   if (settings.autoCheckUpdate !== false) {
     window.setTimeout(() => void checkUpdatesSilently(), 3000);

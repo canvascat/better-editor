@@ -374,7 +374,7 @@ it.each(["primary", "secondary", "cancel"] as const)(
   },
 );
 
-it("发现 PWA 新版本时更新弹窗展示刷新按钮，无更新时展示重新检查", async () => {
+it("发现 PWA 新版本时在设置页更新与关于展示刷新按钮，无更新时展示重新检查", async () => {
   const { updater, destroy } = await boot();
   vi.spyOn(updater, "checkForUpdates").mockResolvedValueOnce({
     state: "current",
@@ -385,15 +385,15 @@ it("发现 PWA 新版本时更新弹窗展示刷新按钮，无更新时展示�
   });
   click("btn-version");
   await tick();
-  expect(el("upd-primary").classList.contains("hidden")).toBe(true);
-  expect(el("upd-recheck").classList.contains("hidden")).toBe(false);
-  click("upd-later");
-  await tick(5);
-  click("btn-version");
+  expect(document.getElementById("update-dialog")).toBeNull();
+  expect(document.getElementById("settings-dialog")).not.toBeNull();
+  expect(el("set-pane-about").classList.contains("hidden")).toBe(false);
+  expect(document.getElementById("btn-apply-update")).toBeNull();
+  expect(el("btn-check-update").textContent).toBe("重新检查");
+  click("btn-check-update");
   await tick();
-  expect(el("upd-primary").textContent).toBe("刷新并更新");
-  expect(el("upd-primary").classList.contains("hidden")).toBe(false);
-  click("upd-primary");
+  expect(el("btn-apply-update").textContent).toBe("刷新并更新");
+  click("btn-apply-update");
   await tick();
   await vi.waitFor(() => expect(destroy).toHaveBeenCalledOnce());
 });
@@ -869,7 +869,7 @@ it("更新前取消保存，不触发 PWA 刷新更新", async () => {
   edit("正在编辑");
   click("btn-version");
   await tick();
-  click("upd-primary");
+  click("btn-apply-update");
   await tick();
   expect(Boolean(document.getElementById("confirm-dialog"))).toBe(true);
   click("confirm-btn-cancel");

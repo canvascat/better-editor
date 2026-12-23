@@ -7,8 +7,10 @@ import {
   openSettingsDialog,
   setCachedAppVersion,
 } from "@/ui/settingsDialog";
+import * as updater from "@/services/updater";
 import { flushReactUpdate } from "@/ui/reactMount";
 import { initSkinEngine } from "@/ui/skinEngine";
+import { initUpdateDialog } from "@/ui/updateDialog";
 import { unmountAppDialogs } from "../mountAppDialogs";
 
 function setupSettings() {
@@ -65,8 +67,19 @@ function setupSettings() {
     getDefaultEditorWidth: () => 780,
     setImmersiveWing,
   });
+  initUpdateDialog({
+    withSavedDocuments: async (install) => {
+      await install();
+    },
+    getSettings: () => settingsStore.getState().settings,
+    setSettings: (patch) =>
+      settingsStore.setState((s) => ({ settings: { ...s.settings, ...patch } })),
+    showToast,
+    openSettingsAbout: () => openSettingsDialog("about"),
+  });
   vi.spyOn(bridge, "settingsSet").mockResolvedValue(undefined);
   vi.spyOn(bridge, "getAppVersion").mockResolvedValue("1.9.0");
+  vi.spyOn(updater, "getUpdateVersion").mockResolvedValue("1.9.0");
   return {
     showToast,
     applyEditorFontSize,
@@ -310,5 +323,41 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     expect(document.getElementById("set-search-results")?.textContent).toContain(
       "未找到匹配的设置项",
     );
+  });
+
+  it("checks and applies PWA updates inline inside the about tab without closing SettingsDialog", async () => {
+    setupSettings();
+    const checkSpy = vi.spyOn(updater, "checkForUpdates").mockResolvedValueOnce({
+      state: "current",
+      currentVersion: "1.9.0",
+      hasUpdate: false,
+      title: "已是最新版本",
+      message: "当前已是最新版本",
+    });
+    const applySpy = vi.spyOn(updater, "applyPwaUpdate").mockResolvedValue(undefined);
+
+    await openSettingsDialog("about");
+    document.getElementById("btn-check-update")!.click();
+    await vi.waitFor(() => {
+      expect(checkSpy).toHaveBeenCalledTimes(1);
+      expect(document.getElementById("set-update-status")?.textContent).toBe("当前已是最新版本");
+    });
+    expect(document.getElementById("btn-apply-update")).toBeNull();
+    expect(document.getElementById("btn-check-update")?.textContent).toBe("重新检查");
+
+    checkSpy.mockResolvedValueOnce({
+      state: "available",
+      currentVersion: "1.9.0",
+      hasUpdate: true,
+      title: "发现新版本",
+      message: "新版本已就绪，刷新即可生效",
+    });
+    document.getElementById("btn-check-update")!.click();
+    await vi.waitFor(() => {
+      expect(document.getElementById("btn-apply-update")?.textContent).toBe("刷新并更新");
+    });
+    expect(document.getElementById("settings-dialog")).not.toBeNull();
+    document.getElementById("btn-apply-update")!.click();
+    await vi.waitFor(() => expect(applySpy).toHaveBeenCalledOnce());
   });
 });

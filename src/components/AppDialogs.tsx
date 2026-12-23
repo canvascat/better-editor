@@ -7,7 +7,6 @@ import { InputDialog } from "./InputDialog";
 import { ProgressDialog } from "./ProgressDialog";
 import { PublishDialog } from "./PublishDialog";
 import { SettingsDialog } from "./SettingsDialog";
-import { UpdateDialog } from "./UpdateDialog";
 
 export function AppDialogs() {
   return (
@@ -18,7 +17,6 @@ export function AppDialogs() {
       <HistoryDialog />
       <ConflictDialog />
       <ProgressDialog />
-      <UpdateDialog />
       <HelpDialog />
       <ConfirmDialog />
       <InputDialog />

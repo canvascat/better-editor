@@ -158,22 +158,59 @@ describe("Phase 2 React + shadcn/ui dialogs & banner", () => {
     expect(document.getElementById("help-dialog")).toBeNull();
   });
 
-  it("renders UpdateDialog and toggles autoCheckUpdate switch", async () => {
+  it("routes openUpdateDialog to SettingsDialog about tab and toggles autoCheckUpdate", async () => {
+    const { initSkinEngine } = await import("@/ui/skinEngine");
+    const { initSettingsDialog, openSettingsDialog } = await import("@/ui/settingsDialog");
+    const showToast = vi.fn();
     const setSettings = vi.fn((patch: { autoCheckUpdate?: boolean }) => {
       settingsStore.setState((s) => ({ settings: { ...s.settings, ...patch } }));
+    });
+    vi.stubGlobal("matchMedia", () =>
+      Object.assign(new EventTarget(), {
+        matches: false,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    );
+    initSkinEngine({
+      getSettings: () => settingsStore.getState().settings,
+      patchSettings: setSettings,
+      showToast,
+    });
+    initSettingsDialog({
+      getSettings: () => settingsStore.getState().settings,
+      patchSettings: setSettings,
+      onAutoSaveChange: vi.fn(),
+      onRestoreSessionChange: vi.fn(),
+      showToast,
+      getEditorFontSize: () => 15.5,
+      applyEditorFontSize: vi.fn(),
+      resetEditorFontSize: vi.fn(),
+      formatFontSizeLabel: (size) => String(size),
+      getEditorLineHeight: () => 1.82,
+      applyEditorLineHeight: vi.fn(),
+      getEditorWidth: () => 780,
+      applyEditorWidth: vi.fn(),
+      getDefaultEditorWidth: () => 780,
+      setImmersiveWing: vi.fn(),
     });
     initUpdateDialog({
       withSavedDocuments: async (install) => install(),
       getSettings: () => settingsStore.getState().settings,
       setSettings,
-      showToast: vi.fn(),
+      showToast,
+      openSettingsAbout: () => openSettingsDialog("about"),
     });
 
+    unmount = mountReactIsland(root, <AppDialogs />);
     await openUpdateDialog(false);
-    expect(document.getElementById("update-dialog")).not.toBeNull();
-    expect(document.getElementById("upd-primary")?.classList.contains("hidden")).toBe(true);
+    expect(document.getElementById("update-dialog")).toBeNull();
+    expect(document.getElementById("settings-dialog")).not.toBeNull();
+    expect(document.getElementById("set-pane-about")?.classList.contains("hidden")).toBe(false);
 
-    document.getElementById("upd-auto-check")!.click();
+    const toggle = document.getElementById("set-auto-update") as HTMLInputElement;
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event("change"));
     expect(setSettings).toHaveBeenCalledWith({ autoCheckUpdate: false });
   });
 

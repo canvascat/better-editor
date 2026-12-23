@@ -23,7 +23,7 @@ import {
   syncSkinUi,
 } from "./skinEngine";
 import type { SettingsTab } from "./types";
-import { openUpdateDialog } from "./updateDialog";
+import { checkUpdatesInline } from "./updateDialog";
 
 export interface SettingsDialogDeps {
   isLargeFile?: () => boolean;
@@ -306,14 +306,11 @@ export function handleAutoUpdateChange(on: boolean): void {
   flushReactUpdate(() => {
     writeSettings({ autoCheckUpdate: on });
   });
-  const updAuto = document.getElementById("upd-auto-check");
-  if (updAuto instanceof HTMLInputElement) updAuto.checked = on;
   void bridge.settingsSet({ autoCheckUpdate: on });
 }
 
 export function handleCheckUpdateClick(): void {
-  closeSettingsDialog();
-  void openUpdateDialog(true);
+  void checkUpdatesInline(true);
 }
 
 export async function handleAboutExportTemplate(): Promise<void> {

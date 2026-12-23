@@ -26,7 +26,6 @@ export interface InputDialogOptions {
 export type ConfirmChoice = "primary" | "secondary" | "cancel";
 
 export interface UpdateDialogState {
-  open: boolean;
   checking: boolean;
   busy: boolean;
   info: UpdateInfo | null;
@@ -132,7 +131,6 @@ function createInitialDialogState(): DialogState {
     input: null,
     helpOpen: false,
     update: {
-      open: false,
       checking: false,
       busy: false,
       info: null,
@@ -338,13 +336,12 @@ export function isConfirmOrInputDialogOpen(): boolean {
 }
 
 export function hasOpenModalDialog(): boolean {
-  const { confirm, input, helpOpen, update, progress, conflict, history, cmd, publish, settings } =
+  const { confirm, input, helpOpen, progress, conflict, history, cmd, publish, settings } =
     dialogStore.getState();
   if (
     confirm ||
     input ||
     helpOpen ||
-    update.open ||
     progress.open ||
     conflict.open ||
     history.open ||
