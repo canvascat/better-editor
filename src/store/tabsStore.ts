@@ -1,7 +1,7 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { ReadFileResp } from "../services/bridge";
 import type { SyncTab } from "../ui/externalSync";
-import { isLargeDocument } from "../ui/largeFile";
+import { isLargeDocument, type DocumentComplexity } from "../ui/largeFile";
 import { basename, isSamePath } from "../ui/paths";
 import { createStore } from "./createStore";
 
@@ -24,6 +24,13 @@ export type DocTab = SyncTab & {
   writing?: boolean;
   draftId?: string;
   draftQueue?: Promise<void>;
+  /** 仅当前标签页使用的源码视图（复杂文档选择源码打开；不等于大文件模式，不关自动保存） */
+  viewMode?: "source" | "rich";
+  /** 复杂文档打开方式只询问一次：source / rich */
+  complexChoice?: "source" | "rich";
+  complexity?: DocumentComplexity;
+  /** 复杂文档按建议/静默降级以源码打开时暂不渲染右侧分屏预览；用户主动点分屏或切回富文本即恢复 */
+  deferSplitPreview?: boolean;
 };
 
 export interface AppendTabOptions {
@@ -36,6 +43,9 @@ export interface AppendTabOptions {
   encoding?: string;
   hadErrors?: boolean;
   eol?: "LF" | "CRLF";
+  complexity?: DocumentComplexity;
+  complexChoice?: "source" | "rich";
+  viewMode?: "source" | "rich";
 }
 
 export interface TabsState {
@@ -87,13 +97,14 @@ export function appendTabRecord(opts: AppendTabOptions): { tab: DocTab; existed:
     const existing = findTabByPath(opts.path);
     if (existing) return { tab: existing, existed: true };
   }
+  const largeFileMode = isLargeDocument(opts.content ?? "", opts.diskBytes);
   const tab: DocTab = {
     id: `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     title: opts.title || basename(opts.path || null),
     path: opts.path || null,
     content: opts.content ?? "",
     diskBytes: opts.diskBytes,
-    largeFileMode: isLargeDocument(opts.content ?? "", opts.diskBytes),
+    largeFileMode,
     dirty: Boolean(opts.dirty),
     savedContent: opts.content ?? "",
     diskFingerprint: opts.fingerprint ?? null,
@@ -105,6 +116,11 @@ export function appendTabRecord(opts: AppendTabOptions): { tab: DocTab; existed:
     eol: opts.eol || "LF",
     scrollTop: 0,
   };
+  if (!largeFileMode) {
+    if (opts.complexity) tab.complexity = opts.complexity;
+    if (opts.complexChoice) tab.complexChoice = opts.complexChoice;
+    if (opts.viewMode) tab.viewMode = opts.viewMode;
+  }
   tabsStore.setState((state) => ({
     tabs: [...state.tabs, tab],
     revision: state.revision + 1,

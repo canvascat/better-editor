@@ -7,14 +7,18 @@ import "./styles/app.css";
 
 import {
   checkedFile,
+  DOC_LOADING_DELAY_MS,
   errorCode,
   errorText,
+  HEAVY_DOC_BYTES,
+  inspectDocumentComplexity,
   isLargeDocument,
   LARGE_FILE_BYTES,
   MAX_FILE_BYTES,
   outputBytes,
   singleSourceTip,
   utf8Bytes,
+  type DocumentComplexity,
 } from "./ui/largeFile";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { AllSelection, TextSelection } from "@tiptap/pm/state";
@@ -211,8 +215,12 @@ import {
 let settingWrite = Promise.resolve();
 let settingRevision = 0;
 const isLargeFile = () => !!getActiveTab()?.largeFileMode;
-const usesSource = (tab = getActiveTab()) => !!tab?.largeFileMode || getViewState().sourceMode;
-const usesSplit = (tab = getActiveTab()) => !!tab && !tab.largeFileMode && getViewState().splitOpen;
+const usesSource = (tab = getActiveTab()) =>
+  !!tab?.largeFileMode || getViewState().sourceMode || tab?.viewMode === "source";
+const usesSplit = (tab = getActiveTab()) =>
+  !!tab && !tab.largeFileMode && !tab.deferSplitPreview && getViewState().splitOpen;
+/** 每次激活意图的单调递增编号；新激活/新建/关闭或打开文档都会递增，作废尚未落地的旧等待任务 */
+let activationSeq = 0;
 let loadEpoch = 0;
 const cache = new Map<
   string,
@@ -273,6 +281,129 @@ const draftWrites = new Set<Promise<void>>();
 const draftTimers = new Map<string, { idle: number; deadline: number }>();
 function showToast(msg: string): void {
   presentToast($("toast"), msg);
+}
+
+// ---------- 轻加载提示：读盘超过 300 ms 自动亮出；重文档挂载前亮出并让出一帧 ----------
+let loadingTimed = 0;
+let loadingHeld = 0;
+function syncDocLoadingBar(): void {
+  const bar = document.getElementById("doc-loading-bar");
+  if (!bar) return;
+  const hidden = loadingTimed + loadingHeld <= 0;
+  bar.classList.toggle("hidden", hidden);
+  bar.hidden = hidden;
+}
+/** 包住一次读盘：超过 300 ms 仍未完成才亮出提示，小文档零打扰 */
+async function withDocLoadingDelay<T>(task: () => Promise<T>): Promise<T> {
+  let timed = false;
+  const timer = setTimeout(() => {
+    timed = true;
+    loadingTimed++;
+    syncDocLoadingBar();
+  }, DOC_LOADING_DELAY_MS);
+  try {
+    return await task();
+  } finally {
+    clearTimeout(timer);
+    if (timed) {
+      loadingTimed = Math.max(0, loadingTimed - 1);
+      syncDocLoadingBar();
+    }
+  }
+}
+/** 让出两拍确保轻加载提示先真实画出来：rAF 之后再等一个宏任务再挂载；无 rAF 或测试桩不回调时安全降级 */
+function waitForNextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) clearTimeout(timer);
+      resolve();
+    };
+    let scheduled = false;
+    if (typeof requestAnimationFrame === "function") {
+      try {
+        const id = requestAnimationFrame(() => {
+          if (settled) return;
+          // 第一帧先让浏览器画出轻加载条，再用下一个宏任务执行同步解析挂载
+          if (timer !== undefined) clearTimeout(timer);
+          timer = setTimeout(finish, 0);
+        });
+        scheduled = typeof id === "number" && id > 0;
+      } catch {
+        scheduled = false;
+      }
+    }
+    if (scheduled && !settled) timer = setTimeout(finish, 50);
+    else if (!settled) queueMicrotask(finish);
+  });
+}
+function holdDocLoading(): () => void {
+  loadingHeld++;
+  syncDocLoadingBar();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    loadingHeld = Math.max(0, loadingHeld - 1);
+    syncDocLoadingBar();
+  };
+}
+
+// ---------- 结构极端复杂的文档：温和提示（只决定普通源码/富文本视图，绝不开启大文件模式） ----------
+function tabComplexity(tab: DocTab): DocumentComplexity | undefined {
+  if (tab.largeFileMode) return undefined;
+  if (!tab.complexity) tab.complexity = inspectDocumentComplexity(tab.content);
+  return tab.complexity;
+}
+function applyComplexityChoice(tab: DocTab, choice: "source" | "rich"): void {
+  tab.complexChoice = choice;
+  tab.viewMode = choice;
+  // 复杂文档按建议选源码打开时暂不渲染右侧整篇分屏预览；主动点分屏或切回富文本后恢复
+  tab.deferSplitPreview = choice === "source";
+}
+function needsComplexPrompt(tab: DocTab): boolean {
+  if (tab.largeFileMode || tab.complexChoice || usesSource(tab)) return false;
+  return tabComplexity(tab)?.isComplex === true;
+}
+async function promptComplexityChoice(complexity: DocumentComplexity): Promise<"source" | "rich"> {
+  const choice = await showConfirmDialog({
+    title: "这篇文档内容较复杂",
+    message: `${complexity.reasons.join("；")}。\n\n直接以富文本打开可能略慢，建议先用纯源码模式打开，之后也可随时切回富文本。`,
+    primaryText: "源码模式打开",
+    secondaryText: "继续富文本打开",
+    cancelText: "取消",
+  });
+  // 取消或点弹窗外区域按保守策略用源码打开，保证流程不卡死
+  return choice === "secondary" ? "rich" : "source";
+}
+const complexPrompting = new Map<string, Promise<"source" | "rich">>();
+function chooseComplexityOnce(tab: DocTab): Promise<"source" | "rich"> {
+  let pending = complexPrompting.get(tab.id);
+  if (!pending) {
+    const complexity = tabComplexity(tab);
+    pending = (
+      complexity ? promptComplexityChoice(complexity) : Promise.resolve<"source">("source")
+    ).finally(() => complexPrompting.delete(tab.id));
+    complexPrompting.set(tab.id, pending);
+  }
+  return pending;
+}
+function isHeavyContent(text: string, diskBytes = 0): boolean {
+  return (
+    diskBytes >= HEAVY_DOC_BYTES ||
+    (text.length * 3 >= HEAVY_DOC_BYTES && utf8Bytes(text) >= HEAVY_DOC_BYTES)
+  );
+}
+function isHeavyRichMount(
+  tab: DocTab,
+  choice: "source" | "rich" | undefined = tab.complexChoice,
+): boolean {
+  if (tab.largeFileMode) return false;
+  if (isHeavyContent(tab.content, tab.diskBytes)) return true;
+  return choice === "rich" && tabComplexity(tab)?.isComplex === true;
 }
 
 const BOOT_SIDEBAR_KEY = "blue-editor:boot-sidebar";
@@ -568,38 +699,64 @@ function setImmersiveWing(wing: "mist" | "desk", persist = true) {
     }
   }
 }
+interface LayoutMetrics {
+  source: boolean;
+  width: number;
+  hostWidth: number;
+  panesTop: number;
+  richWidth: number;
+  editorDomWidth: number;
+}
 function syncStage() {
+  applyStage(measureStage());
+}
+function measureStage(): LayoutMetrics {
   const source = usesSource();
-  const split = usesSplit();
   const stage = $("editor-stage");
   const text = source ? primarySource : blueEd.editor.view.dom;
   const rect = text.getBoundingClientRect();
   const host = stage.getBoundingClientRect();
   const padding = source ? parseFloat(getComputedStyle(text).paddingLeft) : 0;
   const width = source ? primarySource.clientWidth - 2 * padding : rect.width;
-  peekHost.style.setProperty("--peek-top", `${panes.offsetTop}px`);
+  // 统一先读取全部布局尺寸，随后只写样式与类名，避免读写交替触发多次强制同步布局
+  const panesTop = panes.offsetTop;
+  const richWidth = richScroll.clientWidth;
+  const editorDomWidth = blueEd.editor.view.dom.clientWidth;
+  return { source, width, hostWidth: host.width, panesTop, richWidth, editorDomWidth };
+}
+function applyStage(m: LayoutMetrics) {
+  const stage = $("editor-stage");
+  const split = usesSplit();
+  peekHost.style.setProperty("--peek-top", `${m.panesTop}px`);
   // 紧凑/适中版心预留 1048px 舒展开口供宽表与长代码自然舒展；宽敞版心(如 1080px)按实际正文加左右呼吸边距，避免宽屏下两翼被误禁用
-  const opening = width < 980 ? Math.max(1048, Math.ceil(width) + 96) : Math.ceil(width) + 48;
-  const wingWidth = Math.floor((host.width - opening) / 2);
+  const opening = m.width < 980 ? Math.max(1048, Math.ceil(m.width) + 96) : Math.ceil(m.width) + 48;
+  const wingWidth = Math.floor((m.hostWidth - opening) / 2);
   stage.style.setProperty("--wing-opening", `${opening}px`);
   stage.classList.toggle("has-wings", !split && !getSettings().editorFullWidth && wingWidth >= 32);
-}
-
-// 只切换外层布局，宽块由 CSS 随正文和字体变化自动调整。
-function updateWideBlocks() {
+  // 只切换外层布局，宽块由 CSS 随正文和字体变化自动调整。
   const wide =
-    !usesSplit() &&
-    !usesSource() &&
+    !split &&
+    !m.source &&
     !getSettings().editorFullWidth &&
-    richScroll.clientWidth >= 880 &&
-    blueEd.editor.view.dom.clientWidth < 980;
+    m.richWidth >= 880 &&
+    m.editorDomWidth < 980;
   panes.classList.toggle("wide-blocks", wide);
   blueEd.refreshFloatingTools();
-}
-function refreshLayout() {
-  syncStage();
   splitScroll.invalidate();
-  updateWideBlocks();
+}
+/** 立即同步刷新布局，供宽度滑块、沉浸切换等需要当场测量的调用使用 */
+function refreshLayout() {
+  layoutQueued = false;
+  applyStage(measureStage());
+}
+let layoutQueued = false;
+/** 合并同一轮任务里的重复布局刷新（打开文档、切标签、尺寸观察者同一帧内多次触发） */
+function queueLayoutRefresh(): void {
+  if (layoutQueued) return;
+  layoutQueued = true;
+  queueMicrotask(() => {
+    if (layoutQueued) refreshLayout();
+  });
 }
 let splitResizer: ReturnType<typeof attachSplitResizer>;
 function bindStage() {
@@ -615,13 +772,14 @@ function bindStage() {
       refreshLayout();
     },
   });
-  const resize = new ResizeObserver(refreshLayout);
+  const onQueueLayout = () => queueLayoutRefresh();
+  const resize = new ResizeObserver(onQueueLayout);
   for (const el of [panes, $("editor-stage"), $("primary-pane"), $("external-change-banner")])
     resize.observe(el);
-  window.addEventListener("resize", refreshLayout);
+  window.addEventListener("resize", onQueueLayout);
   const wco = (navigator as Navigator & { windowControlsOverlay?: EventTarget })
     .windowControlsOverlay;
-  wco?.addEventListener("geometrychange", refreshLayout);
+  wco?.addEventListener("geometrychange", onQueueLayout);
   document.fonts?.addEventListener("loadingdone", () => blueEd.refreshFloatingTools());
   const appearance = new MutationObserver(() => {
     blueEd.refreshFloatingTools();
@@ -646,7 +804,7 @@ function bindStage() {
     if (scheme?.removeEventListener) scheme.removeEventListener("change", scheduleDiagramThemeRead);
     else scheme?.removeListener(scheduleDiagramThemeRead);
     window.removeEventListener("focus", checkDiagramDate);
-    wco?.removeEventListener("geometrychange", refreshLayout);
+    wco?.removeEventListener("geometrychange", onQueueLayout);
   });
   richScroll.addEventListener("focusin", () => {
     lastSource = null;
@@ -813,7 +971,7 @@ initFileTree({
   removeTabById: (id) => removeTabById(id)?.removed,
   notifyTabsChanged,
   activateTabFresh: (id) => {
-    setActiveTabId("");
+    isolateEditorDuringSwitch();
     activateTab(id, { skipSync: true });
   },
   createTab: () => createTab({ title: "未命名.md", content: "" }),
@@ -1388,6 +1546,30 @@ function displayMode(tab: DocTab) {
   updateSplitControls();
   applyShowReadingTime(getSettings().showReadingTime !== false);
 }
+let switchNeighbor = 0;
+function recoverSwitch(token: number): void {
+  const { tabs, activeTabId, isClosingWindow } = tabsStore.getState();
+  if (token !== activationSeq || activeTabId || !tabs.length || isClosingWindow || isComposing())
+    return;
+  activateTab(tabs[Math.min(switchNeighbor, tabs.length - 1)].id);
+}
+
+/** 活动页被移除、下一目标页尚未挂载（等弹窗或等帧）时的过渡隔离，避免输入落入无归属的旧内容 */
+function isolateEditorDuringSwitch(): void {
+  activationSeq++;
+  setActiveTabId("");
+  clearView();
+  blueEd.suspendDocument();
+  if (blueEd.editor.isEditable) blueEd.editor.setEditable(false, false);
+  primarySource.readOnly = true;
+  splitSource.readOnly = true;
+  for (const src of [primarySource, splitSource]) {
+    writeSource(src, "");
+    src.setSelectionRange(0, 0);
+    src.scrollTop = 0;
+  }
+  renderTabBar();
+}
 function showActiveTab(
   tab: DocTab,
   scrollTop: number,
@@ -1395,6 +1577,19 @@ function showActiveTab(
   sizeHint?: number,
   loadedMs?: number,
 ) {
+  // 过渡隔离后重新挂载真实文档时恢复可编辑状态（不触发 update 回调，避免误记一次编辑）
+  if (!blueEd.editor.isEditable) blueEd.editor.setEditable(true, false);
+  primarySource.readOnly = false;
+  splitSource.readOnly = false;
+  if (!tab.largeFileMode && !tab.complexChoice) {
+    const complexity = tabComplexity(tab);
+    if (complexity?.isComplex) {
+      // 没经过询问就挂载（恢复会话、退出保存等）时安静采用普通源码视图，绝不误开大文件模式
+      tab.complexChoice = "source";
+      if (!getViewState().sourceMode) tab.viewMode = "source";
+      tab.deferSplitPreview = true;
+    }
+  }
   if (tab.largeFileMode) invalidatePublish();
   const hit = cache.get(tab.id);
   cache.delete(tab.id);
@@ -1441,9 +1636,82 @@ function showActiveTab(
   syncSplitPane();
   refreshExternalBanner();
   resetFindHits();
-  refreshLayout();
+  queueLayoutRefresh();
 }
-function activateTab(id: string, opts?: { skipSync?: boolean; forExit?: boolean }): void {
+type ActivateTabOpts = {
+  skipSync?: boolean;
+  forExit?: boolean;
+  skipHeavyGate?: boolean;
+  /** 原生拖放等入口在等待结束后复核仍可打开 */
+  canOpen?: () => boolean;
+  /** 内部续接同一激活意图时携带的令牌，不递增 activationSeq */
+  token?: number;
+  /** 激活意图发起时的活动页归属，用于确认 skipSync 期间没有其他活动页接管编辑器 */
+  ownerId?: string;
+};
+const heavyActivations = new Map<string, number>();
+async function activateHeavyNow(tab: DocTab, opts: ActivateTabOpts, token: number): Promise<void> {
+  const release = holdDocLoading();
+  try {
+    // 先亮出轻加载提示并让出一帧，确保界面真实画出来后再执行同步解析挂载
+    await waitForNextPaint();
+    if (
+      token !== activationSeq ||
+      !getTabs().includes(tab) ||
+      tabsStore.getState().isClosingWindow ||
+      (opts.canOpen && !opts.canOpen())
+    )
+      return;
+    activateTab(tab.id, { ...opts, token, skipHeavyGate: true });
+  } finally {
+    release();
+    if (!getTabs().includes(tab)) recoverSwitch(token);
+  }
+}
+/** 交互式激活：需要时先温和询问复杂文档打开方式、再为重文档让出一帧 */
+async function activateTabInteractive(id: string, opts?: ActivateTabOpts): Promise<boolean> {
+  const tab = getTabs().find((t) => t.id === id);
+  if (!tab) return false;
+  const token = opts?.token ?? ++activationSeq;
+  if (token !== activationSeq) return false;
+  const ownerId = opts?.ownerId ?? getActiveTabId();
+  const passOpts: ActivateTabOpts = { ...opts, token, ownerId };
+  if (!opts?.forExit && needsComplexPrompt(tab)) {
+    const choice = await chooseComplexityOnce(tab);
+    if (
+      token !== activationSeq ||
+      !getTabs().includes(tab) ||
+      tabsStore.getState().isClosingWindow ||
+      (opts?.canOpen && !opts.canOpen())
+    )
+      return false;
+    applyComplexityChoice(tab, choice);
+  }
+  if (token !== activationSeq) return false;
+  if (getActiveTabId() === id) return true;
+  if (isComposing()) {
+    showToast("请先完成输入");
+    return false;
+  }
+  if (opts?.canOpen && !opts.canOpen()) return false;
+  if (!opts?.forExit && !usesSource(tab) && isHeavyRichMount(tab)) {
+    // 同一激活意图已在等待挂载时直接复用；新的激活意图（新令牌）会作废旧等待并重新排队
+    if (heavyActivations.get(tab.id) === token) return getActiveTab()?.id === id;
+    heavyActivations.set(tab.id, token);
+    try {
+      await activateHeavyNow(tab, passOpts, token);
+    } finally {
+      if (heavyActivations.get(tab.id) === token) heavyActivations.delete(tab.id);
+    }
+    return token === activationSeq && getActiveTab()?.id === id;
+  }
+  activateTab(id, passOpts);
+  return getActiveTab()?.id === id;
+}
+function activateTab(id: string, opts?: ActivateTabOpts): void {
+  const token = opts?.token ?? ++activationSeq;
+  if (token !== activationSeq) return;
+  if (opts?.canOpen && !opts.canOpen()) return;
   const { tabs, activeTabId, isClosingWindow } = tabsStore.getState();
   if (activeTabId === id || (isClosingWindow && !opts?.forExit)) return;
   if (isComposing()) {
@@ -1453,7 +1721,35 @@ function activateTab(id: string, opts?: { skipSync?: boolean; forExit?: boolean 
   const tab = tabs.find((t) => t.id === id);
   const previous = getActiveTab();
   if (!tab) return;
-  if (previous && !opts?.skipSync) {
+  const ownerId = opts?.ownerId ?? activeTabId;
+  const passOpts: ActivateTabOpts = { ...opts, token, ownerId };
+  if (!opts?.forExit && needsComplexPrompt(tab)) {
+    void chooseComplexityOnce(tab).then((choice) => {
+      if (
+        token !== activationSeq ||
+        !getTabs().includes(tab) ||
+        tabsStore.getState().isClosingWindow ||
+        (opts?.canOpen && !opts.canOpen())
+      ) {
+        recoverSwitch(token);
+        return;
+      }
+      applyComplexityChoice(tab, choice);
+      activateTab(tab.id, passOpts);
+    });
+    return;
+  }
+  if (!opts?.forExit && !opts?.skipHeavyGate && !usesSource(tab) && isHeavyRichMount(tab)) {
+    if (heavyActivations.get(tab.id) === token) return;
+    heavyActivations.set(tab.id, token);
+    void activateHeavyNow(tab, passOpts, token).finally(() => {
+      if (heavyActivations.get(tab.id) === token) heavyActivations.delete(tab.id);
+    });
+    return;
+  }
+  // 等待前后活动页归属没有变化才允许跳过同步；期间只要被其他活动页接管过就必须正常同步
+  const skipSync = !!opts?.skipSync && activeTabId === ownerId;
+  if (previous && !skipSync) {
     if (!commitHtml() || !flushSplit()) return;
     syncActiveTabContent();
     rememberTab(previous);
@@ -1631,19 +1927,22 @@ async function confirmClose(
 
 function removeTab(tab: DocTab) {
   const id = tab.id;
+  const wasActive = getActiveTabId() === id;
   const removed = removeTabById(id);
   if (!removed) return;
   releaseTab(tab);
   clearTabDraft(tab);
   void releaseWatch(tab.path);
+  // 原活动页已移除，下一目标页真正挂载前先隔离编辑器，避免输入落入无归属的旧内容
+  if (wasActive) isolateEditorDuringSwitch();
   const remaining = getTabs();
   if (!remaining.length) {
     createTab({ title: "未命名.md", content: "" });
     return;
   }
-  if (getActiveTabId() === id) {
-    const next = remaining[Math.max(0, removed.index - 1)];
-    activateTab(next.id, { skipSync: true });
+  if (wasActive) {
+    switchNeighbor = Math.max(0, removed.index - 1);
+    activateTab(remaining[switchNeighbor].id, { skipSync: true });
   } else {
     renderTabBar();
     onSessionChange();
@@ -1651,20 +1950,28 @@ function removeTab(tab: DocTab) {
 }
 
 // ---------- 文件读写与草稿 ----------
+function dropPendingTab(tab: DocTab) {
+  if (!removeTabById(tab.id)) return;
+  releaseTab(tab);
+  void releaseWatch(tab.path);
+  renderTabBar();
+}
 async function openFileByPath(
   filePath: string,
   canOpen?: () => boolean,
   notFoundText?: string,
 ): Promise<DocTab | null> {
+  // 只有最后一次打开失败时才能接回尚未完成的相邻页切换。
+  let openToken = ++activationSeq;
   try {
     if (tabsStore.getState().isClosingWindow || isComposing() || (canOpen && !canOpen()))
       return null;
     const existing = getTabs().find((tab) => isSamePath(tab.path, filePath));
     if (existing) {
-      activateTab(existing.id);
-      return getActiveTab() === existing ? existing : null;
+      const ok = await activateTabInteractive(existing.id, { canOpen, token: openToken });
+      return ok ? existing : null;
     }
-    const res = checkedFile(await bridge.readTextFile(filePath));
+    const res = checkedFile(await withDocLoadingDelay(() => bridge.readTextFile(filePath)));
     if (
       tabsStore.getState().isClosingWindow ||
       isComposing() ||
@@ -1672,20 +1979,50 @@ async function openFileByPath(
       !prepareDocument()
     )
       return null;
-    const known = getTabs().some((t) => isSamePath(t.path, res.path));
-    const tab = createTab({ ...res, title: res.name });
-    if (getActiveTab() !== tab && !known) {
-      removeTabById(tab.id);
-      releaseTab(tab);
-      void releaseWatch(tab.path);
-      renderTabBar();
+    // 读盘期间文件可能已被其它入口打开
+    const appeared = getTabs().find((t) => isSamePath(t.path, res.path));
+    if (appeared) {
+      openToken = ++activationSeq;
+      const ok = await activateTabInteractive(appeared.id, { canOpen, token: openToken });
+      return ok ? appeared : null;
     }
+    const tab = appendTab({ ...res, title: res.name });
+    if (needsComplexPrompt(tab)) {
+      openToken = ++activationSeq;
+      const choice = await chooseComplexityOnce(tab);
+      if (
+        openToken !== activationSeq ||
+        !getTabs().includes(tab) ||
+        tabsStore.getState().isClosingWindow ||
+        isComposing() ||
+        (canOpen && !canOpen())
+      ) {
+        if (getTabs().includes(tab) && getActiveTab() !== tab) dropPendingTab(tab);
+        return null;
+      }
+      applyComplexityChoice(tab, choice);
+    }
+    if (!prepareDocument()) {
+      if (getTabs().includes(tab) && getActiveTab() !== tab) dropPendingTab(tab);
+      return null;
+    }
+    openToken = ++activationSeq;
+    let activated: boolean;
+    if (!usesSource(tab) && isHeavyRichMount(tab)) {
+      activated = await activateTabInteractive(tab.id, { canOpen, token: openToken });
+    } else {
+      activateTab(tab.id, { canOpen, token: openToken });
+      activated = getActiveTab() === tab;
+    }
+    if (!activated && getTabs().includes(tab) && getActiveTab() !== tab) dropPendingTab(tab);
     return getActiveTab() === tab ? tab : null;
   } catch (err) {
     if (canOpen && errorCode(err) === "TOO_LARGE") throw err;
     if (notFoundText) showToast(errorCode(err) === "TOO_LARGE" ? errorText(err) : notFoundText);
     else if (!canOpen) showToast(`打开失败：${errorText(err)}`);
     return null;
+  } finally {
+    recoverSwitch(openToken);
   }
 }
 
@@ -2546,6 +2883,19 @@ function applyDiskVersion(
     externalBlocked: false,
     editRevision: tab.editRevision + 1,
   });
+  // 磁盘版本替换后重新估算结构复杂度；未询问过的新复杂文档安静用普通源码视图，不误关自动保存
+  const complexity = large ? undefined : inspectDocumentComplexity(file.content);
+  const complex = complexity?.isComplex === true;
+  tab.complexity = complexity;
+  if (!complex) {
+    tab.complexChoice = undefined;
+    tab.viewMode = undefined;
+    tab.deferSplitPreview = false;
+  } else if (!tab.complexChoice) {
+    tab.complexChoice = "source";
+    if (!getViewState().sourceMode) tab.viewMode = "source";
+    tab.deferSplitPreview = true;
+  }
   if (redraw) {
     try {
       // 解析成功后再清理分屏与旧视图，失败时仍可继续编辑原表单。
@@ -2685,6 +3035,68 @@ function handleLargePaste(text: string, drop?: number): boolean {
   }
   return true;
 }
+type ViewMode = "rich" | "source";
+let pendingToggle: { tab: DocTab; targetMode: ViewMode; token: number } | null = null;
+function applySourceToggle(tab: DocTab, targetMode: ViewMode, targetScroll: number): void {
+  const prevSourceMode = getViewState().sourceMode;
+  const prevViewMode = tab.viewMode;
+  const prevChoice = tab.complexChoice;
+  const prevDefer = tab.deferSplitPreview;
+  clearView();
+  forgetTree(tab);
+  if (tab.viewMode === "source") {
+    // 复杂文档以普通源码视图打开后，点顶栏源码按钮即可切回富文本，不再重复询问
+    setSourceMode(false);
+    tab.viewMode = "rich";
+    tab.complexChoice = "rich";
+  } else {
+    const nextSource = targetMode === "source";
+    setSourceMode(nextSource);
+    if (tabComplexity(tab)?.isComplex) tab.complexChoice = targetMode;
+    if (nextSource && tab.viewMode === "rich") tab.viewMode = undefined;
+  }
+  // 用户主动切回富文本视图：恢复该标签页的正常分屏预览
+  if (!usesSource(tab)) tab.deferSplitPreview = false;
+  try {
+    showActiveTab(tab, targetScroll);
+  } catch {
+    setSourceMode(prevSourceMode);
+    tab.viewMode = prevViewMode;
+    tab.complexChoice = prevChoice;
+    tab.deferSplitPreview = prevDefer;
+    showActiveTab(tab, tab.scrollTop ?? 0);
+    showToast("文档加载失败，已保留原稿");
+    return;
+  }
+  if (usesSource(tab)) primarySource.focus({ preventScroll: true });
+  else blueEd.editor.commands.focus(null, { scrollIntoView: false });
+}
+async function toggleSourceToHeavyRich(
+  tab: DocTab,
+  targetScroll: number,
+  token: number,
+): Promise<void> {
+  pendingToggle = { tab, targetMode: "rich", token };
+  const release = holdDocLoading();
+  try {
+    await waitForNextPaint();
+    if (
+      token !== activationSeq ||
+      tabsStore.getState().isClosingWindow ||
+      getActiveTab() !== tab ||
+      tab.largeFileMode ||
+      !usesSource(tab) ||
+      isComposing() ||
+      !prepareDocument()
+    )
+      return;
+    syncActiveTabContent();
+    if (!tab.largeFileMode) applySourceToggle(tab, "rich", targetScroll);
+  } finally {
+    if (pendingToggle?.token === token) pendingToggle = null;
+    release();
+  }
+}
 function toggleSourceMode(): void {
   if (isLargeFile()) {
     showToast(singleSourceTip);
@@ -2708,20 +3120,19 @@ function toggleSourceMode(): void {
         : $("split-source").scrollTop
       : null;
   const targetScroll = syncedScroll ?? tab.scrollTop ?? 0;
-  clearView();
-  forgetTree(tab);
-  const nextSource = !getViewState().sourceMode;
-  setSourceMode(nextSource);
-  try {
-    showActiveTab(tab, targetScroll);
-  } catch {
-    setSourceMode(!nextSource);
-    showActiveTab(tab, tab.scrollTop ?? 0);
-    showToast("文档加载失败，已保留原稿");
+  const targetMode: ViewMode = usesSource(tab) ? "rich" : "source";
+  if (
+    pendingToggle?.tab === tab &&
+    pendingToggle.targetMode === targetMode &&
+    pendingToggle.token === activationSeq
+  )
+    return;
+  const token = ++activationSeq;
+  if (targetMode === "rich" && isHeavyRichMount(tab, "rich")) {
+    void toggleSourceToHeavyRich(tab, targetScroll, token);
     return;
   }
-  if (nextSource) primarySource.focus({ preventScroll: true });
-  else blueEd.editor.commands.focus(null, { scrollIntoView: false });
+  applySourceToggle(tab, targetMode, targetScroll);
 }
 
 function toggleSplitPane(force?: boolean): void {
@@ -2731,9 +3142,12 @@ function toggleSplitPane(force?: boolean): void {
   }
   const tab = getActiveTab();
   if (!tab || !prepareDocument() || tab.largeFileMode) return;
+  const deferred = tab.deferSplitPreview === true;
+  // 用户主动点击分屏按钮：清除该标签页的延迟预览标记；即使全局分屏偏好已开着也视为开启本页分屏预览
+  if (deferred) tab.deferSplitPreview = false;
   resetSplit();
   lastSource = null;
-  const nextSplit = force !== undefined ? force : !getViewState().splitOpen;
+  const nextSplit = force !== undefined ? force : deferred ? true : !getViewState().splitOpen;
   setSplitOpen(nextSplit);
   displayMode(tab);
   syncSplitPane();
@@ -3522,14 +3936,16 @@ async function restoreWorkspaceSessionFiles(
 ): Promise<ReadResult<unknown>[]> {
   const results: ReadResult<unknown>[] = [];
   if (previous && getSettings().restoreSession === true && previous.files.length) {
-    const files = await readSessionFiles(
-      previous.files,
-      async (p, small) =>
-        checkedFile(
-          await (small ? bridge.readTextFile(p, { smallOnly: true }) : bridge.readTextFile(p)),
-          small,
-        ),
-      previous.activePath,
+    const files = await withDocLoadingDelay(() =>
+      readSessionFiles(
+        previous.files,
+        async (p, small) =>
+          checkedFile(
+            await (small ? bridge.readTextFile(p, { smallOnly: true }) : bridge.readTextFile(p)),
+            small,
+          ),
+        previous.activePath,
+      ),
     );
     results.push(...files);
     for (const result of files) {
@@ -3562,7 +3978,7 @@ async function restoreStartup(): Promise<void> {
   const savedWs = await bridge.checkSavedWorkspace().catch(() => ({ status: "none" as const }));
 
   if (savedWs.status === "granted") {
-    results.push(await restoreWorkspaceDir(savedWs.rootPath));
+    results.push(await withDocLoadingDelay(() => restoreWorkspaceDir(savedWs.rootPath)));
     results.push(...(await restoreWorkspaceSessionFiles(previous)));
   } else if (savedWs.status === "prompt") {
     setPendingWorkspace(
@@ -3577,7 +3993,7 @@ async function restoreStartup(): Promise<void> {
         if (previous && previous.files.length) {
           const restored = await restoreWorkspaceSessionFiles(previous);
           const target = chooseActiveTab(getTabs(), null, previous.activePath);
-          if (target) activateTab(target.id);
+          if (target) await activateTabInteractive(target.id);
           summarizeRestoreSkips(restored);
         }
         onSessionChange();
@@ -3586,7 +4002,7 @@ async function restoreStartup(): Promise<void> {
   }
 
   const target = chooseActiveTab(getTabs(), null, previous?.activePath);
-  if (target) activateTab(target.id);
+  if (target) await activateTabInteractive(target.id);
   else createTab({ title: "欢迎体验.md", content: WELCOME_MD });
   if (!hasWorkspaceDir()) void refreshFileTree();
   summarizeRestoreSkips(results);
@@ -3677,7 +4093,7 @@ async function recoverDrafts(): Promise<void> {
     await tab.draftQueue;
   }
   if (last) {
-    activateTab(last.id);
+    await activateTabInteractive(last.id);
     renderTabBar();
   }
 }
