@@ -10,6 +10,7 @@ import {
   Smartphone,
   Sparkles,
 } from "lucide-react";
+import { APP_NAME } from "@/appInfo";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -306,7 +307,7 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
                 ref={cardAuthorRef}
                 type="text"
                 defaultValue={publish.cardAuthor}
-                placeholder="例如：《Blue Editor 写作手记》"
+                placeholder={`例如：《${APP_NAME} 写作手记》`}
               />
             </div>
             <div className="card-skin-field flex flex-col gap-1.5">

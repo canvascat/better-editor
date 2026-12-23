@@ -5,7 +5,7 @@
     var storage = window.localStorage;
     if (!storage) return;
     var root = document.documentElement;
-    if (storage.getItem("blue-editor:boot-sidebar") === "0")
+    if (storage.getItem(root.dataset.app + ":boot-sidebar") === "0")
       root.classList.add("boot-sidebar-hidden");
   } catch {
     // 无痕模式或本地存储被禁用时跳过首帧防闪

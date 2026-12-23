@@ -3,6 +3,7 @@
 import "katex/dist/katex.min.css";
 import "./styles/themes.css";
 import "./styles/shadcn.css";
+import { APP_NAME } from "./appInfo";
 import "./styles/app.css";
 
 import {
@@ -413,7 +414,7 @@ function isHeavyRichMount(
   return choice === "rich" && tabComplexity(tab)?.isComplex === true;
 }
 
-const BOOT_SIDEBAR_KEY = "blue-editor:boot-sidebar";
+const BOOT_SIDEBAR_KEY = `${APP_NAME}:boot-sidebar`;
 
 /** 同步写入首帧防闪缓存，供 public/boot.js 下次启动时在样式与主脚本生效前读取 */
 function syncBootCache(): void {
@@ -1430,7 +1431,7 @@ function renderTabBar(): void {
   const active = getActiveTab();
   if (active) {
     const pending = active.dirty || active.missingOnDisk;
-    document.title = `${active.title}${pending ? " •" : ""} — Blue Editor`;
+    document.title = `${active.title}${pending ? " •" : ""} — ${APP_NAME}`;
   }
 }
 

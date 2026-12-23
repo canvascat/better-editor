@@ -1,5 +1,6 @@
 // Chromium File System Access API 工作区文件系统适配层（纯工作区模式，无绝对路径暴露）
 
+import { APP_NAME } from "../appInfo";
 import { isPathInside, isSamePath } from "../ui/paths";
 import { isLargeDocument, MAX_FILE_BYTES, outputBytes } from "../ui/largeFile";
 import * as storage from "./pwaStorage";
@@ -1408,7 +1409,7 @@ export function acquireSessionOwnership(): Promise<boolean> {
 
   sessionLockPromise = new Promise<boolean>((resolve) => {
     void navigator
-      .locks!.request("blue-editor-session-owner", { ifAvailable: true }, (lock) => {
+      .locks!.request(`${APP_NAME}-session-owner`, { ifAvailable: true }, (lock) => {
         if (!lock) {
           sessionLockHeld = false;
           resolve(false);

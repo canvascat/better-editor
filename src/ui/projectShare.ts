@@ -1,3 +1,4 @@
+import { APP_NAME } from "../appInfo";
 import { repository } from "../../package.json";
 import { bridge } from "../services/bridge";
 
@@ -11,7 +12,7 @@ function normalizeRepoUrl(raw: string): string {
 
 export const PROJECT_REPO_URL = normalizeRepoUrl(repository.url);
 export const PROJECT_ISSUES_URL = `${PROJECT_REPO_URL}/issues`;
-export const PROJECT_SHARE_TEXT = `推荐一款轻量清爽的本地 Markdown 编辑器 Blue Editor（所见即所得、书页多主题、支持一稿多发公众号/Word/PDF）：${PROJECT_REPO_URL}`;
+export const PROJECT_SHARE_TEXT = `推荐一款轻量清爽的本地 Markdown 编辑器 ${APP_NAME}（所见即所得、书页多主题、支持一稿多发公众号/Word/PDF）：${PROJECT_REPO_URL}`;
 
 export function openProjectRepo(): Promise<void> {
   return bridge.openExternal(PROJECT_REPO_URL);

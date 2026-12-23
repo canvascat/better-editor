@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { APP_NAME } from "@/appInfo";
 import { createImmersivePeek, extractPeekTargets } from "../immersivePeek";
 import { attachSplitResizer } from "../splitScroll";
 
@@ -200,7 +201,7 @@ it("真实入口：版心预设与设置页同步，弹窗和查找优先，Esc 
   );
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   vi.stubGlobal("requestAnimationFrame", () => 0);
-  localStorage.setItem("blue-editor-v1-settings", "null");
+  localStorage.setItem(`${APP_NAME}-v1-settings`, "null");
   try {
     await import("../../main");
     await vi.waitFor(() =>
@@ -239,7 +240,7 @@ it("真实入口：版心预设与设置页同步，弹窗和查找优先，Esc 
     unmountAppDialogs();
     expect(stage.classList.contains("has-wings")).toBe(true);
     expect(stage.style.getPropertyValue("--wing-opening")).toBe("1128px");
-    expect(localStorage.getItem("blue-editor-v1-settings")).toBe("null");
+    expect(localStorage.getItem(`${APP_NAME}-v1-settings`)).toBe("null");
     expect(document.querySelector("#chapter-name")?.textContent).toBe("大纲目录");
     const open = () => document.activeElement!.dispatchEvent(key("j", { ctrlKey: true }));
     const menu = document.querySelector<HTMLElement>(".peek-menu")!;
@@ -270,7 +271,7 @@ it("真实入口：版心预设与设置页同步，弹窗和查找优先，Esc 
   } finally {
     const { unmountApp } = await import("../../components/mountApp");
     unmountApp();
-    localStorage.removeItem("blue-editor-v1-settings");
+    localStorage.removeItem(`${APP_NAME}-v1-settings`);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }

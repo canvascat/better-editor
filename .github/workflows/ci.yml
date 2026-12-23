@@ -1,4 +1,4 @@
-# Blue Editor 持续集成与 GitHub Pages 自动部署（Chromium PWA · Vite+ + pnpm）
+# editor 持续集成与 GitHub Pages 自动部署（Chromium PWA · Vite+ + pnpm）
 name: 持续集成与部署
 
 on:
@@ -39,7 +39,7 @@ jobs:
 
       - name: 验证子路径部署构建
         env:
-          VITE_BASE: /blue-editor/
+          VITE_BASE: /editor/
         run: vp run build
 
   build-pages:

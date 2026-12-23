@@ -30,6 +30,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { APP_NAME } from "@/appInfo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -324,7 +325,7 @@ function HelpDialogBody({
             {!isSearching && (
               <SettingsGroupCard title="开源与支持">
                 <SettingsRow
-                  title="觉得 Blue Editor 顺手？"
+                  title={`觉得 ${APP_NAME} 顺手？`}
                   description="欢迎到 GitHub 点一颗 Star，或推荐给身边写 Markdown 的朋友"
                 >
                   <Button

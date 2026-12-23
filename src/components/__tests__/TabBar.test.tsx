@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { APP_NAME } from "@/appInfo";
 import {
   appendTabRecord,
   notifyTabsChanged,
@@ -14,7 +15,7 @@ let unmount: (() => void) | null = null;
 
 beforeEach(() => {
   tabsStore.reset();
-  document.title = "Blue Editor";
+  document.title = APP_NAME;
   container = document.createElement("div");
   container.setAttribute("role", "tablist");
   document.body.appendChild(container);
@@ -66,7 +67,7 @@ describe("useStore & TabBar", () => {
     expect(items[0].title).toBe("/notes/a.md");
     expect(items[0].querySelector(".tab-dirty")).toBeNull();
     expect(items[1].querySelector(".tab-dirty")).not.toBeNull();
-    expect(document.title).toBe("a.md — Blue Editor");
+    expect(document.title).toBe(`a.md — ${APP_NAME}`);
 
     // 切换为 missingOnDisk 标签并通知变更，验证标题与指示点同步更新
     flushReactUpdate(() => {
@@ -74,7 +75,7 @@ describe("useStore & TabBar", () => {
       notifyTabsChanged();
     });
     expect(items[0].querySelector(".tab-dirty")).not.toBeNull();
-    expect(document.title).toBe("a.md • — Blue Editor");
+    expect(document.title).toBe(`a.md • — ${APP_NAME}`);
 
     // 切换激活项
     items[1].click();

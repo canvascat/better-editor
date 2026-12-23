@@ -1,4 +1,4 @@
-# Blue Editor 开发协作规范
+# editor 开发协作规范
 
 ## 一、项目核心底线
 - **体积克制**：离线预缓存资源长期控制在约 2 MB 左右，能用现有依赖或 Web 标准 API 解决的，不随意新增运行时第三方依赖；依赖统一使用 `pnpm` 管理（`vite` 与 `vite-plus` 通过 `pnpm-workspace.yaml` 的 `catalog:` 和 `overrides` 锁定）。
@@ -8,17 +8,17 @@
   - 本地图片通过 `blob:` URL 异步加载与缓存，绝不把 `blob:` 地址写回 Markdown 源码；
   - 为易被浏览器抢占的快捷键保留备选组合（`Alt+O` / `Alt+N` / `Alt+W` / `Alt+Shift+T`）；PDF 导出统一走 `window.print()`。
 - **任意子路径部署与离线缓存**：PWA 基于 `vite-plugin-pwa`（Workbox），构建默认使用 `./` 相对路径，并支持通过 `VITE_BASE`（或 `BASE_PATH`）配置任意部署子路径；涉及资源路径、Manifest、SW 注册或分块配置改动时，必须同时验证默认 `./` 与子路径两种构建。
-- **配置与数据安全**：设置存 `localStorage`，遇到损坏配置只兜底运行、绝不清空覆盖原值；工作区句柄、版本时光机快照（上限 50 份，重命名时迁移索引）和崩溃草稿存 IndexedDB（`blue-editor-pwa`）；多标签页会话归属通过 `navigator.locks` 互斥控制；本地文件写入前须核对 SHA-1 指纹防覆盖。
+- **配置与数据安全**：设置存 `localStorage`，遇到损坏配置只兜底运行、绝不清空覆盖原值；工作区句柄、版本时光机快照（上限 50 份，重命名时迁移索引）和崩溃草稿存 IndexedDB（`editor-pwa`）；多标签页会话归属通过 `navigator.locks` 互斥控制；本地文件写入前须核对 SHA-1 指纹防覆盖。
 - **界面克制**：保持「开卷」书页感与简洁设置中心，不轻易加低频开关或下拉框，不在页面暴露内部字段名或技术黑话。
 - **Git 提交规范**：提交信息统一使用 `:<gitmoji>: <type>(<scope>): <简体中文描述>` 格式（例如 `:sparkles: feat(pwa): 支持工作区文件夹权限恢复`、`:bug: fix(editor): 修复分屏预览图片异步加载`、`:memo: docs(agents): 更新协作与提交规范`）；每完成一个独立功能点并通过自动化校验后，及时创建对应 Git 提交（未获用户要求不主动 `git push`）。
-- **更新日志与 Release 格式**：`CHANGELOG.md` 与 Release 的标题和正文一律写普通用户一眼能看懂的大白话，不搞抽象、不堆程序员行话或生硬缩略词（直接说“文档保存不变形”“改名后图片不裂”）；Git Tag 统一用小写 `vX.Y.Z`（如 `v1.9.0`）轻量标签，不加后缀也不带空格；GitHub Release 标题必须统一为 `Blue Editor vX.Y.Z — 一句话中文核心摘要`（中文全角破折号 `—`，左右各留一个半角空格），严禁留成光秃秃的 `vX.Y.Z`；正文先列与 `CHANGELOG.md` 一致的大白话更新条目和 `Full Changelog` 链接，再附带 `### 更新与使用方式`（说明已安装 PWA 在应用内刷新更新、离线缓存特性及静态子路径部署说明）。
+- **更新日志与 Release 格式**：`CHANGELOG.md` 与 Release 的标题和正文一律写普通用户一眼能看懂的大白话，不搞抽象、不堆程序员行话或生硬缩略词（直接说“文档保存不变形”“改名后图片不裂”）；Git Tag 统一用小写 `vX.Y.Z`（如 `v1.9.0`）轻量标签，不加后缀也不带空格；GitHub Release 标题必须统一为 `editor vX.Y.Z — 一句话中文核心摘要`（中文全角破折号 `—`，左右各留一个半角空格），严禁留成光秃秃的 `vX.Y.Z`；正文先列与 `CHANGELOG.md` 一致的大白话更新条目和 `Full Changelog` 链接，再附带 `### 更新与使用方式`（说明已安装 PWA 在应用内刷新更新、离线缓存特性及静态子路径部署说明）。
 
 ## 二、工具链与常用命令（Vite+ + pnpm）
 - 安装依赖：`pnpm install`（或 `vp install`）
 - 开发调试：`pnpm dev`（调试 Service Worker 时用 `VITE_PWA_DEV=true pnpm dev`）
 - 全量测试：`pnpm test`（底层执行 `vp test run`；监听模式用 `pnpm test:watch`）
 - 类型检查与构建：`pnpm build`（底层执行 `tsc --noEmit && vp build`）
-- 子路径构建验证：`VITE_BASE=/blue-editor/ pnpm build`
+- 子路径构建验证：`VITE_BASE=/editor/ pnpm build`
 - 预览生产构建：`pnpm preview`
 - 代码检查与格式化：`pnpm lint`（`vp lint`）、`pnpm lint:fix`、`pnpm fmt`（`vp fmt`）、`pnpm fmt:check`
 - 一站式检查：`pnpm check`（`vp check`）、`pnpm check:fix`（`vp check --fix`）
@@ -32,7 +32,7 @@
 4. **全量自动化校验**：提交前必须跑通以下检查：
    - `pnpm test`
    - `pnpm build`
-   - `VITE_BASE=/blue-editor/ pnpm build`（改动涉及路径、图标、Manifest、SW 或分块时必跑，跑完可重新 `pnpm build` 恢复默认 `./` 产物）
+   - `VITE_BASE=/editor/ pnpm build`（改动涉及路径、图标、Manifest、SW 或分块时必跑，跑完可重新 `pnpm build` 恢复默认 `./` 产物）
    - 如使用 `vp check` / `vp lint`，留意当前 `tsconfig.json` 未开启 `strictNullChecks` 带来的既有警告与 `tsrs` 类型检查结果，不顺手做无关的大面积格式化。
    - **按功能点及时提交**：每完成一个独立功能点且校验通过后，立即按 `:<gitmoji>: <type>(<scope>): <简体中文描述>` 格式创建 Git 提交（未获用户要求不主动 `git push`）。
 5. **Chromium PWA 真机实测**：凡涉及工作区授权、文件夹/文件增删改、图片粘贴与异步预览、拖放导入、快捷键、版本时光机、发布导出或 SW 更新提示，单测全绿后需运行 `pnpm preview`，在桌面版 Chrome / Edge 打开 `localhost` 实测：

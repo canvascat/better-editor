@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import { APP_NAME } from "@/appInfo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useTabsStore } from "@/store";
@@ -22,7 +23,7 @@ export function TabBar({ onActivate, onClose, containerEl }: TabBarProps) {
     const active = tabs.find((t) => t.id === activeTabId);
     if (active) {
       const pending = active.dirty || active.missingOnDisk;
-      document.title = `${active.title}${pending ? " •" : ""} — Blue Editor`;
+      document.title = `${active.title}${pending ? " •" : ""} — ${APP_NAME}`;
     }
   });
 

@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin, lazyPlugins } from "vite-plus";
 import { VitePWA } from "vite-plugin-pwa";
+import { name as APP_NAME } from "./package.json";
 
 function resolveBase(): string {
   const raw = (process.env.VITE_BASE || process.env.BASE_PATH || "./").trim();
@@ -10,6 +11,14 @@ function resolveBase(): string {
   if (/^https?:\/\//i.test(raw)) return raw.endsWith("/") ? raw : `${raw}/`;
   const withLeading = raw.startsWith("/") ? raw : `/${raw}`;
   return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
+}
+
+/** index.html 与 public/boot.js 无法直接 import，这里把 package.json 的 name 注入为 %APP_NAME% */
+function injectAppName(): Plugin {
+  return {
+    name: "inject-app-name",
+    transformIndexHtml: (html: string) => html.replaceAll("%APP_NAME%", APP_NAME),
+  };
 }
 
 function katexWoff2Only(): Plugin {
@@ -48,12 +57,13 @@ export default defineConfig({
     react(),
     tailwindcss(),
     katexWoff2Only(),
+    injectAppName(),
     VitePWA({
       disable: Boolean(process.env.VITEST),
       injectRegister: null,
       manifest: {
-        name: "Blue Editor",
-        short_name: "Blue Editor",
+        name: APP_NAME,
+        short_name: APP_NAME,
         description: "极轻极快的本地 Markdown 写作与发布台",
         id: "./",
         start_url: "./",

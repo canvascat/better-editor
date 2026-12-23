@@ -1,5 +1,6 @@
 // 王牌「一稿多发」直出引擎：公众号/知乎/掘金全内联复制 + 2x 金句分享卡片 + 免 Pandoc Word(.docx) + 单文件 HTML
 
+import { APP_NAME } from "../appInfo";
 import {
   AlignmentType,
   BorderStyle,
@@ -675,7 +676,7 @@ export function renderQuoteCard(
   const dw = ctx.measureText(dateStr).width;
   ctx.fillText(dateStr, cx + cw - 68 - dw, cy + ch - 82);
   ctx.font = `600 26px ${pal.font}`;
-  const name = author.trim() || "Blue Editor";
+  const name = author.trim() || APP_NAME;
   const available = cw - 136 - dw - 28;
   const shorten = ctx.measureText(name).width > available;
   ctx.fillText(shorten ? ellipsize(ctx, name, available) : name, cx + 68, cy + ch - 82);

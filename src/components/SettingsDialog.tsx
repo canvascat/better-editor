@@ -11,6 +11,7 @@ import {
   Star,
   X,
 } from "lucide-react";
+import { APP_NAME } from "@/appInfo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -1411,7 +1412,7 @@ function SettingsDialogBody({
 
               <SettingsGroupCard title="开源与支持" titleId="set-sec-about-oss">
                 <SettingsRow
-                  title="Blue Editor"
+                  title={APP_NAME}
                   description="采用 GPL-3.0 开源协议、完全免费无广告。如果它帮你省下了写文档和读 AI 报告的时间，欢迎去 GitHub 点一颗 Star 支持作者持续迭代。"
                 >
                   <Button

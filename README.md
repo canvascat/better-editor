@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="public/icons/icon.svg" width="64" alt="Blue Editor">
+  <img src="public/icons/icon.svg" width="64" alt="editor">
 </p>
 
-<h1 align="center">Blue Editor</h1>
+<h1 align="center">editor</h1>
 
 <p align="center">
   轻快的 Markdown 编辑器，所见即所得，写完就能排版发布<br>
@@ -25,7 +25,7 @@
 
 ## 核心特性
 
-Blue Editor 是面向桌面端 Chromium 浏览器（Chrome / Edge）的 Markdown PWA 应用。它通过浏览器原生的 File System Access API 直接打开并读写本地文件夹，也可以连接 GitHub / Gitee / WebDAV 云端笔记仓库；无需注册，可一键安装为独立桌面窗口，断网也能写。
+editor 是面向桌面端 Chromium 浏览器（Chrome / Edge）的 Markdown PWA 应用。它通过浏览器原生的 File System Access API 直接打开并读写本地文件夹，也可以连接 GitHub / Gitee / WebDAV 云端笔记仓库；无需注册，可一键安装为独立桌面窗口，断网也能写。
 
 ### 工作区
 
@@ -75,10 +75,10 @@ Blue Editor 是面向桌面端 Chromium 浏览器（Chrome / Edge）的 Markdown
 
 ### 自行部署（支持任意子路径）
 
-默认 `pnpm build` 会生成使用 `./` 相对路径的静态产物 `dist/`，可直接托管到站点根目录或任意子路径。需要固定子路径时（例如 `/blue-editor/`）：
+默认 `pnpm build` 会生成使用 `./` 相对路径的静态产物 `dist/`，可直接托管到站点根目录或任意子路径。需要固定子路径时（例如 `/editor/`）：
 
 ```bash
-VITE_BASE=/blue-editor/ pnpm build
+VITE_BASE=/editor/ pnpm build
 ```
 
 （同样支持 `BASE_PATH` 环境变量。）
@@ -122,7 +122,7 @@ pnpm lint                           # 代码检查
 pnpm fmt                            # 代码格式化
 pnpm check                          # Vite+ 一站式检查
 pnpm build                          # 类型检查 + 默认相对路径 ./ 生产构建
-VITE_BASE=/blue-editor/ pnpm build  # 验证任意子路径部署构建
+VITE_BASE=/editor/ pnpm build  # 验证任意子路径部署构建
 pnpm preview                        # 预览生产构建与离线 PWA
 ```
 

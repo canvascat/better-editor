@@ -1,6 +1,7 @@
 // PWA IndexedDB 持久层：保存工作区句柄/配置、版本时光机快照与崩溃草稿
 // 在无 IndexedDB 环境（如 jsdom 单测）下自动退化为内存存储
 
+import { APP_NAME } from "../appInfo";
 import type {
   GiteeWorkspaceConfig,
   GitHubWorkspaceConfig,
@@ -73,7 +74,7 @@ export interface StoredDraftRecord {
   baseFingerprint?: string | null;
 }
 
-const DB_NAME = "blue-editor-pwa";
+const DB_NAME = `${APP_NAME}-pwa`;
 const DB_VERSION = 1;
 const STORE_WORKSPACES = "workspaces";
 const STORE_META = "meta";

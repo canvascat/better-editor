@@ -1,8 +1,8 @@
 {
-  "name": "blue-editor",
+  "name": "editor",
   "version": "1.8.1",
   "private": true,
-  "description": "Blue Editor — 极轻极快的中文所见即所得 Markdown 写作与发布台（Chromium PWA）",
+  "description": "极轻极快的中文所见即所得 Markdown 写作与发布台（Chromium PWA）",
   "homepage": "https://canvascat.github.io/editor/",
   "license": "GPL-3.0-only",
   "repository": {
