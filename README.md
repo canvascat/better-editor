@@ -140,7 +140,7 @@ pnpm preview                        # 预览生产构建与离线 PWA
 
 ## 致谢
 
-- 感谢 [betterblueblue/blue-editor](https://github.com/betterblueblue/blue-editor) 及作者 betterblue：本项目基于它二次开发，原项目以 MIT 协议开源，其版权与许可声明保留在 [NOTICE](NOTICE) 中。
+- 感谢 [betterblueblue/blue-editor](https://github.com/betterblueblue/blue-editor) ：本项目基于它二次开发。
 - 感谢 [Tiptap](https://tiptap.dev/) 与 [ProseMirror](https://prosemirror.net/) 提供的编辑器内核。
 - 感谢 [shadcn/ui](https://ui.shadcn.com/)、[Radix UI](https://www.radix-ui.com/) 与 [Tailwind CSS](https://tailwindcss.com/) 提供的界面基础。
 - 感谢 [Lucide](https://lucide.dev/) 与 [Icônes](https://icones.js.org/) 提供的图标。
