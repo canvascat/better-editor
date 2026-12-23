@@ -42,6 +42,8 @@ function setupSettings() {
   const setImmersiveWing = vi.fn((wing: "mist" | "desk") =>
     settingsStore.setState((s) => ({ settings: { ...s.settings, immersiveWing: wing } })),
   );
+  const onFocusModeChange = vi.fn((on: boolean) => viewStore.setState({ focusMode: on }));
+  const onTypewriterModeChange = vi.fn((on: boolean) => viewStore.setState({ typewriterMode: on }));
 
   initSkinEngine({
     getSettings: () => settingsStore.getState().settings,
@@ -54,6 +56,8 @@ function setupSettings() {
     patchSettings: (patch) =>
       settingsStore.setState((s) => ({ settings: { ...s.settings, ...patch } })),
     onAutoSaveChange: vi.fn(),
+    onFocusModeChange,
+    onTypewriterModeChange,
     onRestoreSessionChange: vi.fn(),
     showToast,
     getEditorFontSize: () => settingsStore.getState().editorFontSize,
@@ -86,6 +90,8 @@ function setupSettings() {
     resetEditorFontSize,
     applyEditorLineHeight,
     applyEditorWidth,
+    onFocusModeChange,
+    onTypewriterModeChange,
   };
 }
 
@@ -225,18 +231,35 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     expect(settingsStore.getState().settings.assetDirName).toBe("images");
   });
 
-  it("hides removed writing switches and collapses advanced CSS by default", async () => {
-    setupSettings();
+  it("shows focus/typewriter modes and width presets in SettingsDialog and keeps removed toggles absent", async () => {
+    const { onFocusModeChange, onTypewriterModeChange, applyEditorWidth } = setupSettings();
     await openSettingsDialog("appearance");
     const fold = document.querySelector<HTMLDetailsElement>(".set-fold");
     expect(fold).not.toBeNull();
     expect(fold?.open).toBe(false);
 
     flushReactUpdate(() => {
+      document.querySelector<HTMLButtonElement>('[data-width-preset="1080"]')!.click();
+    });
+    expect(applyEditorWidth).toHaveBeenCalledWith(1080, { fullWidth: false });
+    expect(document.getElementById("set-editor-width-val")?.textContent).toBe("宽敞");
+
+    flushReactUpdate(() => {
       document.querySelector<HTMLButtonElement>('[data-set="writing"]')!.click();
     });
-    expect(document.getElementById("set-focus-mode")).toBeNull();
-    expect(document.getElementById("set-typewriter-mode")).toBeNull();
+    const focusBox = document.getElementById("set-focus-mode") as HTMLInputElement;
+    const typewriterBox = document.getElementById("set-typewriter-mode") as HTMLInputElement;
+    expect(focusBox).not.toBeNull();
+    expect(typewriterBox).not.toBeNull();
+
+    focusBox.checked = true;
+    focusBox.dispatchEvent(new Event("change"));
+    expect(onFocusModeChange).toHaveBeenCalledWith(true);
+
+    typewriterBox.checked = true;
+    typewriterBox.dispatchEvent(new Event("change"));
+    expect(onTypewriterModeChange).toHaveBeenCalledWith(true);
+
     expect(document.getElementById("set-sidebar")).toBeNull();
     expect(document.getElementById("set-launch-immersive")).toBeNull();
   });
@@ -313,6 +336,17 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     });
     flushReactUpdate(() => {
       document.querySelector<HTMLButtonElement>('[data-search-result="auto-save"]')!.click();
+    });
+    expect(document.getElementById("set-pane-writing")?.classList.contains("hidden")).toBe(false);
+
+    // 搜索「专注模式」可定位到写作与文件页签
+    flushReactUpdate(() => {
+      setReactInputValue(search, "专注模式");
+    });
+    const focusHit = document.querySelector<HTMLButtonElement>('[data-search-result="focus-mode"]');
+    expect(focusHit).not.toBeNull();
+    flushReactUpdate(() => {
+      focusHit!.click();
     });
     expect(document.getElementById("set-pane-writing")?.classList.contains("hidden")).toBe(false);
 

@@ -7,6 +7,7 @@ import {
   dialogStore,
   setSettingsDialogState,
 } from "../store/dialogStore";
+import { formatFontSizeLabel } from "../store/settingsStore";
 import { getSkinMeta } from "../styles/skins";
 import { copyProjectRecommendation, openProjectRepo, PROJECT_ISSUES_URL } from "./projectShare";
 import { flushReactUpdate } from "./reactMount";
@@ -31,11 +32,14 @@ export interface SettingsDialogDeps {
   patchSettings?: (patch: Partial<AppSettings>) => void;
   onAutoSaveChange: () => void;
   onSoftLineBreaksChange?: (on: boolean) => void;
+  onFocusModeChange?: (on: boolean) => void;
+  onTypewriterModeChange?: (on: boolean) => void;
   onRestoreSessionChange: (on: boolean) => void;
   showToast: (msg: string) => void;
   // 字号 / 行距 / 版心仍由 main 持有
   getEditorFontSize: () => number;
   applyEditorFontSize: (size: number, opts?: { toast?: boolean }) => void;
+  stepEditorFontSize?: (deltaSteps: number) => void;
   resetEditorFontSize: () => void;
   formatFontSizeLabel: (size: number) => string;
   getEditorLineHeight: () => number;
@@ -90,6 +94,14 @@ export function syncSoftLineBreaksControls(on: boolean): void {
 
 export function setSoftLineBreaks(on: boolean): void {
   d().onSoftLineBreaksChange?.(on);
+}
+
+export function handleFocusModeChange(on: boolean): void {
+  deps?.onFocusModeChange?.(on);
+}
+
+export function handleTypewriterModeChange(on: boolean): void {
+  deps?.onTypewriterModeChange?.(on);
 }
 
 export function setReadingTime(show: boolean) {
@@ -193,36 +205,44 @@ export function handleThemeFollowSystemChange(on: boolean): void {
 }
 
 export function formatSettingsFontSize(size: number): string {
-  return d().formatFontSizeLabel(size);
+  return deps ? deps.formatFontSizeLabel(size) : formatFontSizeLabel(size);
 }
 
 export function handleEditorFontSizeInput(size: number): void {
-  flushIfOpen(() => d().applyEditorFontSize(size, { toast: false }));
+  flushReactUpdate(() => d().applyEditorFontSize(size, { toast: false }));
+}
+
+export function handleEditorFontSizeStep(deltaSteps: number): void {
+  flushReactUpdate(() => deps?.stepEditorFontSize?.(deltaSteps));
 }
 
 export function handleEditorFontSizeReset(): void {
-  flushIfOpen(() => d().resetEditorFontSize());
+  flushReactUpdate(() => d().resetEditorFontSize());
 }
 
 export function handleEditorLineHeightSelect(lh: number): void {
-  flushIfOpen(() => d().applyEditorLineHeight(lh, { toast: false }));
+  flushReactUpdate(() => d().applyEditorLineHeight(lh, { toast: false }));
 }
 
-export function handleEditorWidthInput(px: number): void {
-  flushIfOpen(() => d().applyEditorWidth(px, { persist: false }));
+export function handleEditorWidthInput(px: number, fullWidth?: boolean): void {
+  flushReactUpdate(() => d().applyEditorWidth(px, { persist: false, fullWidth }));
 }
 
-export function handleEditorWidthCommit(px: number): void {
-  flushIfOpen(() => d().applyEditorWidth(px));
+export function handleEditorWidthCommit(px: number, fullWidth?: boolean): void {
+  flushReactUpdate(() => d().applyEditorWidth(px, { fullWidth }));
+}
+
+export function handleEditorWidthPreset(px: number): void {
+  flushReactUpdate(() => d().applyEditorWidth(px, { fullWidth: false }));
 }
 
 export function handleEditorWidthReset(): void {
-  flushIfOpen(() => d().applyEditorWidth(d().getDefaultEditorWidth(), { fullWidth: false }));
+  flushReactUpdate(() => d().applyEditorWidth(d().getDefaultEditorWidth(), { fullWidth: false }));
   d().showToast("正文版心已恢复默认");
 }
 
 export function handleEditorFullWidthChange(on: boolean): void {
-  flushIfOpen(() => d().applyEditorWidth(d().getEditorWidth(), { fullWidth: on }));
+  flushReactUpdate(() => d().applyEditorWidth(d().getEditorWidth(), { fullWidth: on }));
   d().showToast(on ? "正文已铺满全宽" : "已恢复原来的版心");
 }
 
@@ -271,7 +291,7 @@ export async function handleThemeRefresh(): Promise<void> {
 }
 
 export function handleImmersiveWingChange(wing: "mist" | "desk"): void {
-  flushIfOpen(() => d().setImmersiveWing(wing));
+  flushReactUpdate(() => d().setImmersiveWing(wing));
 }
 
 export function handleShowPublishChange(show: boolean): void {

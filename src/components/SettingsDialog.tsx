@@ -1,12 +1,4 @@
-import {
-  type ReactNode,
-  type RefObject,
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
   Contrast,
@@ -22,7 +14,6 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
@@ -33,7 +24,6 @@ import { SKINS, migrateSkinId, type SkinId } from "@/styles/skins";
 import {
   assetDirectoryError,
   closeSettingsDialog,
-  formatSettingsFontSize,
   handleAboutExportTemplate,
   handleAboutOpenIssues,
   handleAboutOpenRepo,
@@ -43,14 +33,6 @@ import {
   handleAutoUpdateChange,
   handleCheckUpdateClick,
   handleCustomThemeSelect,
-  handleEditorFontSizeInput,
-  handleEditorFontSizeReset,
-  handleEditorFullWidthChange,
-  handleEditorLineHeightSelect,
-  handleEditorWidthCommit,
-  handleEditorWidthInput,
-  handleEditorWidthReset,
-  handleImmersiveWingChange,
   handleRestoreSessionChange,
   handleShowPublishChange,
   handleThemeCreateTemplate,
@@ -60,9 +42,17 @@ import {
   handleThemeRefresh,
   setAutoSave,
   setReadingTime,
-  setSoftLineBreaks,
   switchSettingsTab,
 } from "@/ui/settingsDialog";
+import {
+  SETTINGS_CARD_CLASS,
+  SETTINGS_SECTION_CLASS,
+  SETTINGS_SECTION_TITLE_CLASS,
+  SettingsGroupCard,
+  SettingsRow,
+  SettingsToggle,
+} from "./SettingsPrimitives";
+import { TypographyPreferences, WritingModePreferences } from "./WritingPreferences";
 import {
   applySampleCustomCss,
   applySkin,
@@ -189,6 +179,22 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     openFold: true,
   },
   {
+    id: "focus-mode",
+    title: "专注模式",
+    description: "淡化当前段落以外的文字",
+    keywords: "专注 淡化 段落 focus",
+    tab: "writing",
+    elementId: "set-focus-mode",
+  },
+  {
+    id: "typewriter-mode",
+    title: "打字机模式",
+    description: "让输入行保持在屏幕中央",
+    keywords: "打字机 居中 输入行 typewriter",
+    tab: "writing",
+    elementId: "set-typewriter-mode",
+  },
+  {
     id: "immersive-wing",
     title: "沉浸两翼",
     description: "在晨雾与书案两种沉浸留白氛围间切换",
@@ -278,23 +284,10 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
   },
 ];
 
-const LINE_HEIGHT_PRESETS: { value: number; label: string }[] = [
-  { value: 1.65, label: "紧凑 1.65" },
-  { value: 1.82, label: "标准 1.82" },
-  { value: 2.0, label: "宽松 2.0" },
-];
-
 const SET_PANE_CLASS = "set-pane flex flex-col gap-5";
 const SET_PAGE_TITLE_CLASS =
   "m-0 text-[18px] leading-tight font-semibold tracking-tight text-[var(--ui-heading)]";
-const SET_SECTION_CLASS = "set-section flex flex-col";
-const SET_SECTION_TITLE_CLASS =
-  "set-section-title m-0 mb-2 px-1 text-[12px] font-medium text-[var(--ui-muted)]";
-const SET_CARD_CLASS =
-  "overflow-hidden rounded-xl border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)] divide-y divide-[color-mix(in_srgb,var(--ui-border)_68%,transparent)]";
 const SET_FOLD_GROUP_CLASS = "set-group px-4 py-3.5";
-const FONT_VAL_CLASS =
-  "font-val min-w-10 text-right text-[12px] text-[var(--ui-text2)] tabular-nums";
 const MUTED_TIP_CLASS = "muted-tip m-0 text-[12px] leading-[1.55] text-[var(--ui-muted)]";
 const STATUS_LEVEL_CLASS =
   "[&.ok]:text-[var(--ui-muted)] [&.warn]:text-[var(--ui-warn)] [&.error]:font-medium [&.error]:text-[var(--ui-danger)]";
@@ -305,153 +298,6 @@ const CSS_SNIPPET_BUTTONS: { key: string; label: string }[] = [
   { key: "bg", label: "+ 改画布底色" },
   { key: "minimal-chrome", label: "+ 隐藏顶栏多余按钮" },
 ];
-
-const WIDTH_LABELS: Record<number, string> = {
-  680: "紧凑",
-  780: "适中",
-  1080: "宽敞",
-};
-
-function widthLabel(width: number, fullWidth: boolean): string {
-  if (fullWidth) return "全宽";
-  return WIDTH_LABELS[width] ?? "自定义";
-}
-
-function SettingsGroupCard({
-  title,
-  titleId,
-  children,
-  className,
-}: {
-  title?: string;
-  titleId?: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section
-      className={cn(SET_SECTION_CLASS, className)}
-      aria-labelledby={title ? titleId : undefined}
-    >
-      {title && (
-        <h3 id={titleId} className={SET_SECTION_TITLE_CLASS}>
-          {title}
-        </h3>
-      )}
-      <div className={SET_CARD_CLASS}>{children}</div>
-    </section>
-  );
-}
-
-function SettingsRow({
-  title,
-  titleId,
-  description,
-  descriptionId,
-  htmlFor,
-  children,
-  className,
-}: {
-  title: ReactNode;
-  titleId?: string;
-  description?: ReactNode;
-  descriptionId?: string;
-  htmlFor?: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex min-h-[52px] items-center justify-between gap-4 px-4 py-3 max-sm:flex-col max-sm:items-start max-sm:gap-2.5",
-        className,
-      )}
-    >
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {htmlFor ? (
-          <Label
-            htmlFor={htmlFor}
-            id={titleId}
-            className="text-[13.5px] font-normal text-[var(--ui-text)]"
-          >
-            {title}
-          </Label>
-        ) : (
-          <span id={titleId} className="text-[13.5px] font-normal text-[var(--ui-text)]">
-            {title}
-          </span>
-        )}
-        {description && (
-          <small id={descriptionId} className="text-[12px] leading-relaxed text-[var(--ui-muted)]">
-            {description}
-          </small>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-end">
-        {children}
-      </div>
-    </div>
-  );
-}
-
-// 视觉与 macOS 原生开关一致，同时保留真实 checkbox 以兼容 .checked / .disabled / 原生 change 事件
-function SettingsToggle({
-  id,
-  inputRef,
-  title,
-  description,
-  descriptionId,
-  compact = false,
-  defaultChecked,
-  disabled,
-}: {
-  id: string;
-  inputRef: RefObject<HTMLInputElement | null>;
-  title: string;
-  description?: string;
-  descriptionId?: string;
-  compact?: boolean;
-  defaultChecked?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <label
-      htmlFor={id}
-      className={cn(
-        "flex min-h-[50px] cursor-pointer items-center justify-between gap-4 px-4 transition-colors hover:bg-[color-mix(in_srgb,var(--ui-text)_2.5%,transparent)]",
-        compact ? "py-2.5" : "py-3",
-        disabled && "cursor-not-allowed opacity-60",
-      )}
-    >
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <strong className="text-[13.5px] font-normal text-[var(--ui-text)]">{title}</strong>
-        {description && (
-          <small id={descriptionId} className="text-[12px] leading-relaxed text-[var(--ui-muted)]">
-            {description}
-          </small>
-        )}
-      </span>
-      <span className="relative inline-flex shrink-0 items-center">
-        <input
-          id={id}
-          ref={inputRef}
-          type="checkbox"
-          defaultChecked={defaultChecked}
-          disabled={disabled}
-          className="peer sr-only"
-        />
-        <span
-          aria-hidden="true"
-          className="h-[22px] w-[38px] rounded-full bg-[color-mix(in_srgb,var(--ui-text)_16%,transparent)] transition-colors peer-checked:bg-[var(--ui-accent)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--ui-accent)]/35 peer-disabled:opacity-50"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute left-0.5 size-[18px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-transform peer-checked:translate-x-4"
-        />
-      </span>
-    </label>
-  );
-}
 
 // 独立于 Dialog 外壳挂载，确保 Radix Portal 渲染完成后再执行 useLayoutEffect 绑定原生 ref 与事件
 function SettingsDialogBody({
@@ -464,10 +310,6 @@ function SettingsDialogBody({
   setSearchQuery: (value: string) => void;
 }) {
   const settings = useSettingsStore((s) => s.settings);
-  const editorFontSize = useSettingsStore((s) => s.editorFontSize);
-  const editorLineHeight = useSettingsStore((s) => s.editorLineHeight);
-  const editorWidth = useSettingsStore((s) => s.editorWidth);
-  const editorFullWidth = useSettingsStore((s) => s.editorFullWidth);
   const update = useDialogStore((s) => s.update);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -477,21 +319,16 @@ function SettingsDialogBody({
   const lightSkin = normalizeLightSkin(settings.lightSkin);
   const darkSkin = normalizeDarkSkin(settings.darkSkin);
   const followSystem = settings.themeMode === "system";
-  const wing = settings.immersiveWing === "desk" ? "desk" : "mist";
   const assetMode = settings.assetDirMode ?? "per-doc";
   const autoSaveDisabled = wasSettingsLoadFailed();
 
   const followRef = useRef<HTMLInputElement | null>(null);
   const lightSelRef = useRef<HTMLSelectElement | null>(null);
   const darkSelRef = useRef<HTMLSelectElement | null>(null);
-  const fontRangeRef = useRef<HTMLInputElement | null>(null);
-  const widthRangeRef = useRef<HTMLInputElement | null>(null);
-  const fullWidthRef = useRef<HTMLInputElement | null>(null);
   const themeSelRef = useRef<HTMLSelectElement | null>(null);
   const customCssRef = useRef<HTMLTextAreaElement | null>(null);
   const showPublishRef = useRef<HTMLInputElement | null>(null);
   const showReadingRef = useRef<HTMLInputElement | null>(null);
-  const softBreaksRef = useRef<HTMLInputElement | null>(null);
   const autoSaveRef = useRef<HTMLInputElement | null>(null);
   const restoreSessionRef = useRef<HTMLInputElement | null>(null);
   const assetNameRef = useRef<HTMLInputElement | null>(null);
@@ -530,17 +367,10 @@ function SettingsDialogBody({
     if (followRef.current) followRef.current.checked = followSystem;
     if (lightSelRef.current) lightSelRef.current.value = lightSkin;
     if (darkSelRef.current) darkSelRef.current.value = darkSkin;
-    if (fontRangeRef.current) fontRangeRef.current.value = String(editorFontSize);
-    if (widthRangeRef.current) {
-      widthRangeRef.current.value = String(editorWidth);
-      widthRangeRef.current.disabled = editorFullWidth;
-    }
-    if (fullWidthRef.current) fullWidthRef.current.checked = editorFullWidth;
     if (themeSelRef.current) themeSelRef.current.value = settings.customThemeId || "";
     if (showPublishRef.current)
       showPublishRef.current.checked = settings.showPublishButton !== false;
     if (showReadingRef.current) showReadingRef.current.checked = settings.showReadingTime !== false;
-    if (softBreaksRef.current) softBreaksRef.current.checked = settings.softLineBreaks !== false;
     if (autoSaveRef.current) {
       autoSaveRef.current.disabled = autoSaveDisabled;
       autoSaveRef.current.checked = !autoSaveDisabled && settings.autoSave !== false;
@@ -555,13 +385,9 @@ function SettingsDialogBody({
     followSystem,
     lightSkin,
     darkSkin,
-    editorFontSize,
-    editorWidth,
-    editorFullWidth,
     settings.customThemeId,
     settings.showPublishButton,
     settings.showReadingTime,
-    settings.softLineBreaks,
     settings.autoSave,
     settings.restoreSession,
     settings.autoCheckUpdate,
@@ -603,18 +429,6 @@ function SettingsDialogBody({
     listen(darkSelRef.current, "change", () => {
       if (darkSelRef.current) setPreferredSkin("dark", darkSelRef.current.value);
     });
-    listen(fontRangeRef.current, "input", () => {
-      if (fontRangeRef.current) handleEditorFontSizeInput(Number(fontRangeRef.current.value));
-    });
-    listen(widthRangeRef.current, "input", () => {
-      if (widthRangeRef.current) handleEditorWidthInput(Number(widthRangeRef.current.value));
-    });
-    listen(widthRangeRef.current, "change", () => {
-      if (widthRangeRef.current) handleEditorWidthCommit(Number(widthRangeRef.current.value));
-    });
-    listen(fullWidthRef.current, "change", () =>
-      handleEditorFullWidthChange(Boolean(fullWidthRef.current?.checked)),
-    );
     listen(themeSelRef.current, "change", () => {
       if (themeSelRef.current) handleCustomThemeSelect(themeSelRef.current.value);
     });
@@ -626,9 +440,6 @@ function SettingsDialogBody({
     );
     listen(showReadingRef.current, "change", () =>
       setReadingTime(Boolean(showReadingRef.current?.checked)),
-    );
-    listen(softBreaksRef.current, "change", () =>
-      setSoftLineBreaks(Boolean(softBreaksRef.current?.checked)),
     );
     listen(autoSaveRef.current, "change", () => setAutoSave(Boolean(autoSaveRef.current?.checked)));
     listen(restoreSessionRef.current, "change", () =>
@@ -833,12 +644,12 @@ function SettingsDialogBody({
             >
               <h2 className={SET_PAGE_TITLE_CLASS}>外观与主题</h2>
 
-              <section className={SET_SECTION_CLASS} aria-labelledby="set-sec-skin">
-                <h3 id="set-sec-skin" className={SET_SECTION_TITLE_CLASS}>
+              <section className={SETTINGS_SECTION_CLASS} aria-labelledby="set-sec-skin">
+                <h3 id="set-sec-skin" className={SETTINGS_SECTION_TITLE_CLASS}>
                   皮肤与明暗
                 </h3>
                 <div className="flex flex-col gap-3">
-                  <div className={SET_CARD_CLASS}>
+                  <div className={SETTINGS_CARD_CLASS}>
                     <div className="p-4">
                       <div className="mb-2.5 flex items-baseline justify-between gap-2">
                         <span className="text-[13.5px] font-normal text-[var(--ui-text)]">
@@ -903,7 +714,7 @@ function SettingsDialogBody({
                     </div>
                   </div>
 
-                  <div className={SET_CARD_CLASS}>
+                  <div className={SETTINGS_CARD_CLASS}>
                     <SettingsToggle
                       id="set-theme-follow-system"
                       inputRef={followRef}
@@ -944,90 +755,10 @@ function SettingsDialogBody({
                 </div>
               </section>
 
-              <SettingsGroupCard title="排版与版心" titleId="set-sec-layout">
-                <SettingsRow title="编辑区默认字号" htmlFor="set-font-size">
-                  <div className="font-row flex items-center gap-2.5">
-                    <Slider
-                      id="set-font-size"
-                      ref={fontRangeRef}
-                      min={12}
-                      max={28}
-                      step={0.5}
-                      defaultValue={editorFontSize}
-                      className="w-[136px] max-sm:w-[110px]"
-                      aria-label="编辑区字号"
-                    />
-                    <span id="set-font-size-val" className={FONT_VAL_CLASS}>
-                      {formatSettingsFontSize(editorFontSize)}
-                    </span>
-                    <Button
-                      id="btn-font-size-reset"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleEditorFontSizeReset}
-                    >
-                      恢复默认
-                    </Button>
-                  </div>
-                </SettingsRow>
+              <TypographyPreferences surface="dialog" title="排版与版心" titleId="set-sec-layout" />
 
-                <SettingsRow title="正文默认行距">
-                  <ToggleGroup aria-label="正文默认行距" className="w-fit">
-                    {LINE_HEIGHT_PRESETS.map((preset) => {
-                      const active = Math.abs(preset.value - editorLineHeight) < 0.005;
-                      return (
-                        <ToggleGroupItem
-                          key={preset.value}
-                          data-set-lh={String(preset.value)}
-                          active={active}
-                          onClick={() => handleEditorLineHeightSelect(preset.value)}
-                        >
-                          {preset.label}
-                        </ToggleGroupItem>
-                      );
-                    })}
-                  </ToggleGroup>
-                </SettingsRow>
-
-                <SettingsRow title="正文版心宽度" htmlFor="set-editor-width">
-                  <div className="font-row flex items-center gap-2.5">
-                    <Slider
-                      id="set-editor-width"
-                      ref={widthRangeRef}
-                      min={560}
-                      max={1600}
-                      step={20}
-                      defaultValue={editorWidth}
-                      disabled={editorFullWidth}
-                      className="w-[136px] max-sm:w-[110px]"
-                      aria-label="正文版心宽度"
-                    />
-                    <span id="set-editor-width-val" className={FONT_VAL_CLASS}>
-                      {widthLabel(editorWidth, editorFullWidth)}
-                    </span>
-                    <Button
-                      id="btn-editor-width-reset"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleEditorWidthReset}
-                    >
-                      恢复默认
-                    </Button>
-                  </div>
-                </SettingsRow>
-
-                <SettingsToggle
-                  id="set-editor-full-width"
-                  inputRef={fullWidthRef}
-                  compact
-                  defaultChecked={editorFullWidth}
-                  title="铺满全宽"
-                  description="看宽表格或大屏阅读时推荐"
-                />
-              </SettingsGroupCard>
-
-              <section className={SET_SECTION_CLASS} aria-labelledby="set-sec-advanced">
-                <h3 id="set-sec-advanced" className={SET_SECTION_TITLE_CLASS}>
+              <section className={SETTINGS_SECTION_CLASS} aria-labelledby="set-sec-advanced">
+                <h3 id="set-sec-advanced" className={SETTINGS_SECTION_TITLE_CLASS}>
                   高级
                 </h3>
                 <details
@@ -1194,51 +925,28 @@ function SettingsDialogBody({
             >
               <h2 className={SET_PAGE_TITLE_CLASS}>写作与文件</h2>
 
-              <div className="flex flex-col gap-2">
-                <SettingsGroupCard title="编辑与阅读" titleId="set-sec-writing-env">
-                  <SettingsRow title="沉浸两翼" className="wing-choice">
-                    <ToggleGroup aria-label="沉浸两翼" className="w-fit">
-                      <ToggleGroupItem
-                        data-wing="mist"
-                        active={wing === "mist"}
-                        onClick={() => handleImmersiveWingChange("mist")}
-                      >
-                        晨雾
-                      </ToggleGroupItem>
-                      <ToggleGroupItem
-                        data-wing="desk"
-                        active={wing === "desk"}
-                        onClick={() => handleImmersiveWingChange("desk")}
-                      >
-                        书案
-                      </ToggleGroupItem>
-                    </ToggleGroup>
-                  </SettingsRow>
-                  <SettingsToggle
-                    id="set-show-publish"
-                    inputRef={showPublishRef}
-                    defaultChecked={settings.showPublishButton !== false}
-                    title="在顶栏显示「发布 / 导出」按钮"
-                    description="隐藏后仍可按 Ctrl+Shift+C 或 Ctrl+K 随时打开发布工作台"
-                  />
-                  <SettingsToggle
-                    id="set-show-reading-time"
-                    inputRef={showReadingRef}
-                    defaultChecked={settings.showReadingTime !== false}
-                    title="在底栏显示预计阅读时间"
-                  />
-                  <SettingsToggle
-                    id="set-soft-line-breaks"
-                    inputRef={softBreaksRef}
-                    defaultChecked={settings.softLineBreaks !== false}
-                    title="单回车直接换行"
-                    description="和 Typora 一样，段落里按一次回车就换行显示。关闭后按标准 Markdown 合并成一段。富文本里按 Shift+Enter 始终换行。"
-                  />
-                </SettingsGroupCard>
-                <p className="set-note m-0 px-1 text-[11.5px] leading-[1.6] text-[var(--ui-muted)]">
-                  专注模式、打字机模式与侧栏可在状态栏「写作偏好」或顶栏随时切换。
-                </p>
-              </div>
+              <WritingModePreferences
+                surface="dialog"
+                title="编辑与阅读"
+                titleId="set-sec-writing-env"
+                extraRows={
+                  <>
+                    <SettingsToggle
+                      id="set-show-publish"
+                      inputRef={showPublishRef}
+                      defaultChecked={settings.showPublishButton !== false}
+                      title="在顶栏显示「发布 / 导出」按钮"
+                      description="隐藏后仍可按 Ctrl+Shift+C 或 Ctrl+K 随时打开发布工作台"
+                    />
+                    <SettingsToggle
+                      id="set-show-reading-time"
+                      inputRef={showReadingRef}
+                      defaultChecked={settings.showReadingTime !== false}
+                      title="在底栏显示预计阅读时间"
+                    />
+                  </>
+                }
+              />
 
               <SettingsGroupCard title="启动与关闭" titleId="set-sec-startup">
                 <SettingsToggle

@@ -678,11 +678,6 @@ function toggleImmersive() {
 function setImmersiveWing(wing: "mist" | "desk", persist = true) {
   document.documentElement.dataset.immersiveWing = wing;
   patchSettings({ immersiveWing: wing });
-  document.querySelectorAll<HTMLElement>("[data-wing]").forEach((btn) => {
-    const active = btn.dataset.wing === wing;
-    btn.classList.toggle("active", active);
-    btn.setAttribute("aria-pressed", String(active));
-  });
   syncStage();
   if (persist) {
     void bridge.settingsSet({ immersiveWing: wing });
@@ -1037,6 +1032,8 @@ initSettingsDialog({
   isLargeFile,
   onAutoSaveChange: () => getTabs().forEach(scheduleAuto),
   onSoftLineBreaksChange: setSoftLineBreaks,
+  onFocusModeChange: setFocusMode,
+  onTypewriterModeChange: setTypewriterMode,
   setImmersiveWing,
   onRestoreSessionChange,
   getSettings,
@@ -1044,6 +1041,7 @@ initSettingsDialog({
   showToast,
   getEditorFontSize: () => settingsStore.getState().editorFontSize,
   applyEditorFontSize,
+  stepEditorFontSize,
   resetEditorFontSize,
   formatFontSizeLabel,
   getEditorLineHeight: () => settingsStore.getState().editorLineHeight,
@@ -1089,7 +1087,6 @@ function setFocusMode(on: boolean): void {
   document.body.classList.toggle("focus-mode", on);
   if (!on) clearTypingState();
   patchSettings({ focusMode: on });
-  $("btn-focus").setAttribute("aria-checked", String(on));
   blueEd.refreshFocusBlock();
   void bridge.settingsSet({ focusMode: on });
 }
@@ -1098,7 +1095,6 @@ function setTypewriterMode(on: boolean): void {
   setTypewriterModeState(on);
   document.body.classList.toggle("typewriter-mode", on);
   patchSettings({ typewriterMode: on });
-  $("btn-typewriter").setAttribute("aria-checked", String(on));
   blueEd.refreshFocusBlock();
   void bridge.settingsSet({ typewriterMode: on });
 }
@@ -1125,10 +1121,6 @@ function applyEditorLineHeight(
   const { persist = true, toast = false } = opts;
   const clamped = setEditorLineHeight(lh);
   document.documentElement.style.setProperty("--editor-line-height", String(clamped));
-
-  document.querySelectorAll<HTMLElement>("#width-popover [data-line-height]").forEach((btn) => {
-    btn.classList.toggle("active", Math.abs(Number(btn.dataset.lineHeight) - clamped) < 0.005);
-  });
 
   if (persist) {
     if (lineHeightSaveTimer !== null) window.clearTimeout(lineHeightSaveTimer);
@@ -1158,8 +1150,6 @@ function applyEditorFontSize(
   const { next, changed } = setEditorFontSize(size);
   document.documentElement.style.setProperty("--editor-font-size", `${next}px`);
   const labelText = formatFontSizeLabel(next);
-  const popFontVal = document.getElementById("pop-font-val");
-  if (popFontVal) popFontVal.textContent = labelText;
 
   if (persist && changed) {
     if (fontSizeSaveTimer !== null) window.clearTimeout(fontSizeSaveTimer);
@@ -1202,18 +1192,6 @@ function applyEditorWidth(px: number, opts: { persist?: boolean; fullWidth?: boo
   const { width: next, fullWidth: nextFullWidth } = setEditorWidth(px, fullWidth);
   document.documentElement.style.setProperty("--editor-max-width", `${next}px`);
   document.body.classList.toggle("editor-full-width", nextFullWidth);
-
-  const preset = document.querySelector<HTMLElement>(`.width-preset[data-width-preset="${next}"]`);
-  const label = nextFullWidth ? "全宽" : preset?.textContent.trim() || "自定义";
-  $("pop-editor-width-val").textContent = label;
-  $("pop-full-width").setAttribute("aria-pressed", String(nextFullWidth));
-
-  $<HTMLInputElement>("pop-editor-width").value = String(next);
-  document.querySelectorAll<HTMLElement>(".width-preset[data-width-preset]").forEach((btn) => {
-    const active = !nextFullWidth && btn === preset;
-    btn.classList.toggle("active", active);
-    btn.setAttribute("aria-pressed", String(active));
-  });
 
   refreshLayout();
   if (persist)
@@ -1279,7 +1257,7 @@ function bindWidthResizers(): void {
   });
 }
 
-/** 状态栏版面排版三合一浮层：版心宽幅、字号、行距 */
+/** 状态栏「写作偏好」浮层开关与键盘/外点关闭（内容复用 WritingPreferencesPopover） */
 function bindWidthPopover(): void {
   const btn = $("btn-width-popover");
   const pop = $("width-popover");
@@ -1290,32 +1268,6 @@ function bindWidthPopover(): void {
   };
 
   btn.addEventListener("click", () => setOpen(pop.classList.contains("hidden")));
-
-  $("pop-full-width").addEventListener("click", () => toggleEditorFullWidth());
-  pop.querySelectorAll<HTMLElement>("[data-width-preset]").forEach((presetBtn) => {
-    presetBtn.addEventListener("click", () => {
-      applyEditorWidth(Number(presetBtn.dataset.widthPreset), { fullWidth: false });
-    });
-  });
-
-  const range = $<HTMLInputElement>("pop-editor-width");
-  range.addEventListener("input", () => {
-    // 全宽模式下拖动滑块也要立即退出全宽，实时预览目标宽度
-    applyEditorWidth(Number(range.value), { persist: false, fullWidth: false });
-  });
-  range.addEventListener("change", () => {
-    applyEditorWidth(Number(range.value), { fullWidth: false });
-  });
-
-  $("pop-font-dec").addEventListener("click", () => stepEditorFontSize(-1));
-  $("pop-font-inc").addEventListener("click", () => stepEditorFontSize(1));
-  $("pop-font-reset").addEventListener("click", resetEditorFontSize);
-
-  pop.querySelectorAll<HTMLElement>("[data-line-height]").forEach((lhBtn) => {
-    lhBtn.addEventListener("click", () => {
-      applyEditorLineHeight(Number(lhBtn.dataset.lineHeight), { persist: true, toast: false });
-    });
-  });
 
   document.addEventListener("click", (e) => {
     if (pop.classList.contains("hidden")) return;
@@ -3706,13 +3658,6 @@ function bindEvents(): void {
     if (nextSync) syncSplitPane();
   });
 
-  $("btn-focus").addEventListener("click", () => setFocusMode(!getViewState().focusMode));
-  $("btn-soft-line-breaks").addEventListener("click", () =>
-    setSoftLineBreaks(!getSoftLineBreaks()),
-  );
-  $("btn-typewriter").addEventListener("click", () =>
-    setTypewriterMode(!getViewState().typewriterMode),
-  );
   $("btn-history").addEventListener("click", () => void openHistoryDialog());
   // Ctrl/Cmd + 鼠标滚轮调节文档显示字号（拦截 WebView2 默认整页缩放）
   window.addEventListener(
