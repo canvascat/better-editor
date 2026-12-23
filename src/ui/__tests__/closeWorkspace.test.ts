@@ -266,16 +266,31 @@ describe("关闭当前文件夹", () => {
     expect(showToast).toHaveBeenLastCalledWith("已关闭当前文件夹");
   });
 
-  it("真实 React 侧边栏包含隐藏的 #btn-close-folder 按钮且保留统一打开按钮文案", async () => {
+  it("真实 React 侧边栏通过工作区切换下拉菜单展示打开/关闭入口", async () => {
     document.body.replaceChildren(...page.body.cloneNode(true).childNodes);
     const { mountApp, unmountApp } = await import("../../components/mountApp");
+    const { workspaceStore: liveWorkspaceStore } = await import("../../store/workspaceStore");
+    const { flushReactUpdate } = await import("../reactMount");
     mountApp();
     cleanup.push(() => unmountApp());
-    const closeBtn = document.getElementById("btn-close-folder");
-    const openBtn = document.getElementById("btn-open-folder");
-    expect(closeBtn).toBeTruthy();
-    expect(closeBtn!.classList.contains("hidden")).toBe(true);
-    expect(closeBtn!.title).toBe("关闭当前文件夹");
-    expect(openBtn?.title).toBe("打开本地文件夹 (Ctrl+O / Alt+O)");
+
+    const switcher = document.getElementById("btn-workspace-switcher");
+    expect(switcher).toBeTruthy();
+    expect(document.getElementById("workspace-dir")?.textContent).toBe("未打开文件夹");
+
+    // 未打开工作区时仅显示「打开文件夹…」，不显示「关闭工作区」
+    flushReactUpdate(() => {
+      switcher!.click();
+    });
+    expect(document.getElementById("btn-open-folder")?.title).toBe(
+      "打开本地文件夹 (Ctrl+O / Alt+O)",
+    );
+    expect(document.getElementById("btn-close-folder")).toBeNull();
+
+    // 打开工作区后菜单内显示「关闭工作区」
+    flushReactUpdate(() => {
+      liveWorkspaceStore.setState({ workspaceDir: "/notes", activeWorkspaceId: "ws-notes" });
+    });
+    expect(document.getElementById("btn-close-folder")?.title).toBe("关闭当前文件夹");
   });
 });

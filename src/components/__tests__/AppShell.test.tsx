@@ -4,6 +4,7 @@ import {
   appendTabRecord,
   dialogStore,
   setActiveTabId,
+  setRecentWorkspaces,
   setWorkspaceRoot,
   tabsStore,
   workspaceStore,
@@ -61,9 +62,10 @@ describe("App single-root shell", () => {
     for (const id of ["btn-open-folder-pane", "btn-new-file", "btn-new-folder"]) {
       expect(document.getElementById(id), `#${id}`).toBeNull();
     }
-    const openFolderBtn = document.getElementById("btn-open-folder");
-    expect(openFolderBtn?.title).toBe("打开本地文件夹 (Ctrl+O / Alt+O)");
-    expect(openFolderBtn?.getAttribute("aria-label")).toBe("打开本地文件夹");
+    const switcherBtn = document.getElementById("btn-workspace-switcher");
+    expect(switcherBtn).not.toBeNull();
+    expect(document.getElementById("workspace-dir")?.textContent).toBe("未打开文件夹");
+    expect(document.getElementById("workspace-switcher-menu")).toBeNull();
 
     const topbar = document.getElementById("topbar");
     expect(topbar).not.toBeNull();
@@ -187,6 +189,85 @@ describe("App single-root shell", () => {
     );
 
     expect(validateCustomCss("#root { display: none; }").level).toBe("warn");
+  });
+
+  it("opens WorkspaceSwitcher popover with recent workspaces and folder actions (no single-file open)", () => {
+    const onPickFolder = vi.fn();
+    const onCloseFolder = vi.fn();
+    const onOpenRecentWorkspace = vi.fn();
+    const onRemoveRecentWorkspace = vi.fn();
+    const onRefreshRecentWorkspaces = vi.fn();
+
+    mountApp();
+    flushReactUpdate(() => {
+      setAppShellHandlers({
+        onPickFolder,
+        onCloseFolder,
+        onOpenRecentWorkspace,
+        onRemoveRecentWorkspace,
+        onRefreshRecentWorkspaces,
+      });
+    });
+
+    // 未打开工作区：打开菜单后应有「打开文件夹…」，无「关闭工作区」和「打开文件…」
+    const switcher = document.getElementById("btn-workspace-switcher")!;
+    flushReactUpdate(() => {
+      switcher.click();
+    });
+    expect(onRefreshRecentWorkspaces).toHaveBeenCalledTimes(1);
+    const emptyMenu = document.getElementById("workspace-switcher-menu")!;
+    expect(emptyMenu).not.toBeNull();
+    expect(emptyMenu.textContent).toContain("最近工作区");
+    expect(emptyMenu.textContent).toContain("打开文件夹…");
+    expect(emptyMenu.textContent).not.toMatch(/打开文件(?!夹)/);
+    expect(document.getElementById("btn-close-folder")).toBeNull();
+
+    flushReactUpdate(() => {
+      document.getElementById("btn-open-folder")!.click();
+    });
+    expect(onPickFolder).toHaveBeenCalledOnce();
+
+    // 打开工作区并写入两条历史记录
+    flushReactUpdate(() => {
+      setWorkspaceRoot("/obsidian", "ws-1");
+      setRecentWorkspaces([
+        { id: "ws-1", name: "obsidian", rootPath: "/obsidian", updatedAt: 200 },
+        { id: "ws-2", name: "notes", rootPath: "/notes", updatedAt: 100 },
+      ]);
+    });
+    expect(document.getElementById("workspace-dir")?.textContent).toBe("obsidian");
+
+    flushReactUpdate(() => {
+      switcher.click();
+    });
+    const menu = document.getElementById("workspace-switcher-menu")!;
+    expect(menu.textContent).toContain("关闭工作区");
+    expect(menu.textContent).not.toMatch(/打开文件(?!夹)/);
+
+    const currentItem = menu.querySelector<HTMLButtonElement>('[data-recent-ws="ws-1"]');
+    expect(currentItem?.getAttribute("data-current")).toBe("true");
+    expect(currentItem?.textContent).toContain("当前");
+
+    // 移除非当前历史项
+    flushReactUpdate(() => {
+      menu.querySelector<HTMLButtonElement>('[data-remove-recent-ws="ws-2"]')!.click();
+    });
+    expect(onRemoveRecentWorkspace).toHaveBeenCalledWith("ws-2");
+
+    // 点击切换到非当前历史项
+    flushReactUpdate(() => {
+      menu.querySelector<HTMLButtonElement>('[data-recent-ws="ws-2"]')!.click();
+    });
+    expect(onOpenRecentWorkspace).toHaveBeenCalledWith("ws-2");
+
+    // 重新打开后点击关闭工作区
+    flushReactUpdate(() => {
+      switcher.click();
+    });
+    flushReactUpdate(() => {
+      document.getElementById("btn-close-folder")!.click();
+    });
+    expect(onCloseFolder).toHaveBeenCalledOnce();
   });
 
   it("restores rich-text and preview defaults overridden by Tailwind Preflight", () => {

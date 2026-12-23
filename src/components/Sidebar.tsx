@@ -1,6 +1,5 @@
 import { memo } from "react";
-import { FilePlus2, FolderOpen, FolderPlus, FolderX, Pencil, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { FilePlus2, FolderPlus, Pencil, Trash2 } from "lucide-react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -15,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { resetTreeContextMenuState, setTreeContextMenuState } from "@/store/dialogStore";
 import { useDialogStore, useViewStore, useWorkspaceStore } from "@/store/useStore";
 import { prepareTreeContextMenu, runTreeContextMenuAction } from "@/ui/fileTree";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 const SIDEBAR_TABS = [
   { id: "files", label: "文件" },
@@ -132,36 +132,8 @@ export const Sidebar = memo(function Sidebar() {
         id="sidebar"
         className="flex w-[clamp(180px,var(--sidebar-width,248px),45vw)] shrink-0 flex-col pr-[2px] pl-[7px] select-none"
       >
-        <div className="workspace-head mt-1 mr-2.5 mb-1.5 ml-3.5 flex items-center justify-between gap-1.5">
-          <span
-            id="workspace-dir"
-            title=""
-            className="truncate text-[13.5px] font-semibold text-[var(--ui-heading)]"
-          >
-            未打开文件夹
-          </span>
-          <div className="workspace-head-actions flex flex-none items-center gap-0.5">
-            <Button
-              id="btn-close-folder"
-              variant="ghost"
-              size="icon-sm"
-              className="icon-btn inline-flex size-7 flex-none cursor-pointer items-center justify-center gap-[5px] rounded-[var(--ui-radius-sm)] border border-transparent bg-transparent p-0 text-sm text-[var(--ui-text2)] transition-[background-color,color,border-color,box-shadow,opacity,filter,scale] duration-150 hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)] [&.active]:border-[color-mix(in_srgb,var(--ui-accent)_26%,transparent)] [&.active]:bg-[var(--ui-accent-soft)] [&.active]:text-[var(--ui-accent)] hidden"
-              title="关闭当前文件夹"
-              aria-label="关闭当前文件夹"
-            >
-              <FolderX className="ui-ico" size={15} strokeWidth={1.7} aria-hidden="true" />
-            </Button>
-            <Button
-              id="btn-open-folder"
-              variant="ghost"
-              size="icon-sm"
-              className="icon-btn inline-flex size-7 flex-none cursor-pointer items-center justify-center gap-[5px] rounded-[var(--ui-radius-sm)] border border-transparent bg-transparent p-0 text-sm text-[var(--ui-text2)] transition-[background-color,color,border-color,box-shadow,opacity,filter,scale] duration-150 hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)] [&.active]:border-[color-mix(in_srgb,var(--ui-accent)_26%,transparent)] [&.active]:bg-[var(--ui-accent-soft)] [&.active]:text-[var(--ui-accent)]"
-              title="打开本地文件夹 (Ctrl+O / Alt+O)"
-              aria-label="打开本地文件夹"
-            >
-              <FolderOpen className="ui-ico" size={16} strokeWidth={1.7} aria-hidden="true" />
-            </Button>
-          </div>
+        <div className="workspace-head mt-1 mr-2 mb-1.5 ml-2 flex items-center">
+          <WorkspaceSwitcher />
         </div>
 
         <SidebarTabs />

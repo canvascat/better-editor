@@ -11,6 +11,7 @@ export type {
   ActiveWorkspace,
   ExportFileOptions,
   PendingWorkspaceInfo,
+  RecentWorkspaceItem,
   SavedWorkspaceCheck,
 } from "./webFs";
 
@@ -268,6 +269,9 @@ export const bridge = {
   checkSavedWorkspace: () => webFs.checkSavedWorkspace(),
   resumeSavedWorkspace: () => webFs.resumeSavedWorkspace(),
   clearSavedWorkspaceSelection: () => webFs.clearSavedWorkspaceSelection(),
+  listRecentWorkspaces: (limit?: number) => webFs.listRecentWorkspaces(limit),
+  openRecentWorkspace: (id: string) => webFs.openRecentWorkspace(id),
+  removeRecentWorkspace: (id: string) => webFs.removeRecentWorkspace(id),
   getActiveWorkspace: () => webFs.getActiveWorkspace(),
   getPendingWorkspace: () => webFs.getPendingWorkspace(),
   openDroppedDirectoryHandle: (handle: FileSystemDirectoryHandle) =>

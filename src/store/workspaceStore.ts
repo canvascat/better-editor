@@ -1,4 +1,4 @@
-import type { DirEntryItem, PendingWorkspaceInfo } from "../services/bridge";
+import type { DirEntryItem, PendingWorkspaceInfo, RecentWorkspaceItem } from "../services/bridge";
 import { isPathInside, isSamePath, replacePathPrefix } from "../ui/paths";
 import { createStore } from "./createStore";
 
@@ -9,8 +9,10 @@ export interface WorkspaceDirEntries {
 
 export interface WorkspaceState {
   workspaceDir: string | null;
+  activeWorkspaceId: string | null;
   workspaceVersion: number;
   pendingWorkspace: PendingWorkspaceInfo | null;
+  recentWorkspaces: RecentWorkspaceItem[];
   workspaceFilesFlat: DirEntryItem[];
   expandedDirs: Set<string>;
   dirCache: Map<string, WorkspaceDirEntries>;
@@ -21,8 +23,10 @@ export interface WorkspaceState {
 function createInitialWorkspaceState(): WorkspaceState {
   return {
     workspaceDir: null,
+    activeWorkspaceId: null,
     workspaceVersion: 0,
     pendingWorkspace: null,
+    recentWorkspaces: [],
     workspaceFilesFlat: [],
     expandedDirs: new Set<string>(),
     dirCache: new Map<string, WorkspaceDirEntries>(),
@@ -33,12 +37,13 @@ function createInitialWorkspaceState(): WorkspaceState {
 
 export const workspaceStore = createStore<WorkspaceState>(createInitialWorkspaceState);
 
-export function setWorkspaceRoot(dir: string | null): number {
+export function setWorkspaceRoot(dir: string | null, activeWorkspaceId?: string | null): number {
   let nextVersion = 0;
   workspaceStore.setState((state) => {
     nextVersion = state.workspaceVersion + 1;
     return {
       workspaceDir: dir,
+      activeWorkspaceId: dir === null ? null : (activeWorkspaceId ?? null),
       workspaceVersion: nextVersion,
       pendingWorkspace: null,
       workspaceFilesFlat: [],
@@ -49,6 +54,10 @@ export function setWorkspaceRoot(dir: string | null): number {
     };
   });
   return nextVersion;
+}
+
+export function setRecentWorkspaces(recentWorkspaces: RecentWorkspaceItem[]): void {
+  workspaceStore.setState({ recentWorkspaces });
 }
 
 export function setPendingWorkspaceInfo(pendingWorkspace: PendingWorkspaceInfo | null): void {

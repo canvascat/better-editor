@@ -17,6 +17,13 @@ export interface PendingWorkspaceInfo {
   rootPath: string;
 }
 
+export interface RecentWorkspaceItem {
+  id: string;
+  name: string;
+  rootPath: string;
+  updatedAt: number;
+}
+
 export type SavedWorkspaceCheck =
   | { status: "granted"; id: string; name: string; rootPath: string }
   | { status: "prompt"; id: string; name: string; rootPath: string }
@@ -422,6 +429,58 @@ export async function resumeSavedWorkspace(): Promise<string | null> {
 export async function clearSavedWorkspaceSelection(): Promise<void> {
   pendingWorkspace = null;
   await storage.setLastWorkspaceId(null).catch(() => {});
+}
+
+export async function listRecentWorkspaces(limit = 8): Promise<RecentWorkspaceItem[]> {
+  const records = await storage.listWorkspaceRecords().catch(() => []);
+  return records.slice(0, Math.max(0, limit)).map((rec) => {
+    const name = sanitizeRootName(rec.handle?.name || rec.name);
+    return {
+      id: rec.id,
+      name,
+      rootPath: makeRootPath(name),
+      updatedAt: rec.updatedAt,
+    };
+  });
+}
+
+export async function openRecentWorkspace(id: string): Promise<string | null> {
+  const record = await storage.getWorkspaceRecord(id).catch(() => null);
+  if (!record?.handle) {
+    throw new Error("该历史工作区记录已失效");
+  }
+  const perm = await ensurePermission(record.handle, "readwrite", true);
+  if (perm !== "granted") return null;
+
+  if (typeof record.handle.entries === "function") {
+    try {
+      await record.handle.entries().next();
+    } catch (err) {
+      if (isNotFoundError(err)) {
+        await storage.deleteWorkspaceRecord(id).catch(() => {});
+        throw new Error("该文件夹已不存在或被移动，已从历史工作区移除");
+      }
+      throw err;
+    }
+  }
+
+  const name = sanitizeRootName(record.handle.name || record.name);
+  const rootPath = makeRootPath(name);
+  const updated: storage.WorkspaceRecord = {
+    ...record,
+    name,
+    rootPath,
+    updatedAt: Date.now(),
+  };
+  await storage.saveWorkspaceRecord(updated);
+  await storage.setLastWorkspaceId(updated.id);
+  activateWorkspace({ id: updated.id, name, rootPath, handle: record.handle });
+  return rootPath;
+}
+
+export async function removeRecentWorkspace(id: string): Promise<void> {
+  if (pendingWorkspace?.id === id) pendingWorkspace = null;
+  await storage.deleteWorkspaceRecord(id).catch(() => {});
 }
 
 // ---------- 目录与文件句柄定位 ----------

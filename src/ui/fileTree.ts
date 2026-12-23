@@ -101,6 +101,12 @@ export function setPendingWorkspace(
   pendingResumeHandler = info && onResume ? onResume : null;
 }
 
+export function clearPendingWorkspace(): void {
+  pendingResumeHandler = null;
+  setPendingWorkspaceInfo(null);
+  void refreshFileTree();
+}
+
 export function getWorkspaceFilesFlat(): DirEntryItem[] {
   return workspaceStore.getState().workspaceFilesFlat;
 }
@@ -166,7 +172,7 @@ function syncWorkspaceHead(): void {
 
 function selectWorkspace(dir: string) {
   closeTreeContextMenu();
-  setWorkspaceRoot(dir);
+  setWorkspaceRoot(dir, bridge.getActiveWorkspace()?.id ?? null);
   pendingResumeHandler = null;
   const searchInput = document.getElementById("ws-search-input") as HTMLInputElement | null;
   if (searchInput) searchInput.value = "";

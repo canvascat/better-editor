@@ -7,6 +7,11 @@ export interface AppShellHandlers {
   onExternalPrimary: () => void;
   onExternalDiff: () => void;
   onExternalIgnore: () => void;
+  onPickFolder: () => void;
+  onCloseFolder: () => void;
+  onOpenRecentWorkspace: (id: string) => void;
+  onRemoveRecentWorkspace: (id: string) => void;
+  onRefreshRecentWorkspaces: () => void;
 }
 
 const noop = () => {};
@@ -18,6 +23,11 @@ function createDefaultHandlers(): AppShellHandlers {
     onExternalPrimary: noop,
     onExternalDiff: noop,
     onExternalIgnore: noop,
+    onPickFolder: noop,
+    onCloseFolder: noop,
+    onOpenRecentWorkspace: noop,
+    onRemoveRecentWorkspace: noop,
+    onRefreshRecentWorkspaces: noop,
   };
 }
 

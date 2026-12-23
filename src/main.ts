@@ -78,6 +78,7 @@ import {
 } from "./ui/externalSync";
 import {
   bindFileTreeEvents,
+  clearPendingWorkspace,
   closeWorkspaceDir,
   deleteTreeItem,
   getSelectedTree,
@@ -191,12 +192,14 @@ import {
   setSidebarOpen,
   setSidebarPane,
   setSidebarWidth,
+  setRecentWorkspaces,
   setSourceMode,
   setSplitOpen,
   setTypewriterMode as setTypewriterModeState,
   setWidthPopoverOpen,
   settingsStore,
   tabsStore,
+  workspaceStore,
   type AppendTabOptions,
   type DocTab,
 } from "./store";
@@ -3372,15 +3375,22 @@ async function copySelectionAsMarkdown(): Promise<void> {
   }
 }
 
+async function refreshRecentWorkspaces(): Promise<void> {
+  const list = await bridge.listRecentWorkspaces().catch(() => []);
+  setRecentWorkspaces(list);
+}
+
 async function openWorkspaceFolder(dir: string, { persist }: { persist: boolean }): Promise<void> {
   toggleSidebar(true, persist);
   switchSidebarPane("files", { persist, autoFocus: false });
   await setWorkspaceDir(dir);
+  void refreshRecentWorkspaces();
 }
 
 function closeCurrentFolder(): void {
   const hadWorkspace = hasWorkspaceDir();
   closeWorkspaceDir();
+  void refreshRecentWorkspaces();
   showToast(hadWorkspace ? "已关闭当前文件夹" : "当前未打开文件夹");
 }
 
@@ -3395,6 +3405,32 @@ async function pickAndOpenFolder(): Promise<void> {
   } catch (err) {
     showToast(`打开文件夹失败：${err instanceof Error ? err.message : String(err)}`);
   }
+}
+
+async function openRecentWorkspaceById(id: string): Promise<void> {
+  if (!bridge.isFsApiSupported()) {
+    showToast("当前浏览器不支持本地文件夹访问，请使用桌面版 Chrome 或 Edge");
+    return;
+  }
+  try {
+    const root = await bridge.openRecentWorkspace(id);
+    if (!root) {
+      showToast("未获得文件夹读写权限，无法切换到该工作区");
+      return;
+    }
+    await openWorkspaceFolder(root, { persist: false });
+  } catch (err) {
+    void refreshRecentWorkspaces();
+    showToast(`切换工作区失败：${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+async function removeRecentWorkspaceById(id: string): Promise<void> {
+  await bridge.removeRecentWorkspace(id);
+  if (workspaceStore.getState().pendingWorkspace?.id === id) {
+    clearPendingWorkspace();
+  }
+  await refreshRecentWorkspaces();
 }
 
 // ---------- 绑定全部 UI 事件与快捷键 ----------
@@ -3467,9 +3503,6 @@ function bindEvents(): void {
   $("btn-settings").addEventListener("click", () => void openSettingsDialog());
   $("btn-help").addEventListener("click", openHelpDialog);
   $("btn-version").addEventListener("click", () => void openUpdateDialog(true));
-
-  $("btn-open-folder").addEventListener("click", () => void pickAndOpenFolder());
-  $("btn-close-folder").addEventListener("click", () => closeCurrentFolder());
 
   const sidebarTabs = [...document.querySelectorAll<HTMLElement>(".stab")];
   sidebarTabs.forEach((btn, index) => {
@@ -3954,6 +3987,7 @@ async function restoreStartup(): Promise<void> {
   if (target) await activateTabInteractive(target.id);
   else createTab({ title: "欢迎体验.md", content: WELCOME_MD });
   if (!hasWorkspaceDir()) void refreshFileTree();
+  void refreshRecentWorkspaces();
   summarizeRestoreSkips(results);
 
   sessionSaver.resume(settingRevision ? null : previous);
@@ -4056,6 +4090,11 @@ async function bootstrap(): Promise<void> {
     onExternalPrimary: handleExternalPrimaryAction,
     onExternalDiff: () => void showExternalConflictDiff(),
     onExternalIgnore: ignoreExternalChange,
+    onPickFolder: () => void pickAndOpenFolder(),
+    onCloseFolder: () => closeCurrentFolder(),
+    onOpenRecentWorkspace: (id) => void openRecentWorkspaceById(id),
+    onRemoveRecentWorkspace: (id) => void removeRecentWorkspaceById(id),
+    onRefreshRecentWorkspaces: () => void refreshRecentWorkspaces(),
   });
   setExternalBannerReactMode(true);
   window.addEventListener(
