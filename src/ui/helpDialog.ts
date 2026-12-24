@@ -78,6 +78,12 @@ const HELP_GROUPS: Record<HelpGroup, HelpCard[]> = {
       kbd: "/",
     },
     {
+      icon: "h3",
+      name: "标题级别修改",
+      desc: "在普通段落敲 /h1～/h6 可插入或设为对应级别的标题；修改已有标题级别用 Ctrl/⌘+Alt+1～6、命令面板，或在标题开头按 Backspace 逐级退回（H6 一路退到正文）。",
+      kbd: "Ctrl/⌘+Alt+1～6",
+    },
+    {
       icon: "bold",
       name: "选中文字快捷浮条",
       desc: "选中一段文字会浮出小工具条，一键加粗、斜体、删除线、行内代码、插链接或生成金句卡片。",

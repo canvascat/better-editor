@@ -25,6 +25,9 @@ export type IconName =
   | "h1"
   | "h2"
   | "h3"
+  | "h4"
+  | "h5"
+  | "h6"
   | "table"
   | "callout"
   | "task"
@@ -144,6 +147,15 @@ const ICON_DEFS: Record<IconName, IconDef> = {
   },
   h3: {
     body: '<path d="M4 6v12M11 6v12M4 12h7"/><path d="M15.5 9.5a2.3 2.3 0 0 1 4.5.7 2.2 2.2 0 0 1-2 2.1 2.3 2.3 0 0 1 2.2 2.3 2.5 2.5 0 0 1-4.7 1"/>',
+  },
+  h4: {
+    body: '<path d="M4 6v12M11 6v12M4 12h7"/><path d="M16.5 10v4H21"/><path d="M21 10v8"/>',
+  },
+  h5: {
+    body: '<path d="M4 6v12M11 6v12M4 12h7"/><path d="M20.5 8h-4.5v4.2h1.8a2.6 2.6 0 0 1 0 5.2h-2.2a2.2 2.2 0 0 1-1.6-.7"/>',
+  },
+  h6: {
+    body: '<path d="M4 6v12M11 6v12M4 12h7"/><path d="M19.5 8.5a3.2 3.2 0 0 0-4.7 1.4c-.9 1.6-1 4-.3 5.8a2.7 2.7 0 0 0 5-.2 2.6 2.6 0 0 0-2.5-3.5 3 3 0 0 0-2.6 1.9"/>',
   },
   table: {
     body: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/>',

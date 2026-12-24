@@ -522,6 +522,49 @@ export const Callout = Node.create({
   },
 });
 
+/**
+ * 标题开头退格逐级退回：沿用 StarterKit 内置 Heading 的全部级别、快捷键与输入规则，
+ * 额外支持在标题最开头按 Backspace 逐级退回（H6→…→H1→普通段落），其余情况交还原生 Backspace。
+ * 使用 Extension.create 而非继承 @tiptap/extension-heading，避免 pnpm 严格隔离下新增直接依赖。
+ * 输入法组词期间（含 view.composing 尚未翻转的按键）由编辑器宿主在 handleDOMEvents 中整体跳过按键派发。
+ */
+export const HeadingBackspace = Extension.create({
+  name: "headingBackspace",
+  priority: 110,
+  addKeyboardShortcuts() {
+    return {
+      Backspace: () => {
+        const { editor } = this;
+        if (!editor.isEditable || editor.view.composing) return false;
+        const { state } = editor;
+        const { selection } = state;
+        const { $from, $to } = selection;
+        // 仅接管：折叠选区、光标位于标题最开头，其余（删字、删选区、IME 组词等）一律交还原生行为。
+        if (!selection.empty || !$from.sameParent($to)) return false;
+        if ($from.parent.type.name !== "heading" || $from.parentOffset !== 0) return false;
+        const level = Number($from.parent.attrs.level) || 1;
+        const pos = $from.before();
+        if (level > 1) {
+          // 只改当前标题节点自身：在引用块/列表等容器里原位降级，不拆外层容器、不并入上一段。
+          // closeHistory + setTime(0) 让降级单独成一步撤销记录，不和紧接着输入的文字合并。
+          const tr = closeHistory(state.tr).setTime(0);
+          tr.setNodeMarkup(pos, undefined, { ...$from.parent.attrs, level: level - 1 });
+          editor.view.dispatch(tr);
+          return true;
+        }
+        const paragraph = state.schema.nodes.paragraph;
+        if (!paragraph) return false;
+        // 确认父容器允许把当前标题原位替换为普通段落，异常 schema 下交还原生处理，避免抛错。
+        const container = $from.node($from.depth - 1);
+        const index = $from.index($from.depth - 1);
+        if (!container.canReplaceWith(index, index + 1, paragraph)) return false;
+        editor.view.dispatch(closeHistory(state.tr).setTime(0).setNodeMarkup(pos, paragraph));
+        return true;
+      },
+    };
+  },
+});
+
 /** 记录当前展开的代码语言下拉关闭回调，确保同一时刻最多展开一个菜单 */
 let activeCodeLangClose: (() => void) | null = null;
 
