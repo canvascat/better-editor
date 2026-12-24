@@ -1276,6 +1276,22 @@ export async function buildStandaloneHtml(
 
 let cachedKatexCss: string | null = null;
 
+/** 仅用于测试隔离 KaTeX 打印样式缓存 */
+export function resetInlineKatexCssCacheForTest(): void {
+  cachedKatexCss = null;
+}
+
+const WOFF2_URL_RE = /url\(["']?([^"')]+?\.woff2(?:\?[^"')#]*)?)["']?\)/gi;
+
+function resolveFontUrl(rawUrl: string, baseUrl: string): string {
+  if (!rawUrl || rawUrl.startsWith("data:")) return rawUrl;
+  try {
+    return new URL(rawUrl, baseUrl).href;
+  } catch {
+    return rawUrl;
+  }
+}
+
 async function collectInlineKatexCss(): Promise<string> {
   if (cachedKatexCss !== null) return cachedKatexCss;
   const rules: string[] = [];
@@ -1286,21 +1302,30 @@ async function collectInlineKatexCss(): Promise<string> {
     } catch {
       continue;
     }
+    const baseUrl = sheet.href || document.baseURI;
     for (const rule of Array.from(cssRules)) {
       const txt = rule.cssText;
-      if (txt.includes("KaTeX") || txt.includes(".katex")) {
-        rules.push(txt);
-      }
+      if (!txt.includes("KaTeX") && !txt.includes(".katex")) continue;
+      // 按各样式表自身 href 解析相对路径，避免把 ./KaTeX_*.woff2 错误解析到站点根目录
+      rules.push(
+        txt.replace(WOFF2_URL_RE, (_full, rawUrl: string) => {
+          const resolved = resolveFontUrl(rawUrl, baseUrl);
+          return `url("${resolved}")`;
+        }),
+      );
     }
   }
   let css = rules.join("\n");
-  // 仅内联 woff2 字体（WebView2 原生完整支持），剔除多余 ttf/woff 保持打印临时页轻量快速
-  const urlMatches = [...css.matchAll(/url\(["']?([^"')]+?\.woff2)["']?\)/gi)];
+  // 仅内联 woff2 字体（Chromium 原生完整支持），剔除多余 ttf/woff 保持导出轻量快速
+  const urlMatches = [...css.matchAll(WOFF2_URL_RE)];
+  const uniqueUrls = new Set<string>();
+  for (const m of urlMatches) {
+    const u = m[1];
+    if (!u.startsWith("data:")) uniqueUrls.add(u);
+  }
   const cache = new Map<string, string>();
   await Promise.all(
-    urlMatches.map(async (m) => {
-      const u = m[1];
-      if (cache.has(u) || u.startsWith("data:")) return;
+    Array.from(uniqueUrls).map(async (u) => {
       try {
         const res = await fetch(u);
         if (!res.ok) return;
@@ -1311,14 +1336,15 @@ async function collectInlineKatexCss(): Promise<string> {
         }
         cache.set(u, `data:font/woff2;base64,${btoa(bin)}`);
       } catch {
-        // 字体读取失败保留原声明
+        // 字体读取失败时保留解析后的完整 URL，且不写入缓存避免永久污染
       }
     }),
   );
-  css = css.replace(/url\(["']?([^"')]+?\.woff2)["']?\)/gi, (full, u) =>
+  css = css.replace(WOFF2_URL_RE, (full, u: string) =>
     cache.has(u) ? `url("${cache.get(u)}")` : full,
   );
-  cachedKatexCss = css;
+  const allInlined = cache.size === uniqueUrls.size;
+  if (allInlined) cachedKatexCss = css;
   return css;
 }
 

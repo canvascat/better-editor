@@ -265,6 +265,81 @@ describe("全局打印快捷键 Ctrl/⌘+P", () => {
     window.dispatchEvent(new Event("afterprint"));
     expect(document.getElementById("publish-print")).toBeNull();
   });
+
+  it("主文档已存在 KaTeX 字体时剔除重复 @font-face 并在 window.print 前等待字体加载完成", async () => {
+    await boot();
+    const order: string[] = [];
+    const print = vi.spyOn(window, "print").mockImplementation(() => {
+      order.push("print");
+    });
+    const fakeFace = {
+      family: "KaTeX_Main",
+      status: "unloaded",
+      load: vi.fn(async () => {
+        order.push("font-loaded");
+        fakeFace.status = "loaded";
+        return fakeFace;
+      }),
+    };
+    const fakeFonts = {
+      ready: Promise.resolve().then(() => {
+        order.push("fonts-ready");
+      }),
+      [Symbol.iterator]: function* () {
+        yield fakeFace;
+      },
+    };
+    const origFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+    Object.defineProperty(document, "fonts", { configurable: true, get: () => fakeFonts });
+    cleanup.push(() => {
+      if (origFonts) Object.defineProperty(document, "fonts", origFonts);
+      else delete (document as { fonts?: FontFaceSet }).fonts;
+    });
+
+    const fakeSheet = {
+      href: "http://localhost:4173/assets/katex-test.css",
+      cssRules: [
+        {
+          cssText:
+            '@font-face { font-family: "KaTeX_Main"; src: url("./KaTeX_Main-Regular.woff2") format("woff2"); }',
+        },
+        { cssText: ".katex { font-family: KaTeX_Main; }" },
+      ],
+    };
+    const origSheets = Object.getOwnPropertyDescriptor(document, "styleSheets");
+    Object.defineProperty(document, "styleSheets", {
+      configurable: true,
+      get: () => [fakeSheet],
+    });
+    cleanup.push(() => {
+      if (origSheets) Object.defineProperty(document, "styleSheets", origSheets);
+      else delete (document as { styleSheets?: StyleSheetList }).styleSheets;
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(new Uint8Array([119, 79, 70, 50]), { status: 200 }),
+    );
+
+    const { resetInlineKatexCssCacheForTest } = await import("../../services/publish");
+    resetInlineKatexCssCacheForTest();
+    cleanup.push(() => resetInlineKatexCssCacheForTest());
+
+    const { printCurrentDocument } = await import("../publishDialog");
+    $("btn-source").click();
+    input("source-editor", "质能方程 $E = mc^2$");
+    await printCurrentDocument();
+    await tick();
+
+    expect(print).toHaveBeenCalledOnce();
+    expect(fakeFace.load).toHaveBeenCalledOnce();
+    expect(order.indexOf("font-loaded")).toBeLessThan(order.indexOf("print"));
+    expect(order.indexOf("fonts-ready")).toBeLessThan(order.indexOf("print"));
+    const printStyle = document.querySelector("#publish-print > style")?.textContent ?? "";
+    expect(printStyle).not.toContain("@font-face");
+    expect(printStyle).toContain(".katex");
+
+    window.dispatchEvent(new Event("afterprint"));
+    expect(document.getElementById("publish-print")).toBeNull();
+  });
 });
 
 describe("阻止冒泡的输入框内 Ctrl/⌘+P 仍被捕获", () => {

@@ -25,6 +25,7 @@ import {
   buildStandaloneHtml,
   exportDocxBytes,
   renderQuoteCard,
+  resetInlineKatexCssCacheForTest,
 } from "../publish";
 
 it("括号公式在分屏、网页、打印、三平台与 Word 中保留数学结构", async () => {
@@ -505,5 +506,58 @@ describe("exportDocxBytes", () => {
     expect(bytes.byteLength).toBeGreaterThan(0);
     expect(bytes[0]).toBe(0x50);
     expect(bytes[1]).toBe(0x4b);
+  });
+});
+
+describe("KaTeX 打印字体路径解析与缓存保护", () => {
+  it("按样式表 href 解析相对 woff2 路径并内联，拉取失败时不残留相对路径且不污染缓存", async () => {
+    resetInlineKatexCssCacheForTest();
+    const fakeSheet = {
+      href: "http://localhost:4173/assets/katex-test.css",
+      cssRules: [
+        {
+          cssText:
+            '@font-face { font-family: "KaTeX_Main"; src: url("./KaTeX_Main-Regular.woff2") format("woff2"); }',
+        },
+        {
+          cssText: ".katex { font-family: KaTeX_Main; }",
+        },
+      ],
+    };
+    const origDesc = Object.getOwnPropertyDescriptor(document, "styleSheets");
+    Object.defineProperty(document, "styleSheets", {
+      configurable: true,
+      get: () => [fakeSheet],
+    });
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("nope", { status: 404 }))
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([119, 79, 70, 50]), {
+          status: 200,
+          headers: { "content-type": "font/woff2" },
+        }),
+      );
+    try {
+      // 首次拉取失败：保留绝对 URL（不残留 ./ 相对路径），且不写入缓存
+      const failedHtml = await buildPrintHtml("t", "公式 $E=mc^2$", null);
+      expect(fetchSpy).toHaveBeenNthCalledWith(
+        1,
+        "http://localhost:4173/assets/KaTeX_Main-Regular.woff2",
+      );
+      expect(failedHtml).toContain("http://localhost:4173/assets/KaTeX_Main-Regular.woff2");
+      expect(failedHtml).not.toContain('url("./KaTeX_Main-Regular.woff2")');
+
+      // 再次调用：因上次未污染缓存，会重新拉取并内联为 data URI
+      const okHtml = await buildPrintHtml("t", "公式 $E=mc^2$", null);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(okHtml).toContain("data:font/woff2;base64,");
+      expect(okHtml).not.toContain("http://localhost:4173/assets/KaTeX_Main-Regular.woff2");
+    } finally {
+      if (origDesc) Object.defineProperty(document, "styleSheets", origDesc);
+      else delete (document as { styleSheets?: StyleSheetList }).styleSheets;
+      resetInlineKatexCssCacheForTest();
+      fetchSpy.mockRestore();
+    }
   });
 });

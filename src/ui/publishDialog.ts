@@ -427,7 +427,17 @@ async function printSnapshot(tab: PublishDocument): Promise<void> {
     next.id = "publish-print";
     const style = document.createElement("style");
     style.media = "print";
-    style.textContent = page.head.querySelector("style")?.textContent ?? "";
+    const rawPrintCss = page.head.querySelector("style")?.textContent ?? "";
+    const katexFontFaces: FontFace[] = [];
+    const fontsApi = document.fonts;
+    if (fontsApi && typeof fontsApi[Symbol.iterator] === "function") {
+      for (const face of fontsApi) {
+        if (/KaTeX/i.test(face.family)) katexFontFaces.push(face);
+      }
+    }
+    // 主文档已有 KaTeX @font-face 时复用 media="all" 已加载字体，避免重复声明在打印媒体切换时覆盖触发字形隐身
+    style.textContent =
+      katexFontFaces.length > 0 ? rawPrintCss.replace(/@font-face\s*\{[^}]*\}/gi, "") : rawPrintCss;
     next.append(style, ...page.body.childNodes);
     cleanupPrint?.();
     sheet = next;
@@ -435,14 +445,20 @@ async function printSnapshot(tab: PublishDocument): Promise<void> {
     document.body.classList.add("printing-article");
     cleanupPrint = cleanup;
 
-    await Promise.race([
-      Promise.all(
-        [...next.querySelectorAll("img")].map((img) =>
-          Promise.resolve(img.decode?.()).catch(() => {}),
-        ),
-      ),
-      cancelled,
-    ]);
+    const waitTasks: Promise<unknown>[] = [...next.querySelectorAll("img")].map((img) =>
+      Promise.resolve(img.decode?.()).catch(() => {}),
+    );
+    if (next.querySelector(".katex") && fontsApi) {
+      for (const face of katexFontFaces) {
+        if (face.status !== "loaded") {
+          waitTasks.push(Promise.resolve(face.load()).catch(() => {}));
+        }
+      }
+      if (fontsApi.ready) {
+        waitTasks.push(Promise.resolve(fontsApi.ready).catch(() => {}));
+      }
+    }
+    await Promise.race([Promise.all(waitTasks), cancelled]);
     if (aborted || runId !== printRunSeq || !next.isConnected) return;
     // 准备完成，系统打印窗口可能停留任意长时间，不再受准备超时约束。
     window.clearTimeout(prepareTimer);
