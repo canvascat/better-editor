@@ -42,10 +42,20 @@ import {
   MathBlock,
   Callout,
   RawHtmlBlock,
+  MdxBlock,
+  MdxInline,
   LineBreakDisplay,
 } from "../editor/extensions";
+import { isMdxPath } from "../utils/docExt";
+import {
+  extractMdxInlineReadableText,
+  extractMdxReadableText,
+  type MdxBlockKind,
+  type MdxInlineKind,
+} from "../utils/mdx";
 import { DARK_HLJS_STYLES, highlightCodeBlocks, LIGHT_HLJS_STYLES } from "./codeHighlighter";
 import {
+  decodeRawHtmlB64,
   isAllowedImage,
   markdownToCleanHtml,
   markdownToEditorHtml,
@@ -204,9 +214,10 @@ export function buildPlatformHtml(
   platform: PublishPlatform,
   themeKey: PublishThemeKey,
   softLineBreaks?: boolean,
+  mdx = false,
 ): { html: string; plain: string; localImgCount: number; refCount: number } {
   const host = document.createElement("div");
-  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true, softLineBreaks });
+  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true, softLineBreaks, mdx });
 
   return formatPlatformHost(host, platform, themeKey);
 }
@@ -221,9 +232,10 @@ export function buildPlatformArticle(
   themeKey: PublishThemeKey,
   signal?: AbortSignal,
   softLineBreaks?: boolean,
+  mdx = false,
 ): PlatformArticle | Promise<PlatformArticle> {
   const host = document.createElement("div");
-  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true, softLineBreaks });
+  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true, softLineBreaks, mdx });
   const blocks = findMermaidBlocks(host);
   if (!blocks.length) return formatPlatformHost(host, platform, themeKey);
   return platformDiagramImages(blocks, signal).then((generated) => {
@@ -969,6 +981,12 @@ function runsFromInline(
       runs.push(wordMath(n));
       continue;
     }
+    if (n.type === "mdxInline") {
+      const kind = (n.attrs?.kind || "jsx") as MdxInlineKind;
+      const text = extractMdxInlineReadableText(kind, String(n.attrs?.raw ?? ""));
+      if (text) runs.push(new TextRun({ text, font: resolveExportFonts().editorWord }));
+      continue;
+    }
     if (n.type !== "text") continue;
     const marks = n.marks || [];
     const bold = marks.some((m) => m.type === "bold");
@@ -1003,24 +1021,31 @@ export async function exportDocxBytes(
   input: JSONContent | string,
   path: string | null = null,
   softLineBreaks?: boolean,
+  mdx?: boolean,
 ): Promise<Uint8Array> {
+  const useMdx = mdx ?? isMdxPath(path);
   const docJson =
     typeof input === "string"
-      ? generateJSON(markdownToEditorHtml(input), [
-          StarterKit,
-          LineBreakDisplay,
-          ImageExtension.configure({ inline: true, allowBase64: true }),
-          TableExtension,
-          RowExtension,
-          CellExtension,
-          HeaderExtension,
-          TaskList,
-          TaskItem.configure({ nested: true }),
-          MathInline,
-          MathBlock,
-          Callout,
-          RawHtmlBlock,
-        ])
+      ? generateJSON(
+          useMdx ? markdownToEditorHtml(input, { mdx: true }) : markdownToEditorHtml(input),
+          [
+            StarterKit,
+            LineBreakDisplay,
+            ImageExtension.configure({ inline: true, allowBase64: true }),
+            TableExtension,
+            RowExtension,
+            CellExtension,
+            HeaderExtension,
+            TaskList,
+            TaskItem.configure({ nested: true }),
+            MathInline,
+            MathBlock,
+            Callout,
+            RawHtmlBlock,
+            MdxBlock,
+            MdxInline,
+          ],
+        )
       : input;
   const images = new Map<JSONContent, ImageRun | TextRun>();
   const diagrams = new Map<JSONContent, WordDiagram>();
@@ -1127,6 +1152,19 @@ function wordBlocks(
           spacing: { after: 140, line: 340 },
         }),
       );
+    } else if (n.type === "mdxBlock") {
+      const kind = (n.attrs?.kind || "jsx-block") as MdxBlockKind;
+      const text = extractMdxReadableText(kind, String(n.attrs?.raw ?? ""));
+      if (text) {
+        children.push(
+          new Paragraph({
+            ...quoteStyle,
+            indent,
+            children: [...marker, new TextRun(text)],
+            spacing: { after: 140, line: 340 },
+          }),
+        );
+      }
     } else if (n.type === "rawHtmlBlock") {
       const raw = n.attrs?.raw || n.attrs?.rawHtml || "";
       const html =
@@ -1290,13 +1328,16 @@ export async function buildStandaloneHtml(
   markdown: string,
   docPath: string | null,
   softLineBreaks?: boolean,
+  mdx?: boolean,
 ): Promise<string> {
+  const useMdx = mdx ?? isMdxPath(docPath || title);
   const host = document.createElement("div");
   host.innerHTML = markdownToCleanHtml(markdown, {
     renderMath: true,
     softLineBreaks,
     upgradeTasks: true,
     highlightCode: true,
+    mdx: useMdx,
   });
   await embedDiagramSvgs(host, "html", Date.now());
   const mathStyle = host.querySelector(".katex")
@@ -1443,7 +1484,9 @@ export async function buildPrintHtml(
   docPath: string | null,
   editorDom?: HTMLElement | null,
   softLineBreaks?: boolean,
+  mdx?: boolean,
 ): Promise<string> {
+  const useMdx = mdx ?? isMdxPath(docPath || title);
   const host = document.createElement("div");
   let useMarkdown = !editorDom;
   if (editorDom) {
@@ -1478,12 +1521,33 @@ export async function buildPrintHtml(
       pre.append(code);
       shell.replaceWith(pre);
     }
-    // 移除编辑态 UI 控件（代码语言下拉、复制按钮、图片拖拽缩放手柄）
+    // 移除编辑态 UI 控件（代码语言下拉、复制按钮、图片拖拽缩放手柄）与 MDX 非正文元信息块
     host
       .querySelectorAll(
-        ".code-block-head, .img-resize-handle, .raw-html-edit-btn, .raw-html-editor",
+        '.code-block-head, .img-resize-handle, .raw-html-edit-btn, .raw-html-editor, .mdx-edit-btn, .mdx-editor, .mdx-block[data-kind="frontmatter"], .mdx-block[data-kind="esm"], .mdx-block[data-kind="comment"], .mdx-block[data-kind="expression"], .mdx-block[data-kind="jsx-open"], .mdx-block[data-kind="jsx-close"]',
       )
       .forEach((el) => el.remove());
+    host.querySelectorAll(".mdx-block").forEach((el) => {
+      const kind = (el.getAttribute("data-kind") || "jsx-block") as MdxBlockKind;
+      const b64 = el.getAttribute("data-raw-b64");
+      const raw = b64 ? decodeRawHtmlB64(b64) : el.getAttribute("data-raw") || "";
+      const text = extractMdxReadableText(kind, raw);
+      if (text) {
+        const p = document.createElement("p");
+        p.textContent = text;
+        el.replaceWith(p);
+      } else {
+        el.remove();
+      }
+    });
+    host.querySelectorAll(".mdx-inline").forEach((el) => {
+      const kind = (el.getAttribute("data-kind") || "jsx") as MdxInlineKind;
+      const b64 = el.getAttribute("data-raw-b64");
+      const raw = b64 ? decodeRawHtmlB64(b64) : el.getAttribute("data-raw") || "";
+      const text = extractMdxInlineReadableText(kind, raw);
+      if (text) el.replaceWith(document.createTextNode(text));
+      else el.remove();
+    });
     host
       .querySelectorAll("[contenteditable]")
       .forEach((el) => el.removeAttribute("contenteditable"));
@@ -1494,6 +1558,7 @@ export async function buildPrintHtml(
       softLineBreaks,
       upgradeTasks: true,
       highlightCode: true,
+      mdx: useMdx,
     });
   await embedDiagramSvgs(host, "print", Date.now());
   host.querySelectorAll("table, col, th, td").forEach((el) => {

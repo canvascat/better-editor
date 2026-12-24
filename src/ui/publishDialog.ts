@@ -2,6 +2,7 @@
 // 只通过 initPublishDialog 注入的 getter 访问编辑器，不反向依赖 main.ts
 
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
+import { isMdxPath } from "../utils/docExt";
 import { bridge } from "../services/bridge";
 import {
   buildPlatformArticle,
@@ -73,10 +74,15 @@ function captureDocument(includeDom = false) {
     markdown,
     editorDom,
     softLineBreaks: d().getSoftLineBreaks?.(),
+    mdx: isMdxPath(path || title),
   };
 }
 
-function breakArgs(doc: { softLineBreaks?: boolean }): [] | [boolean] {
+function exportExtraArgs(doc: {
+  softLineBreaks?: boolean;
+  mdx?: boolean;
+}): [] | [boolean] | [boolean | undefined, boolean] {
+  if (doc.mdx) return [doc.softLineBreaks, true];
   return doc.softLineBreaks === undefined ? [] : [doc.softLineBreaks];
 }
 
@@ -182,7 +188,7 @@ function refreshPublishPreview(
     platform,
     themeKey,
     signal,
-    ...breakArgs(snapshot),
+    ...exportExtraArgs(snapshot),
   );
   if (!(result instanceof Promise)) {
     display(result, false);
@@ -203,7 +209,7 @@ function refreshPublishPreview(
     (article) => display(article, true),
     () =>
       display(
-        buildPlatformHtml(snapshot.markdown, platform, themeKey, ...breakArgs(snapshot)),
+        buildPlatformHtml(snapshot.markdown, platform, themeKey, ...exportExtraArgs(snapshot)),
         true,
       ),
   );
@@ -324,7 +330,7 @@ export async function handleExportDocx(): Promise<void> {
   const tab = exportDocument();
   const defName = tab.title.replace(/\.[^.]+$/, "") + ".docx";
   try {
-    const bytes = await exportDocxBytes(tab.markdown, tab.filePath, ...breakArgs(tab));
+    const bytes = await exportDocxBytes(tab.markdown, tab.filePath, ...exportExtraArgs(tab));
     const saved = await bridge.exportBinaryFile(defName, bytes, {
       description: "Word 文档",
       mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -418,7 +424,7 @@ async function printSnapshot(tab: PublishDocument): Promise<void> {
     // 整个准备阶段共用一个 10 秒超时：构建打印稿、插入快照到所有图片解码完成，任何一步卡住都能及时收尾。
     prepareTimer = window.setTimeout(() => abort("timeout"), PRINT_PREPARE_TIMEOUT_MS);
     const html = await Promise.race([
-      buildPrintHtml(tab.title, tab.markdown, tab.filePath, tab.editorDom, ...breakArgs(tab)),
+      buildPrintHtml(tab.title, tab.markdown, tab.filePath, tab.editorDom, ...exportExtraArgs(tab)),
       cancelled,
     ]);
     if (aborted || runId !== printRunSeq) return;
@@ -547,7 +553,7 @@ export async function handleExportHtml(): Promise<void> {
       tab.title,
       tab.markdown,
       tab.filePath,
-      ...breakArgs(tab),
+      ...exportExtraArgs(tab),
     );
     const saved = await bridge.exportBinaryFile(defName, new TextEncoder().encode(html), {
       description: "HTML 网页",
