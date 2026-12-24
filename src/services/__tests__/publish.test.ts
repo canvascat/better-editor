@@ -17,6 +17,7 @@ vi.mock("../bridge", async (importOriginal) => {
 import { unzipSync, strFromU8 } from "fflate";
 import { createBlueEditor } from "../../editor/createEditor";
 import { renderSplitPreview } from "../markdown";
+import { sourcePlainText } from "../../ui/tabSafety";
 import { applyUserFonts } from "../fonts";
 import {
   buildPlatformArticle,
@@ -615,5 +616,113 @@ describe("任务清单静态导出与打印", () => {
       expect(doc.querySelector("pre > code .hljs-number")?.textContent).toBe("42");
       expect(doc.head.querySelector("style")?.textContent).toContain(".hljs-keyword");
     }
+  });
+});
+
+describe("MDX 一稿多发、Word、HTML 与打印导出降级", () => {
+  const sampleMdx = [
+    "---",
+    "title: 发布测试文章",
+    "date: 2026-12-24",
+    "---",
+    "",
+    'import { Callout } from "./Callout";',
+    "export const secret = 123;",
+    "",
+    "{/* 内部备注 */}",
+    "",
+    '<Callout type="tip">',
+    "",
+    "## 组件内标题",
+    "",
+    "正文含 <Badge>新版</Badge> 与 {secret}。",
+    "",
+    "</Callout>",
+    "",
+    "<Note>独立组件正文</Note>",
+    "",
+  ].join("\n");
+
+  it("buildPlatformHtml 隐藏元信息、导入、注释与组件标签，保留正文", () => {
+    for (const platform of ["wechat", "zhihu", "juejin"] as const) {
+      const { html } = buildPlatformHtml(sampleMdx, platform, "blue", undefined, true);
+      expect(html).not.toContain("发布测试文章");
+      expect(html).not.toContain("import { Callout }");
+      expect(html).not.toContain("内部备注");
+      expect(html).not.toContain("<Callout");
+      expect(html).not.toContain("{secret}");
+      expect(html).toContain("组件内标题");
+      expect(html).toContain("新版");
+      expect(html).toContain("独立组件正文");
+    }
+  });
+
+  it("buildStandaloneHtml 与 buildPrintHtml（源码及 DOM 克隆双路径）干净降级", async () => {
+    const standalone = await buildStandaloneHtml("guide.mdx", sampleMdx, "/docs/guide.mdx");
+    const printFromMd = await buildPrintHtml("guide.mdx", sampleMdx, "/docs/guide.mdx");
+
+    const host = document.createElement("div");
+    const scroll = document.createElement("div");
+    const dummy = () => document.createElement("div");
+    const blueEd = createBlueEditor({
+      element: host,
+      scrollContainer: scroll,
+      slashMenuEl: dummy(),
+      tableBarEl: dummy(),
+      bubbleBarEl: dummy(),
+      getDocPath: () => "/docs/guide.mdx",
+      isMdx: () => true,
+      isTypewriter: () => false,
+      isFocusMode: () => false,
+      onChange: () => {},
+      onSelectionChange: () => {},
+      onOpenCard: () => {},
+      onOpenLink: () => {},
+      onToast: () => {},
+    });
+    let printFromDom = "";
+    try {
+      blueEd.setMarkdown(sampleMdx);
+      printFromDom = await buildPrintHtml(
+        "guide.mdx",
+        sampleMdx,
+        "/docs/guide.mdx",
+        blueEd.editor.view.dom,
+      );
+    } finally {
+      blueEd.destroy();
+    }
+
+    for (const html of [standalone, printFromMd, printFromDom]) {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const text = doc.body.textContent ?? "";
+      expect(text).not.toContain("发布测试文章");
+      expect(text).not.toContain("import { Callout }");
+      expect(text).not.toContain("内部备注");
+      expect(text).not.toContain("{secret}");
+      expect(text).toContain("组件内标题");
+      expect(text).toContain("新版");
+      expect(text).toContain("独立组件正文");
+    }
+  });
+
+  it("exportDocxBytes 生成合法 docx 并排除 Frontmatter 与 ESM", async () => {
+    const bytes = await exportDocxBytes(sampleMdx, "/docs/guide.mdx");
+    expect(bytes.byteLength).toBeGreaterThan(0);
+    const xml = strFromU8(unzipSync(bytes)["word/document.xml"]);
+    expect(xml).not.toContain("发布测试文章");
+    expect(xml).not.toContain("import { Callout }");
+    expect(xml).not.toContain("内部备注");
+    expect(xml).toContain("组件内标题");
+    expect(xml).toContain("新版");
+    expect(xml).toContain("独立组件正文");
+  });
+
+  it("sourcePlainText 在 mdx 模式下排除 Frontmatter 与 ESM", () => {
+    const plain = sourcePlainText(sampleMdx, true);
+    expect(plain).not.toContain("发布测试文章");
+    expect(plain).not.toContain("import { Callout }");
+    expect(plain).toContain("组件内标题");
+    expect(plain).toContain("独立组件正文");
   });
 });

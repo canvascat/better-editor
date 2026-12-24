@@ -7,9 +7,9 @@ export function sourceSelectionText(): string {
   return field.value.slice(field.selectionStart, field.selectionEnd);
 }
 
-export function sourcePlainText(markdown: string): string {
+export function sourcePlainText(markdown: string, mdx = false): string {
   const tpl = document.createElement("template");
-  tpl.innerHTML = markdownToCleanHtml(markdown);
+  tpl.innerHTML = markdownToCleanHtml(markdown, mdx ? { mdx: true } : undefined);
   tpl.content
     .querySelectorAll("br,p,h1,h2,h3,h4,h5,h6,li,pre,blockquote,div,tr")
     .forEach((el) => el.after("\n"));

@@ -284,6 +284,7 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
         const kind = String(currentNode.attrs.kind || "jsx-block") as MdxBlockKind;
         const raw = String(currentNode.attrs.raw || "");
         dom.dataset.kind = kind;
+        dom.dataset.rawB64 = encodeRawHtml(raw);
         renderBlockPreviewDom(preview, kind, raw);
       };
       renderPreview();
@@ -497,6 +498,7 @@ export const MdxInline = Node.create({
         const kind = String(currentNode.attrs.kind || "jsx") as MdxInlineKind;
         const raw = String(currentNode.attrs.raw || "");
         dom.dataset.kind = kind;
+        dom.dataset.rawB64 = encodeRawHtml(raw);
         dom.textContent = formatInlineLabel(raw);
         dom.title = raw;
       };

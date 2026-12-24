@@ -865,7 +865,7 @@ initPublishDialog({
     return empty ? "" : blueEd.editor.state.doc.textBetween(from, to, "\n");
   },
   getEditorText: () =>
-    usesSource() ? sourcePlainText(getCurrentMarkdown()) : blueEd.editor.getText(),
+    usesSource() ? sourcePlainText(getCurrentMarkdown(), isTabMdx()) : blueEd.editor.getText(),
   getEditorJson: () => blueEd.editor.getJSON(),
   getEditorDom: () => blueEd.editor.view.dom as HTMLElement,
   isSourceMode: usesSource,
