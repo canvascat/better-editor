@@ -1683,6 +1683,256 @@ body.is-resizing-col {
   line-height: 1;
 }
 
+/* ---------- MDX L1 块级卡片、行内胶囊与配对组件区域 ---------- */
+.ProseMirror .blue-mdx-region {
+  padding-left: 12px;
+  border-left: 2px solid color-mix(in srgb, var(--ui-accent) 32%, var(--ui-border));
+}
+
+.mdx-block {
+  position: relative;
+  margin: 0.75em 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-panel);
+  color: var(--ui-text2);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.mdx-block[data-kind="frontmatter"] {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--ui-panel) 85%, var(--ui-code-bg));
+}
+
+.mdx-block[data-kind="jsx-open"],
+.mdx-block[data-kind="jsx-close"] {
+  margin: 0.45em 0;
+  border-color: color-mix(in srgb, var(--ui-accent) 28%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-accent) 4%, var(--ui-panel));
+}
+
+.mdx-block[data-kind="comment"],
+.mdx-block[data-kind="expression"] {
+  border-style: dotted;
+  color: var(--ui-muted);
+}
+
+.ProseMirror-focused .mdx-block.ProseMirror-selectednode {
+  outline: 2px solid color-mix(in srgb, var(--ui-accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.mdx-block-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 52px 6px 10px;
+  min-height: 30px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.mdx-block-badge,
+.mdx-preview-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-accent) 11%, var(--ui-code-bg));
+  color: var(--ui-accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.mdx-block[data-kind="frontmatter"] .mdx-block-badge,
+.mdx-preview-card[data-kind="frontmatter"] .mdx-preview-badge,
+.mdx-block[data-kind="comment"] .mdx-block-badge,
+.mdx-preview-card[data-kind="comment"] .mdx-preview-badge {
+  background: var(--ui-code-bg);
+  color: var(--ui-text2);
+}
+
+.mdx-block-title,
+.mdx-preview-title {
+  color: var(--ui-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.mdx-block-detail,
+.mdx-preview-detail {
+  color: var(--ui-muted);
+  font-size: 11.5px;
+}
+
+.mdx-edit-btn {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.mdx-block:hover > .mdx-edit-btn,
+.mdx-block:focus-within > .mdx-edit-btn {
+  opacity: 1;
+}
+
+.mdx-editor {
+  padding: 8px;
+  background: var(--ui-code-bg);
+  border-radius: var(--ui-radius-md);
+}
+
+.mdx-source {
+  display: block;
+  width: 100%;
+  min-height: 100px;
+  padding: 8px 10px;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: var(--font-mono);
+  font-size: calc(var(--editor-font-size, 15.5px) * 0.84);
+  line-height: 1.62;
+  tab-size: 2;
+}
+
+.mdx-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 4px 2px 2px;
+}
+
+.mdx-inline {
+  display: inline-block;
+  padding: 0 5px;
+  margin: 0 1px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 26%, var(--ui-border));
+  border-radius: var(--ui-radius-xs);
+  background: color-mix(in srgb, var(--ui-accent) 6%, var(--ui-code-bg));
+  color: var(--ui-accent);
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  line-height: 1.45;
+  vertical-align: baseline;
+  cursor: pointer;
+}
+
+.mdx-inline[data-kind="comment"],
+.mdx-inline[data-kind="expression"] {
+  border-color: var(--ui-border);
+  background: var(--ui-code-bg);
+  color: var(--ui-text2);
+}
+
+.mdx-inline-popover {
+  position: fixed;
+  z-index: 60;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  padding: 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-panel);
+  box-shadow: var(--ui-shadow-md, 0 8px 28px rgba(0, 0, 0, 0.14));
+}
+
+.mdx-inline-popover[hidden] {
+  display: none;
+}
+
+.mdx-inline-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.mdx-inline-popover-title {
+  font-weight: 600;
+  color: var(--ui-text);
+}
+
+.mdx-inline-popover-hint {
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+
+.mdx-inline-popover-input {
+  display: block;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-code-bg);
+  color: var(--ui-text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+}
+
+.mdx-inline-popover-input:focus {
+  border-color: var(--ui-accent);
+}
+
+.mdx-inline-popover-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* 分屏预览 MDX 卡片与配对区域 */
+.mdx-preview-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0.75em 0;
+  padding: 6px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-panel);
+  color: var(--ui-text2);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.mdx-preview-region {
+  margin: 0.9em 0;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 26%, var(--ui-border));
+  border-left-width: 3px;
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-accent) 3%, var(--ui-panel));
+}
+
+.mdx-preview-region-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
 /* ---------- 专注模式与打字机当前行高亮 ---------- */
 .ProseMirror > * {
   transition:
@@ -2797,6 +3047,9 @@ input[type="checkbox"]:focus-visible {
   .code-block-head,
   .raw-html-edit-btn,
   .raw-html-editor,
+  .mdx-edit-btn,
+  .mdx-editor,
+  .mdx-inline-popover,
   .toast {
     display: none !important;
   }

@@ -37,6 +37,7 @@ import { iconSvg } from "../utils/icons";
 import { pairAlignBlocks } from "../utils/htmlAlign";
 
 export { lowlight };
+export { MdxBlock, MdxInline, MdxRegion } from "./mdxNodes";
 const languageName = (lang: string) =>
   isMermaidLanguage(lang) ? "Mermaid 流程图" : lang || "plain text";
 
@@ -44,6 +45,8 @@ const CODE_LANGS = [
   "",
   "javascript",
   "typescript",
+  "jsx",
+  "tsx",
   "python",
   "bash",
   "shell",
@@ -64,6 +67,7 @@ const CODE_LANGS = [
   "kotlin",
   "sql",
   "markdown",
+  "mdx",
   "mermaid",
   "xml",
   "plaintext",

@@ -103,7 +103,10 @@ export function applyCnTypographyToEditor(editor: Editor): number {
     if (
       node.type.name === "codeBlock" ||
       node.type.name === "mathBlock" ||
-      node.type.name === "mathInline"
+      node.type.name === "mathInline" ||
+      node.type.name === "rawHtmlBlock" ||
+      node.type.name === "mdxBlock" ||
+      node.type.name === "mdxInline"
     ) {
       return false;
     }

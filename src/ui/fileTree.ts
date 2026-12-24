@@ -51,6 +51,7 @@ export interface FileTreeDeps {
   getActiveTabId: () => string;
   removeTabById?: (id: string) => DocTab | undefined;
   onTabRemoved?: (tab: DocTab) => void;
+  onFileRenamed?: (tab: DocTab, oldPath: string, newPath: string) => void;
   notifyTabsChanged?: () => void;
   /** 清空当前激活 id 后按普通流程激活，用于删除后的兜底切换 */
   activateTabFresh: (id: string) => void;
@@ -674,6 +675,7 @@ export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): v
           if (isSamePath(tab.path, itemPath)) {
             tab.path = newPath;
             tab.title = basename(newPath);
+            d().onFileRenamed?.(tab, itemPath, newPath);
           }
         }
       } else {

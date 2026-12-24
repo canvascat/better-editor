@@ -52,7 +52,7 @@ import {
   serializeWithLines,
   type PreviewAnchor,
 } from "./services/markdown";
-import { DOC_EXT_RE } from "./utils/docExt";
+import { DOC_EXT_RE, isMdxPath } from "./utils/docExt";
 import { attachSplitResizer, createSplitScroll } from "./ui/splitScroll";
 import { prepareSplitDiagrams, type SplitDiagrams } from "./ui/splitDiagrams";
 import { checkDiagramDate, scheduleDiagramThemeRead } from "./services/mermaidTheme";
@@ -458,6 +458,22 @@ function setSoftLineBreaks(on: boolean): void {
   void bridge.settingsSet({ softLineBreaks: on }).catch(() => showToast("没能保存设置，请重试"));
 }
 
+function isTabMdx(tab = getActiveTab()): boolean {
+  return isMdxPath(tab?.path || tab?.title);
+}
+
+function handleDocModeChanged(tab: DocTab, oldPath: string | null, newPath: string): void {
+  if (isMdxPath(oldPath) === isMdxPath(newPath)) return;
+  cache.delete(tab.id);
+  tab.currentDoc = undefined;
+  tab.editorLoadedDoc = undefined;
+  tab.savedDoc = undefined;
+  if (getActiveTab() === tab && !tab.largeFileMode && !usesSource(tab) && !isComposing()) {
+    loadRichText(tab.content, richScroll.scrollTop);
+    syncSplitPane();
+  }
+}
+
 const blueEd = createBlueEditor({
   getSoftLineBreaks,
   element: $("editor-mount"),
@@ -466,6 +482,7 @@ const blueEd = createBlueEditor({
   tableBarEl: $("table-bar"),
   bubbleBarEl: $("bubble-bar"),
   getDocPath: () => getActiveTab()?.path || null,
+  isMdx: () => isTabMdx(),
   getTabId: getActiveTabId,
   onLargePaste: (text) => handleLargePaste(text),
   onLargeCandidate(markdown, before) {
@@ -595,7 +612,7 @@ function resolvePeekIndex(targets: PeekTarget[]) {
   if (targets.some((t) => t.headingPos == null)) {
     const lines =
       original?.doc === doc
-        ? matchSourceBlocks(original.markdown, blueEd.editor.getJSON())
+        ? matchSourceBlocks(original.markdown, blueEd.editor.getJSON(), isTabMdx())
         : richSnapshot().blockLines;
     const byLine = new Map(lines.map((b) => [b.line, b.index]));
     const positions: number[] = [],
@@ -970,6 +987,7 @@ initExternalSync({
 
 initFileTree({
   onTabRemoved: (tab) => releaseTab(tab as DocTab),
+  onFileRenamed: (tab, oldPath, newPath) => handleDocModeChanged(tab as DocTab, oldPath, newPath),
   pauseFileChanges,
   clearTabDraft,
   onSessionChange,
@@ -1388,13 +1406,23 @@ function draftMarkdown(): string {
   const { state, view } = blueEd.editor;
   const copy = state.tr;
   state.doc.descendants((node, pos) => {
-    if (node.type.name !== "rawHtmlBlock") return;
-    const block = view.nodeDOM(pos);
-    if (!(block instanceof HTMLElement) || !block.classList.contains("is-editing")) return;
-    const input = block.querySelector<HTMLTextAreaElement>(
-      ":scope > .raw-html-editor > textarea.raw-html-source",
-    );
-    if (input) copy.setNodeMarkup(pos, undefined, { ...node.attrs, raw: input.value });
+    if (node.type.name === "rawHtmlBlock") {
+      const block = view.nodeDOM(pos);
+      if (!(block instanceof HTMLElement) || !block.classList.contains("is-editing")) return;
+      const input = block.querySelector<HTMLTextAreaElement>(
+        ":scope > .raw-html-editor > textarea.raw-html-source",
+      );
+      if (input) copy.setNodeMarkup(pos, undefined, { ...node.attrs, raw: input.value });
+      return;
+    }
+    if (node.type.name === "mdxBlock") {
+      const block = view.nodeDOM(pos);
+      if (!(block instanceof HTMLElement) || !block.classList.contains("is-editing")) return;
+      const input = block.querySelector<HTMLTextAreaElement>(
+        ":scope > .mdx-editor > textarea.mdx-source",
+      );
+      if (input) copy.setNodeMarkup(pos, undefined, { ...node.attrs, raw: input.value });
+    }
   });
   return editorJsonToMarkdown(copy.doc.toJSON());
 }
@@ -2548,6 +2576,7 @@ async function saveTab(tab: DocTab, trigger: SaveTrigger): Promise<boolean> {
   refreshExternalBanner();
   if (mode !== "manual") return !tab.dirty;
   if (oldPath !== targetPath && getActiveTab() === tab) {
+    handleDocModeChanged(tab, oldPath, targetPath);
     blueEd.refreshImages();
     syncSplitPane();
   }
@@ -3263,6 +3292,7 @@ function syncSplitPane(markdown?: string): void {
       md,
       (raw) => resolveImageDisplaySrc(raw, path),
       getSoftLineBreaks(),
+      isTabMdx(),
     );
     anchors = rendered.anchors;
     const tabId = getActiveTabId();
@@ -3292,7 +3322,7 @@ function syncSplitPane(markdown?: string): void {
   const lines = showPreview
     ? []
     : original?.doc === blueEd.editor.state.doc
-      ? matchSourceBlocks(md, blueEd.editor.getJSON())
+      ? matchSourceBlocks(md, blueEd.editor.getJSON(), isTabMdx())
       : richSnapshot().blockLines;
   splitScroll.attach(
     showPreview ? primarySource : richScroll,
