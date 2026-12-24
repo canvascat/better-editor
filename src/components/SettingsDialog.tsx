@@ -72,6 +72,7 @@ import {
   SettingsRow,
   SettingsToggle,
 } from "./SettingsPrimitives";
+import { FontPreferences } from "./FontPreferences";
 import { TypographyPreferences, WritingModePreferences } from "./WritingPreferences";
 import {
   applySampleCustomCss,
@@ -149,6 +150,30 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     keywords: "深色 暗黑 皮肤 夜间 dark",
     tab: "appearance",
     elementId: "set-dark-skin",
+  },
+  {
+    id: "ui-font",
+    title: "界面字体",
+    description: "菜单、侧栏和设置中心使用的字体，默认跟随主题",
+    keywords: "字体 界面 菜单 font ui",
+    tab: "appearance",
+    elementId: "set-ui-font",
+  },
+  {
+    id: "editor-font",
+    title: "编辑器字体",
+    description: "正文、预览、导出和打印使用的字体，默认跟随主题",
+    keywords: "字体 编辑器 正文 预览 font editor",
+    tab: "appearance",
+    elementId: "set-editor-font",
+  },
+  {
+    id: "code-font",
+    title: "代码字体",
+    description: "代码块、源码和导出代码使用的字体，默认跟随主题",
+    keywords: "字体 代码 等宽 font mono code",
+    tab: "appearance",
+    elementId: "set-code-font",
   },
   {
     id: "font-size",
@@ -867,6 +892,8 @@ function SettingsDialogBody({
                   </div>
                 </div>
               </section>
+
+              <FontPreferences />
 
               <TypographyPreferences surface="dialog" title="排版与版心" titleId="set-sec-layout" />
 

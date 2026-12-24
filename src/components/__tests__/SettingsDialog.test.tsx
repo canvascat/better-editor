@@ -139,6 +139,15 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     expect(document.getElementById("set-pane-about")?.classList.contains("hidden")).toBe(true);
   });
 
+  it("shows font pickers that default to following the theme", async () => {
+    setupSettings();
+    await openSettingsDialog("appearance");
+    expect(document.getElementById("set-sec-fonts")?.textContent).toBe("字体");
+    expect(document.getElementById("set-ui-font")?.textContent).toContain("跟随主题");
+    expect(document.getElementById("set-editor-font")?.textContent).toContain("跟随主题");
+    expect(document.getElementById("set-code-font")?.textContent).toContain("跟随主题");
+  });
+
   it("applies skin cards and toggles follow-system mode and preferred selects", async () => {
     setupSettings();
     await openSettingsDialog("appearance");

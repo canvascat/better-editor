@@ -3,6 +3,12 @@
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { bridge, wasSettingsLoadFailed, type AppSettings } from "../services/bridge";
 import {
+  applyUserFonts,
+  FontListError,
+  normalizeFontChoice,
+  type FontRole,
+} from "../services/fonts";
+import {
   closeSettingsDialogState,
   dialogStore,
   setSettingsDialogState,
@@ -246,6 +252,24 @@ export function handleThemeFollowSystemChange(on: boolean): void {
 
 export function formatSettingsFontSize(size: number): string {
   return deps ? deps.formatFontSizeLabel(size) : formatFontSizeLabel(size);
+}
+
+const FONT_SETTING_KEYS: Record<FontRole, "uiFont" | "editorFont" | "codeFont"> = {
+  ui: "uiFont",
+  editor: "editorFont",
+  code: "codeFont",
+};
+
+export function handleFontChoice(role: FontRole, value: string): void {
+  const key = FONT_SETTING_KEYS[role];
+  const next = normalizeFontChoice(value);
+  savePreference({ [key]: next });
+  applyUserFonts({ ...d().getSettings(), [key]: next });
+}
+
+export function notifyFontListError(err: unknown): void {
+  if (err instanceof FontListError) d().showToast(err.message);
+  else d().showToast("没能读取本机字体列表");
 }
 
 export function handleEditorFontSizeInput(size: number): void {

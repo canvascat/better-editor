@@ -1,6 +1,7 @@
 // 皮肤引擎：6 套内置皮肤、明暗模式、自定义 CSS 与外部主题、原生顶栏采色
 
 import { bridge, type AppSettings, type CustomThemeMeta } from "../services/bridge";
+import { applyUserFonts } from "../services/fonts";
 import { dialogStore, setSettingsDialogState } from "../store/dialogStore";
 import {
   DEFAULT_DARK_SKIN,
@@ -968,6 +969,7 @@ export async function bootstrapAppearance(): Promise<void> {
 
   await refreshCustomThemes();
   applySkin(initialSkin, { persist: false, clearCustom: false, preserveMode: true });
+  applyUserFonts(settings);
   applyShowPublishButton(settings.showPublishButton !== false, false);
   applyCustomCss(settings.customCss || "", false);
   if (settings.customThemeId) await activateCustomTheme(settings.customThemeId, false);

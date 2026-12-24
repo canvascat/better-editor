@@ -1,6 +1,7 @@
 // 王牌「一稿多发」直出引擎：公众号/知乎/掘金全内联复制 + 2x 金句分享卡片 + 免 Pandoc Word(.docx) + 单文件 HTML
 
 import { APP_NAME } from "../appInfo";
+import { fontStackForStyleAttr, resolveExportFonts } from "./fonts";
 import {
   AlignmentType,
   BorderStyle,
@@ -362,6 +363,11 @@ function formatPlatformHost(
     });
   }
 
+  const fonts = resolveExportFonts();
+  host.querySelectorAll("pre, code").forEach((el) => {
+    (el as HTMLElement).style.fontFamily = fonts.code;
+  });
+
   host.querySelectorAll("*").forEach((el) => {
     el.removeAttribute("class");
     el.removeAttribute("id");
@@ -369,7 +375,7 @@ function formatPlatformHost(
   });
 
   const html =
-    `<section style="font-family:-apple-system,BlinkMacSystemFont,PingFang SC,Microsoft YaHei,sans-serif;padding:4px 2px;${TEXT_LAYOUT}">` +
+    `<section style="font-family:${fontStackForStyleAttr(fonts.editor)};padding:4px 2px;${TEXT_LAYOUT}">` +
     host.innerHTML +
     "</section>";
   return { html, plain, localImgCount, refCount: refs.length };
@@ -573,7 +579,10 @@ export function renderQuoteCard(
   skinKey: string,
 ): { truncated: boolean } {
   const resolvedSkin = migrateSkinId(skinKey);
-  const pal = CARD_PALETTES[resolvedSkin];
+  const fonts = resolveExportFonts();
+  const pal = fonts.editorChosen
+    ? { ...CARD_PALETTES[resolvedSkin], font: fonts.editor }
+    : CARD_PALETTES[resolvedSkin];
   const ctx = canvas.getContext("2d");
   if (!ctx) return { truncated: false };
 
@@ -906,13 +915,14 @@ function runsFromInline(
     const italics = marks.some((m) => m.type === "italic");
     const strike = marks.some((m) => m.type === "strike");
     const isCode = marks.some((m) => m.type === "code");
+    const fonts = resolveExportFonts();
     runs.push(
       new TextRun({
         text: n.text || "",
         bold,
         italics,
         strike,
-        font: isCode ? "Consolas" : "Microsoft YaHei",
+        font: isCode ? fonts.codeWord : fonts.editorWord,
         shading: isCode ? { type: ShadingType.CLEAR, fill: "EEF2FF" } : undefined,
       }),
     );
@@ -1107,7 +1117,7 @@ function wordBlocks(
           },
           spacing: { before: 120, after: 160, line: 280 },
           children: lines.flatMap((line, i) => [
-            new TextRun({ text: line, font: "Consolas", size: 20 }),
+            new TextRun({ text: line, font: resolveExportFonts().codeWord, size: 20 }),
             ...(i < lines.length - 1 ? [new TextRun({ break: 1 })] : []),
           ]),
         }),
@@ -1225,6 +1235,7 @@ export async function buildStandaloneHtml(
     /[<>&"]/g,
     (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c] || c,
   );
+  const fonts = resolveExportFonts();
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -1234,10 +1245,10 @@ export async function buildStandaloneHtml(
 <style>
   ${mathStyle}
   .table-scroll { max-width: 100%; overflow-x: auto; }
-  body { box-sizing: border-box; overflow-wrap: break-word; max-width: 780px; margin: 40px auto; padding: 0 24px; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: #181d27; line-height: 1.85; font-size: 15.5px; }
+  body { box-sizing: border-box; overflow-wrap: break-word; max-width: 780px; margin: 40px auto; padding: 0 24px; font-family: ${fonts.editor}; color: #181d27; line-height: 1.85; font-size: 15.5px; }
   h1,h2,h3 { line-height: 1.35; }
-  pre { background: #f6f8fb; border: 1px solid #e5e9f0; border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: Consolas, Menlo, monospace; font-size: 13.5px; }
-  code { overflow-wrap: anywhere; background: #f3f5fa; padding: 2px 5px; border-radius: 4px; font-family: Consolas, Menlo, monospace; font-size: 0.9em; }
+  pre { background: #f6f8fb; border: 1px solid #e5e9f0; border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: ${fonts.code}; font-size: 13.5px; }
+  code { overflow-wrap: anywhere; background: #f3f5fa; padding: 2px 5px; border-radius: 4px; font-family: ${fonts.code}; font-size: 0.9em; }
   pre code { white-space: pre; overflow-wrap: normal; background: transparent; padding: 0; }
   ${quoteCss}
   /* Callout：与编辑器一致的细框柔底 + 圆点标签 */
@@ -1410,6 +1421,7 @@ export async function buildPrintHtml(
     /[<>&"]/g,
     (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c] || c,
   );
+  const fonts = resolveExportFonts();
 
   return `<!doctype html>
 <html lang="zh-CN">
@@ -1424,7 +1436,7 @@ export async function buildPrintHtml(
     padding: 0;
     background: #ffffff;
     color: #181d27;
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-family: ${fonts.editor};
     font-size: 14.5px;
     line-height: 1.82;
     -webkit-print-color-adjust: exact;
@@ -1440,9 +1452,9 @@ export async function buildPrintHtml(
   h1, h2, h3, h4, h5, h6 { font-weight: 700; break-after: avoid; page-break-after: avoid; }
   p { margin: 0.55em 0; }
   a { color: #2563eb; text-decoration: none; }
-  code { font-family: "JetBrains Mono", Consolas, Menlo, monospace; font-size: 0.88em; background: #f3f5fa; padding: 0.14em 0.4em; border-radius: 4px; color: #1e293b; }
+  code { font-family: ${fonts.code}; font-size: 0.88em; background: #f3f5fa; padding: 0.14em 0.4em; border-radius: 4px; color: #1e293b; }
   .code-block-wrap { margin: 0.9em 0; border: 1px solid #e2e8f0; border-radius: 6px; background: #f8fafc; overflow: hidden; break-inside: avoid; page-break-inside: avoid; }
-  pre { margin: 0; padding: 12px 14px; font-family: "JetBrains Mono", Consolas, Menlo, monospace; font-size: 12.5px; line-height: 1.62; white-space: pre-wrap; word-break: break-word; background: #f8fafc; }
+  pre { margin: 0; padding: 12px 14px; font-family: ${fonts.code}; font-size: 12.5px; line-height: 1.62; white-space: pre-wrap; word-break: break-word; background: #f8fafc; }
   pre code { background: transparent; padding: 0; font-size: inherit; }
   ${quoteCss}
   /* Callout：四边等宽细框 + 低饱和柔底 + 柔和圆点标签，与编辑器审美统一 */

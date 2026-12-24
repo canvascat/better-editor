@@ -11,6 +11,7 @@ vi.mock("../bridge", () => ({
 import { unzipSync, strFromU8 } from "fflate";
 import { createBlueEditor } from "../../editor/createEditor";
 import { renderSplitPreview } from "../markdown";
+import { applyUserFonts } from "../fonts";
 import {
   buildPlatformArticle,
   buildPlatformHtml,
@@ -227,6 +228,20 @@ describe("buildStandaloneHtml", () => {
     readImageBase64.mockRejectedValue(new Error("读取失败"));
     const html = await buildStandaloneHtml("标题", "![本地](./local.png)", "/docs/article.md");
     expect(html).toContain('src="./local.png"');
+  });
+
+  it("导出跟随当前选择的编辑器和代码字体", async () => {
+    applyUserFonts({ editorFont: "LXGW WenKai", codeFont: "Sarasa Mono SC" });
+    try {
+      const html = await buildStandaloneHtml("标题", "正文 `code`\n\n```\nblock\n```", null);
+      expect(html).toContain("LXGW WenKai");
+      expect(html).toContain("Sarasa Mono SC");
+      const platform = buildPlatformHtml("正文 `code`", "wechat", "blue");
+      expect(platform.html).toContain("LXGW WenKai");
+      expect(platform.html).toContain("Sarasa Mono SC");
+    } finally {
+      applyUserFonts({});
+    }
   });
 });
 

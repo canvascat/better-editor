@@ -3,7 +3,7 @@
 /// <reference types="vite-plugin-pwa/client" />
 
 interface FileSystemHandlePermissionDescriptor {
-  mode?: 'read' | 'readwrite';
+  mode?: "read" | "readwrite";
 }
 
 interface FileSystemHandle {
@@ -23,14 +23,28 @@ interface FileSystemFileHandle {
 
 interface DirectoryPickerOptions {
   id?: string;
-  mode?: 'read' | 'readwrite';
-  startIn?: 'desktop' | 'documents' | 'downloads' | 'music' | 'pictures' | 'videos' | FileSystemHandle;
+  mode?: "read" | "readwrite";
+  startIn?:
+    | "desktop"
+    | "documents"
+    | "downloads"
+    | "music"
+    | "pictures"
+    | "videos"
+    | FileSystemHandle;
 }
 
 interface SaveFilePickerOptions {
   excludeAcceptAllOption?: boolean;
   id?: string;
-  startIn?: 'desktop' | 'documents' | 'downloads' | 'music' | 'pictures' | 'videos' | FileSystemHandle;
+  startIn?:
+    | "desktop"
+    | "documents"
+    | "downloads"
+    | "music"
+    | "pictures"
+    | "videos"
+    | FileSystemHandle;
   suggestedName?: string;
   types?: Array<{
     description?: string;
@@ -43,7 +57,7 @@ interface FileSystemChangeRecord {
   relativePathComponents: string[];
   relativePathMovedFrom?: string[] | null;
   root: FileSystemHandle;
-  type: 'appeared' | 'disappeared' | 'errored' | 'modified' | 'moved' | 'unknown';
+  type: "appeared" | "disappeared" | "errored" | "modified" | "moved" | "unknown";
 }
 
 interface FileSystemObserverOptions {
@@ -58,7 +72,9 @@ interface FileSystemObserver {
 
 declare var FileSystemObserver: {
   prototype: FileSystemObserver;
-  new (callback: (records: FileSystemChangeRecord[], observer: FileSystemObserver) => void): FileSystemObserver;
+  new (
+    callback: (records: FileSystemChangeRecord[], observer: FileSystemObserver) => void,
+  ): FileSystemObserver;
 };
 
 interface Window {
@@ -72,22 +88,37 @@ interface DataTransferItem {
 }
 
 interface LockOptions {
-  mode?: 'exclusive' | 'shared';
+  mode?: "exclusive" | "shared";
   ifAvailable?: boolean;
   steal?: boolean;
   signal?: AbortSignal;
 }
 
 interface Lock {
-  readonly mode: 'exclusive' | 'shared';
+  readonly mode: "exclusive" | "shared";
   readonly name: string;
 }
 
 interface LockManager {
   request<T>(name: string, callback: (lock: Lock | null) => Promise<T> | T): Promise<T>;
-  request<T>(name: string, options: LockOptions, callback: (lock: Lock | null) => Promise<T> | T): Promise<T>;
+  request<T>(
+    name: string,
+    options: LockOptions,
+    callback: (lock: Lock | null) => Promise<T> | T,
+  ): Promise<T>;
 }
 
 interface Navigator {
   readonly locks?: LockManager;
+}
+
+interface FontData {
+  readonly family: string;
+  readonly fullName: string;
+  readonly postscriptName: string;
+  readonly style: string;
+}
+
+interface Window {
+  queryLocalFonts?(options?: { postscriptNames?: string[] }): Promise<FontData[]>;
 }

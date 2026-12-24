@@ -121,6 +121,12 @@ export interface AppSettings {
   customCss?: string;
   /** 是否在顶栏显示「发布 / 导出」按钮，默认 true */
   showPublishButton?: boolean;
+  /** 界面字体，空字符串表示跟随主题 */
+  uiFont?: string;
+  /** 编辑器正文字体，空字符串表示跟随主题 */
+  editorFont?: string;
+  /** 代码字体，空字符串表示跟随主题 */
+  codeFont?: string;
   /** 编辑区正文字号（px，默认 15.5，支持 Ctrl+滚轮调节） */
   editorFontSize?: number;
   /** 正文默认行距（默认 1.82） */
