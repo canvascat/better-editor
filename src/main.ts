@@ -92,6 +92,7 @@ import {
   highlightCurrentInTree,
   initFileTree,
   invalidateAssetParent,
+  openPendingWorkspaceRestoreDialog,
   refreshFileTree,
   setPendingWorkspace,
   setWorkspaceDir,
@@ -4237,6 +4238,7 @@ async function bootstrap(): Promise<void> {
   clearBootClasses();
   refreshLayout();
   await recoverDrafts().catch((err) => showToast(`处理未保存草稿失败：${err}`));
+  if (!hasOpenModalDialog()) openPendingWorkspaceRestoreDialog();
 
   void initNativeFileDrop({
     openWorkspaceHandle: async (handle) => {

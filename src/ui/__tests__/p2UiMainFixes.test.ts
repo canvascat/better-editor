@@ -403,3 +403,52 @@ it.each(["旧成功", "旧失败", "清空", "切换目录"])(
     expect($<HTMLInputElement>("ws-search-input").value).toBe(reset ? "" : "two");
   },
 );
+
+it("启动时待授权工作区弹出恢复弹窗，侧栏不再渲染恢复卡片，点击恢复触发授权", async () => {
+  const media = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal("matchMedia", () => media);
+  const runtime = await import("../../services/bridge");
+  const { bridge } = runtime;
+  vi.spyOn(bridge, "settingsGet").mockResolvedValue({
+    autoSave: false,
+    autoCheckUpdate: false,
+  });
+  vi.spyOn(bridge, "settingsSet").mockResolvedValue(undefined);
+  vi.spyOn(bridge, "checkSavedWorkspace").mockResolvedValue({
+    status: "prompt",
+    id: "ws-prompt",
+    name: "micro-frontend",
+    rootPath: "/micro-frontend",
+  });
+  const resumeSpy = vi.spyOn(bridge, "resumeSavedWorkspace").mockResolvedValue(null);
+  vi.spyOn(bridge, "draftList").mockResolvedValue([]);
+  vi.spyOn(bridge, "themesList").mockResolvedValue([]);
+  const win = window as unknown as { __blueV1?: { editor: ReturnType<typeof createBlueEditor> } };
+  delete win.__blueV1;
+
+  await import("../../main");
+  await vi.waitFor(() => expect(win.__blueV1).toBeTruthy());
+  const { unmountApp } = await import("../../components/mountApp");
+  const { unmountAppDialogs } = await import("../../components/mountAppDialogs");
+  const { dialogStore } = await import("../../store/dialogStore");
+  const editor = win.__blueV1!.editor;
+  editor.editor.view.setProps({ handleScrollToSelection: () => true });
+  cleanup.push(() => {
+    unmountAppDialogs();
+    unmountApp();
+    dialogStore.reset();
+    editor.destroy();
+  });
+
+  await vi.waitFor(() => {
+    expect(document.getElementById("ws-restore-dialog")).not.toBeNull();
+  });
+  expect(document.querySelector("#file-tree .ws-restore-card")).toBeNull();
+  expect(document.getElementById("ws-restore-message")?.textContent).toContain("micro-frontend");
+
+  (document.getElementById("ws-restore-btn-resume") as HTMLButtonElement).click();
+  await vi.waitFor(() => {
+    expect(resumeSpy).toHaveBeenCalledOnce();
+    expect(dialogStore.getState().workspaceRestore.open).toBe(false);
+  });
+});

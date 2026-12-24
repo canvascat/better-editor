@@ -9,6 +9,7 @@ import { InputDialog } from "./InputDialog";
 import { ProgressDialog } from "./ProgressDialog";
 import { PublishDialog } from "./PublishDialog";
 import { SettingsDialog } from "./SettingsDialog";
+import { WorkspaceRestoreDialog } from "./WorkspaceRestoreDialog";
 
 export function AppDialogs() {
   return (
@@ -23,6 +24,7 @@ export function AppDialogs() {
       <ProgressDialog />
       <HelpDialog />
       <ConfirmDialog />
+      <WorkspaceRestoreDialog />
       <InputDialog />
     </>
   );

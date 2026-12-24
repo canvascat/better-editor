@@ -2683,33 +2683,7 @@ input[type="checkbox"]:focus-visible {
   }
 }
 
-/* PWA 侧栏工作区恢复卡片与打开按钮 */
-.ws-restore-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 8px 6px;
-  padding: 12px;
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-sheet);
-  border: 1px solid var(--ui-border);
-  font-size: 12.5px;
-  color: var(--ui-text);
-  list-style: none;
-}
-
-.ws-restore-card strong {
-  font-weight: 600;
-  color: var(--ui-heading);
-  word-break: break-all;
-}
-
-.ws-restore-card small {
-  color: var(--ui-muted);
-  line-height: 1.45;
-}
-
-.ws-restore-btn,
+/* PWA 侧栏空态打开文件夹按钮 */
 .ws-open-btn {
   width: 100%;
   justify-content: center;

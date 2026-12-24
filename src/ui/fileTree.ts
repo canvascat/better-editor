@@ -1,5 +1,6 @@
 // 侧栏文件树：目录加载、原地新建/重命名/删除、右键菜单与全文件夹搜索
 
+import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { bridge, type DirEntryItem, type PendingWorkspaceInfo } from "../services/bridge";
 import { iconSvg } from "../utils/icons";
 import type { ConfirmDialogOptions } from "./dialogs";
@@ -17,7 +18,9 @@ import { readWithTimeout } from "./session";
 import { styleAsButton } from "./domButton";
 import { flushReactUpdate } from "./reactMount";
 import {
+  closeWorkspaceRestoreModal,
   dialogStore,
+  openWorkspaceRestoreModal,
   resetTreeContextMenuState,
   setTreeContextMenuState,
 } from "../store/dialogStore";
@@ -105,7 +108,23 @@ export function setPendingWorkspace(
 export function clearPendingWorkspace(): void {
   pendingResumeHandler = null;
   setPendingWorkspaceInfo(null);
+  closeWorkspaceRestoreModal();
   void refreshFileTree();
+}
+
+export function openPendingWorkspaceRestoreDialog(): boolean {
+  const { workspaceDir, pendingWorkspace } = workspaceStore.getState();
+  if (workspaceDir || !pendingWorkspace || !pendingResumeHandler) return false;
+  const onResume = pendingResumeHandler;
+  ensureAppDialogsMounted();
+  flushReactUpdate(() => {
+    openWorkspaceRestoreModal({
+      workspace: pendingWorkspace,
+      onResume,
+      onPickOther: () => d().pickFolder(),
+    });
+  });
+  return true;
 }
 
 export function getWorkspaceFilesFlat(): DirEntryItem[] {
@@ -187,6 +206,7 @@ function selectWorkspace(dir: string) {
       : null,
   );
   pendingResumeHandler = null;
+  closeWorkspaceRestoreModal();
   const searchInput = document.getElementById("ws-search-input") as HTMLInputElement | null;
   if (searchInput) searchInput.value = "";
   resetWorkspaceSearch();
@@ -209,6 +229,7 @@ export function closeWorkspaceDir(): void {
   closeTreeContextMenu();
   setWorkspaceRoot(null);
   pendingResumeHandler = null;
+  closeWorkspaceRestoreModal();
   const searchInput = document.getElementById("ws-search-input") as HTMLInputElement | null;
   if (searchInput) searchInput.value = "";
   resetWorkspaceSearch();
@@ -236,11 +257,7 @@ function emptyTip(title: string, hint: string): HTMLLIElement {
 export async function refreshFileTree(targetPath?: string): Promise<void> {
   if (targetPath) invalidateAssetParent(targetPath);
   const request = ++treeRequest;
-  const {
-    workspaceDir: root,
-    workspaceVersion: version,
-    pendingWorkspace: pendingWorkspaceInfo,
-  } = workspaceStore.getState();
+  const { workspaceDir: root, workspaceVersion: version } = workspaceStore.getState();
   const tree: TreeRefresh = {
     current: () =>
       request === treeRequest &&
@@ -250,33 +267,14 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
     files: [],
   };
   if (!root) {
-    if (pendingWorkspaceInfo && pendingResumeHandler) {
-      const card = document.createElement("li");
-      card.className = "ws-restore-card";
-      const title = document.createElement("strong");
-      title.textContent = `上次文件夹：${pendingWorkspaceInfo.name}`;
-      const hint = document.createElement("small");
-      hint.textContent = "浏览器重启后需点击一次授权以恢复读写";
-      const btn = document.createElement("button");
-      styleAsButton(btn, { className: "ws-restore-btn" });
-      btn.textContent = `恢复「${pendingWorkspaceInfo.name}」`;
-      btn.addEventListener("click", () => void pendingResumeHandler?.());
-      const other = document.createElement("button");
-      styleAsButton(other, { variant: "outline", size: "sm", className: "ws-open-btn" });
-      other.textContent = "选择其他文件夹";
-      other.addEventListener("click", () => void d().pickFolder());
-      card.append(title, hint, btn, other);
-      tree.fragment.append(card);
-    } else {
-      const empty = emptyTip("从本地文件夹开始", "选择一个文件夹作为写作工作区");
-      const btn = document.createElement("button");
-      styleAsButton(btn, { className: "ws-open-btn" });
-      btn.textContent = "打开本地文件夹";
-      btn.title = "打开本地文件夹 (Ctrl+O / Alt+O)";
-      btn.addEventListener("click", () => void d().pickFolder());
-      empty.append(btn);
-      tree.fragment.append(empty);
-    }
+    const empty = emptyTip("从本地文件夹开始", "选择一个文件夹作为写作工作区");
+    const btn = document.createElement("button");
+    styleAsButton(btn, { className: "ws-open-btn" });
+    btn.textContent = "打开本地文件夹";
+    btn.title = "打开本地文件夹 (Ctrl+O / Alt+O)";
+    btn.addEventListener("click", () => void d().pickFolder());
+    empty.append(btn);
+    tree.fragment.append(empty);
   } else {
     await appendTreeNodes(tree, root, 0);
     if (!tree.current()) return;

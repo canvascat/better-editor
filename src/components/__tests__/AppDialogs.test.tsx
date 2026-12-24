@@ -3,6 +3,7 @@ import {
   appendTabRecord,
   dialogStore,
   notifyTabsChanged,
+  openWorkspaceRestoreModal,
   setActiveTabId,
   settingsStore,
   tabsStore,
@@ -286,5 +287,74 @@ describe("Phase 2 React + shadcn/ui dialogs & banner", () => {
     document.getElementById("ext-btn-ignore")!.click();
     expect(onPrimary).toHaveBeenCalledOnce();
     expect(onIgnore).toHaveBeenCalledOnce();
+  });
+
+  it("renders WorkspaceRestoreDialog and handles resume busy state, pick other, and cancel", async () => {
+    unmount = mountReactIsland(root, <AppDialogs />);
+    let finishResume!: () => void;
+    const onResume = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishResume = resolve;
+        }),
+    );
+    const onPickOther = vi.fn(async () => {});
+
+    flushReactUpdate(() => {
+      openWorkspaceRestoreModal({
+        workspace: { id: "ws-1", name: "micro-frontend", rootPath: "/micro-frontend" },
+        onResume,
+        onPickOther,
+      });
+    });
+
+    const dlg = document.getElementById("ws-restore-dialog")!;
+    expect(dlg).not.toBeNull();
+    expect(dlg.textContent).toContain("micro-frontend");
+
+    const cancelBtn = document.getElementById("ws-restore-btn-cancel") as HTMLButtonElement;
+    const otherBtn = document.getElementById("ws-restore-btn-other") as HTMLButtonElement;
+    const resumeBtn = document.getElementById("ws-restore-btn-resume") as HTMLButtonElement;
+
+    flushReactUpdate(() => {
+      resumeBtn.click();
+    });
+    expect(onResume).toHaveBeenCalledOnce();
+    expect(resumeBtn.disabled).toBe(true);
+    expect(otherBtn.disabled).toBe(true);
+    expect(cancelBtn.disabled).toBe(true);
+    expect(resumeBtn.textContent).toBe("正在恢复…");
+
+    finishResume();
+    await vi.waitFor(() => {
+      expect(dialogStore.getState().workspaceRestore.open).toBe(false);
+    });
+
+    // 选择其他文件夹：关闭弹窗并触发 onPickOther
+    flushReactUpdate(() => {
+      openWorkspaceRestoreModal({
+        workspace: { id: "ws-1", name: "micro-frontend", rootPath: "/micro-frontend" },
+        onResume,
+        onPickOther,
+      });
+    });
+    flushReactUpdate(() => {
+      (document.getElementById("ws-restore-btn-other") as HTMLButtonElement).click();
+    });
+    expect(dialogStore.getState().workspaceRestore.open).toBe(false);
+    expect(onPickOther).toHaveBeenCalledOnce();
+
+    // 暂不恢复：直接关闭弹窗
+    flushReactUpdate(() => {
+      openWorkspaceRestoreModal({
+        workspace: { id: "ws-1", name: "micro-frontend", rootPath: "/micro-frontend" },
+        onResume,
+        onPickOther,
+      });
+    });
+    flushReactUpdate(() => {
+      (document.getElementById("ws-restore-btn-cancel") as HTMLButtonElement).click();
+    });
+    expect(dialogStore.getState().workspaceRestore.open).toBe(false);
   });
 });

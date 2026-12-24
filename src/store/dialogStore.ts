@@ -1,5 +1,5 @@
 import type { DiagramFrame } from "../services/mermaid";
-import type { CustomThemeMeta } from "../services/bridge";
+import type { CustomThemeMeta, PendingWorkspaceInfo } from "../services/bridge";
 import type { PublishPlatform, PublishThemeKey } from "../services/publish";
 import type { UpdateInfo } from "../services/updater";
 import type { SkinId } from "../styles/skins";
@@ -115,6 +115,14 @@ export interface DiagramViewerState {
   openSeq: number;
 }
 
+export interface WorkspaceRestoreDialogState {
+  open: boolean;
+  workspace: PendingWorkspaceInfo | null;
+  busy: boolean;
+  onResume: (() => Promise<void>) | null;
+  onPickOther: (() => Promise<void>) | null;
+}
+
 export interface DialogState {
   confirm: {
     options: ConfirmDialogOptions;
@@ -134,6 +142,7 @@ export interface DialogState {
   publish: PublishDialogState;
   settings: SettingsDialogState;
   diagramViewer: DiagramViewerState;
+  workspaceRestore: WorkspaceRestoreDialogState;
   treeMenu: TreeContextMenuState;
 }
 
@@ -204,6 +213,13 @@ function createInitialDialogState(): DialogState {
       open: false,
       frame: null,
       openSeq: 0,
+    },
+    workspaceRestore: {
+      open: false,
+      workspace: null,
+      busy: false,
+      onResume: null,
+      onPickOther: null,
     },
     treeMenu: {
       open: false,
@@ -377,6 +393,40 @@ export function closeDiagramViewerIfOwnerState(owner: object | symbol): void {
   closeDiagramViewerState();
 }
 
+export function openWorkspaceRestoreModal(input: {
+  workspace: PendingWorkspaceInfo;
+  onResume: () => Promise<void>;
+  onPickOther: () => Promise<void>;
+}): void {
+  dialogStore.setState({
+    workspaceRestore: {
+      open: true,
+      workspace: input.workspace,
+      busy: false,
+      onResume: input.onResume,
+      onPickOther: input.onPickOther,
+    },
+  });
+}
+
+export function setWorkspaceRestoreBusy(busy: boolean): void {
+  dialogStore.setState((state) => ({
+    workspaceRestore: { ...state.workspaceRestore, busy },
+  }));
+}
+
+export function closeWorkspaceRestoreModal(): void {
+  dialogStore.setState({
+    workspaceRestore: {
+      open: false,
+      workspace: null,
+      busy: false,
+      onResume: null,
+      onPickOther: null,
+    },
+  });
+}
+
 export function setTreeContextMenuState(patch: Partial<TreeContextMenuState>): void {
   dialogStore.setState((state) => ({
     treeMenu: { ...state.treeMenu, ...patch },
@@ -407,6 +457,7 @@ export function hasOpenModalDialog(): boolean {
     publish,
     settings,
     diagramViewer,
+    workspaceRestore,
   } = dialogStore.getState();
   if (
     confirm ||
@@ -419,7 +470,8 @@ export function hasOpenModalDialog(): boolean {
     cmd.open ||
     publish.open ||
     settings.open ||
-    diagramViewer.open
+    diagramViewer.open ||
+    workspaceRestore.open
   ) {
     return true;
   }
