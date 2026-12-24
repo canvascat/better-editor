@@ -98,9 +98,7 @@ export function applyUserFonts(settings: FontChoiceSettings = {}): void {
 
   const rules: string[] = [];
   if (appliedChoice.uiFont) {
-    const stack = buildFontStack(appliedChoice.uiFont, "ui");
-    rules.push(`--font-ui: ${stack};`);
-    rules.push("--font-body: var(--font-ui);");
+    rules.push(`--font-ui: ${buildFontStack(appliedChoice.uiFont, "ui")};`);
   }
   if (appliedChoice.editorFont) {
     const stack = buildFontStack(appliedChoice.editorFont, "editor");

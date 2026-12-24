@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   FOLLOW_THEME_FONT,
@@ -61,6 +62,16 @@ describe("font settings", () => {
     );
   });
 
+  it("does not rewrite editor font variables when only the UI font is chosen", () => {
+    applyUserFonts({ uiFont: "PingFang SC" });
+    const css = document.getElementById("blue-user-font-style")?.textContent ?? "";
+    expect(css).toContain("--font-ui:");
+    expect(css).toContain('"PingFang SC"');
+    expect(css).not.toContain("--font-body:");
+    expect(css).not.toContain("--font-editor:");
+    expect(css).not.toContain("--font-title:");
+  });
+
   it("lists unique local font families in sorted order", async () => {
     vi.stubGlobal(
       "queryLocalFonts",
@@ -72,6 +83,13 @@ describe("font settings", () => {
       ]),
     );
     await expect(listLocalFontFamilies()).resolves.toEqual(["PingFang SC", "Songti SC"]);
+  });
+
+  it("keeps theme editor fonts independent from the UI font stack", () => {
+    const css = readFileSync("src/styles/themes.css", "utf8");
+    expect(css).not.toMatch(/--font-body:\s*var\(--font-ui\)/);
+    expect(css).not.toMatch(/--font-editor:\s*var\(--font-ui\)/);
+    expect(css).toMatch(/html\[data-skin="editorial"\][\s\S]*--font-editor:/);
   });
 
   it("resolves export stacks from applied fonts", () => {

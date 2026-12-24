@@ -221,7 +221,7 @@ const THEME_TEMPLATE = `/* ${APP_NAME} 自定义 CSS 主题示例（适配新版
   --ui-accent-soft: rgba(31, 122, 92, 0.10);
   --ui-code-bg: #f4f7fc;
   --font-ui: "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
-  --font-body: var(--font-ui);
+  --font-body: "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-editor: var(--font-body);
   --editor-line-height: 1.85;
   --ui-radius: 8px;
