@@ -2,6 +2,7 @@
 
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { bridge, type DirEntryItem, type PendingWorkspaceInfo } from "../services/bridge";
+import { DOC_EXT_RE } from "../utils/docExt";
 import { iconSvg } from "../utils/icons";
 import type { ConfirmDialogOptions } from "./dialogs";
 import { $ } from "./dom";
@@ -542,7 +543,7 @@ export async function startInlineTreeCreate(
         setTreeSelection(created, "file");
         await refreshFileTree();
         if (!stillCurrent()) return;
-        if (/\.(md|markdown|mdown|txt)$/i.test(created)) {
+        if (DOC_EXT_RE.test(created)) {
           await d().openFileByPath(created);
         }
       } else {

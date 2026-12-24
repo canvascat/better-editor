@@ -45,6 +45,7 @@ import {
   type BlockLine,
   type PreviewAnchor,
 } from "../services/markdown";
+import { DOC_LINK_EXT_RE } from "../utils/docExt";
 import { withImageValidationScope } from "../services/htmlSanitizer";
 
 // 按原文读取图片属性和标题，避免把 001、false 等内容转成数字或布尔值。
@@ -52,7 +53,7 @@ function textAttribute(name: string) {
   return { default: null, parseHTML: (element: HTMLElement) => element.getAttribute(name) };
 }
 
-const LOCAL_DOC_LINK_RE = /\.(?:md|markdown|mdown|txt)(?:[?#].*)?$/i;
+const LOCAL_DOC_LINK_RE = DOC_LINK_EXT_RE;
 
 function linkHoverHint(href: string): string {
   return LOCAL_DOC_LINK_RE.test(href) ? "Ctrl/Cmd + 点击打开文档" : "Ctrl/Cmd + 点击打开链接";

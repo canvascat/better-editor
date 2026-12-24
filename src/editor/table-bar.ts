@@ -470,7 +470,7 @@ export class BubbleToolbarController {
   private normalizeUrl(raw: string): string {
     // 先看首段，避免把目录中的文件名当成域名。
     const host = raw.split(/[/?#]/, 1)[0];
-    if (/\.(?:md|markdown|mdown|txt|html?|pdf|docx?)$/i.test(host)) return raw;
+    if (/\.(?:md|mdx|markdown|mdown|txt|html?|pdf|docx?)$/i.test(host)) return raw;
     const domain = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?$/i;
     return domain.test(host) ? `https://${raw}` : raw;
   }

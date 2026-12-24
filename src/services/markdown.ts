@@ -11,6 +11,7 @@ import {
   withImageValidationScope,
 } from "./htmlSanitizer";
 import { fileUrlToLocalPath } from "../ui/paths";
+import { DOC_EXT_RE } from "../utils/docExt";
 import { pairAlignBlocks } from "../utils/htmlAlign";
 import { highlightCodeBlocks } from "./codeHighlighter";
 
@@ -33,7 +34,7 @@ const mdHtmlParser = new MarkdownIt({
 });
 
 const imageExt = /\.(?:png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i;
-const documentExt = /\.(?:md|markdown|mdown|txt)$/i;
+const documentExt = DOC_EXT_RE;
 
 // 只还原空格和中文等字符的编码，保留原有百分号转义和域名规范化结果。
 // oxlint-disable-next-line typescript/unbound-method

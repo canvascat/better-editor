@@ -1,6 +1,7 @@
 // Chromium File System Access API 工作区文件系统适配层（纯工作区模式，无绝对路径暴露）
 
 import { APP_NAME } from "../appInfo";
+import { DOC_EXTS } from "../utils/docExt";
 import { isPathInside, isSamePath } from "../ui/paths";
 import { isLargeDocument, MAX_FILE_BYTES, outputBytes } from "../ui/largeFile";
 import * as storage from "./pwaStorage";
@@ -73,7 +74,6 @@ export interface WebSearchHit {
   snippet: string;
 }
 
-const MD_EXTS = ["md", "markdown", "mdown", "txt"];
 const IGNORED_DIRS = new Set(["node_modules", "target", "dist", ".git", ".hg", ".svn"]);
 const MAX_SEARCH_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -100,7 +100,7 @@ let checkInFlight = false;
 // 写后防误报记录（路径 → 最近一次内部写入指纹与修改时间）
 const internalWriteState = new Map<string, { fingerprint: string; lastModified: number }>();
 
-const hasExt = (name: string, exts: string[]): boolean => {
+const hasExt = (name: string, exts: readonly string[]): boolean => {
   const dot = name.lastIndexOf(".");
   if (dot < 0 || dot === name.length - 1) return false;
   return exts.includes(name.slice(dot + 1).toLowerCase());
@@ -853,7 +853,7 @@ export async function listDir(dir: string): Promise<WebListDirResp> {
       if (!name.endsWith(".assets")) {
         dirs.push({ name, path: childPath });
       }
-    } else if (entry.kind === "file" && hasExt(name, MD_EXTS)) {
+    } else if (entry.kind === "file" && hasExt(name, DOC_EXTS)) {
       files.push({ name, path: childPath });
     }
   }
@@ -1026,7 +1026,7 @@ export async function searchWorkspace(
         if (!name.endsWith(".assets")) {
           await walk(entry as FileSystemDirectoryHandle, relPath);
         }
-      } else if (entry.kind === "file" && hasExt(name, MD_EXTS)) {
+      } else if (entry.kind === "file" && hasExt(name, DOC_EXTS)) {
         try {
           const file = await (entry as FileSystemFileHandle).getFile();
           if (file.size > MAX_SEARCH_FILE_BYTES) continue;
@@ -1197,7 +1197,7 @@ export async function importFilesToWorkspace(files: File[], targetDir?: string):
   const created: string[] = [];
   for (const file of files) {
     const rawName = file.name.trim() || "imported.md";
-    if (!hasExt(rawName, MD_EXTS)) continue;
+    if (!hasExt(rawName, DOC_EXTS)) continue;
     const dot = rawName.lastIndexOf(".");
     const stem = dot > 0 ? rawName.slice(0, dot) : rawName;
     const ext = dot > 0 ? rawName.slice(dot) : ".md";

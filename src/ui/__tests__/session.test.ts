@@ -28,6 +28,7 @@ describe("会话快照", () => {
       "C:\\Note.MD",
       "\\\\Server\\Share\\笔记.markdown",
       "/Users/me/a.mdown",
+      "/Users/me/post.MDX",
       "D:/a.txt",
     ];
     expect(

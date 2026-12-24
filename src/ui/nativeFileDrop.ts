@@ -1,8 +1,7 @@
 // Chromium PWA 拖放处理：支持直接拖入本地文件夹打开，或将 Markdown 文档导入复制进当前工作区
 
+import { DOC_EXT_RE } from "../utils/docExt";
 import { errorCode } from "./largeFile";
-
-const MD_EXT_RE = /\.(md|markdown|mdown|txt)$/i;
 
 export interface DropDeps {
   openWorkspaceHandle: (handle: FileSystemDirectoryHandle) => Promise<void>;
@@ -45,11 +44,11 @@ export async function extractDroppedEntries(
         dirs.push(handle as FileSystemDirectoryHandle);
       } else if (handle?.kind === "file") {
         const file = await (handle as FileSystemFileHandle).getFile().catch(() => null);
-        if (file && MD_EXT_RE.test(file.name)) files.push(file);
+        if (file && DOC_EXT_RE.test(file.name)) files.push(file);
         else unsupportedCount++;
       } else {
         const fallback = items[i]?.getAsFile?.() ?? null;
-        if (fallback && MD_EXT_RE.test(fallback.name)) files.push(fallback);
+        if (fallback && DOC_EXT_RE.test(fallback.name)) files.push(fallback);
         else if (items[i]?.kind === "file") unsupportedCount++;
       }
     }
@@ -57,7 +56,7 @@ export async function extractDroppedEntries(
   }
 
   for (const file of Array.from(dataTransfer.files || [])) {
-    if (MD_EXT_RE.test(file.name)) files.push(file);
+    if (DOC_EXT_RE.test(file.name)) files.push(file);
     else unsupportedCount++;
   }
   return { dirs, files, unsupportedCount };
