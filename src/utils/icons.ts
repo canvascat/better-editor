@@ -72,7 +72,9 @@ export type IconName =
   | "filePlus"
   | "fitWidth"
   | "zoomOut"
-  | "zoomIn";
+  | "zoomIn"
+  | "expand"
+  | "download";
 
 interface IconDef {
   body: string;
@@ -201,6 +203,12 @@ const ICON_DEFS: Record<IconName, IconDef> = {
   },
   zoomIn: {
     body: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v6"/><path d="M8 11h6"/>',
+  },
+  expand: {
+    body: '<path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M15 4h4a1 1 0 0 1 1 1v4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/><path d="M9 20H5a1 1 0 0 1-1-1v-4"/>',
+  },
+  download: {
+    body: '<path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/>',
   },
   check: {
     body: '<path d="m5 12.5 4.5 4.5L19 7"/>',

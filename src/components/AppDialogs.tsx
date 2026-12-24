@@ -2,6 +2,7 @@ import { CloudWorkspaceDialog } from "./CloudWorkspaceDialog";
 import { CommandPalette } from "./CommandPalette";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ConflictDialog } from "./ConflictDialog";
+import { DiagramViewerDialog } from "./DiagramViewerDialog";
 import { HelpDialog } from "./HelpDialog";
 import { HistoryDialog } from "./HistoryDialog";
 import { InputDialog } from "./InputDialog";
@@ -18,6 +19,7 @@ export function AppDialogs() {
       <SettingsDialog />
       <HistoryDialog />
       <ConflictDialog />
+      <DiagramViewerDialog />
       <ProgressDialog />
       <HelpDialog />
       <ConfirmDialog />

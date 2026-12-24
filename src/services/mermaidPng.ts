@@ -5,6 +5,26 @@ function invalid(): never {
   throw new Error("图表无法转换成图片");
 }
 
+const channel = "(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)";
+const alpha = "(?:0(?:\\.\\d+)?|1(?:\\.0+)?|\\.\\d+)";
+const colorPattern = new RegExp(
+  `^(?:#[\\da-f]{3}|#[\\da-f]{6}|rgb\\(\\s*${channel}\\s*,\\s*${channel}\\s*,\\s*${channel}\\s*\\)` +
+    `|rgba\\(\\s*${channel}\\s*,\\s*${channel}\\s*,\\s*${channel}\\s*,\\s*${alpha}\\s*\\))$`,
+  "i",
+);
+
+/** 仅接受 #rgb / #rrggbb / rgb() / rgba() 形式的纯颜色值，其余一律视为不合法。 */
+export function safeDiagramColor(value: unknown): string | undefined {
+  if (typeof value !== "string") return;
+  const color = value.trim();
+  return colorPattern.test(color) ? color : undefined;
+}
+
+export interface DiagramPngOptions {
+  /** 画布底色，默认白色；传入不合法颜色时回退白色 */
+  background?: string;
+}
+
 // 旧版 WebKit 也能在取消或超时时立即清理异步回调。
 function step<T>(
   signal: AbortSignal | undefined,
@@ -39,6 +59,7 @@ export async function diagramPng(
   frame: DiagramFrame,
   target: "platform" | "word",
   signal?: AbortSignal,
+  options?: DiagramPngOptions,
 ) {
   if (signal?.aborted) throw new Error("已取消图片转换");
   const root = new DOMParser().parseFromString(frame.svg, "image/svg+xml").documentElement;
@@ -95,7 +116,7 @@ export async function diagramPng(
     canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) invalid();
-    ctx.fillStyle = "#FFFFFF";
+    ctx.fillStyle = safeDiagramColor(options?.background) ?? "#FFFFFF";
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(image, 0, 0, width, height);
     const buffer = await step<ArrayBuffer>(signal, (done, fail) => {

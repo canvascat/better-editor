@@ -4,7 +4,6 @@ import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { setHelpDialogOpen } from "../store/dialogStore";
 import { type IconName } from "../utils/icons";
 import { flushReactUpdate } from "./reactMount";
-import { formatShortcutCombo } from "./shortcuts";
 import type { SidebarOptions, SidebarPane } from "./sidebarState";
 import type { SettingsTab } from "./types";
 
@@ -254,7 +253,7 @@ const HELP_GROUPS: Record<HelpGroup, HelpCard[]> = {
       icon: "file",
       name: "打印当前文档",
       desc: "自动按当前排版样式与印刷配色打印，图表清晰，源码模式下也能直接使用。",
-      kbd: formatShortcutCombo("Mod+P"),
+      kbd: "Ctrl/⌘+P",
     },
     {
       icon: "copy",

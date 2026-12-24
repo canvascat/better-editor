@@ -3,10 +3,16 @@ import type { JSONContent } from "@tiptap/core";
 
 const readImageBase64 = vi.hoisted(() => vi.fn());
 
-vi.mock("../bridge", () => ({
-  resolveLocalFilePath: vi.fn((src: string) => (src === "./local.png" ? "/docs/local.png" : null)),
-  bridge: { readImageBase64 },
-}));
+vi.mock("../bridge", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../bridge")>();
+  return {
+    ...actual,
+    resolveLocalFilePath: vi.fn((src: string) =>
+      src === "./local.png" ? "/docs/local.png" : null,
+    ),
+    bridge: { ...actual.bridge, readImageBase64 },
+  };
+});
 
 import { unzipSync, strFromU8 } from "fflate";
 import { createBlueEditor } from "../../editor/createEditor";

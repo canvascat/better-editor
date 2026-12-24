@@ -370,6 +370,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
         getTabId: opts.getTabId,
         getGeneration: () => documentGeneration,
         diagramsPaused: () => loading || paused,
+        onToast: opts.onToast,
         registerDiagram(dom, block, switched) {
           if (switched && !loading && !paused) diagramSwitched = true;
           diagramViews.set(dom, block);

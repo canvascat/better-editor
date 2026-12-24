@@ -1,3 +1,4 @@
+import type { DiagramFrame } from "../services/mermaid";
 import type { CustomThemeMeta } from "../services/bridge";
 import type { PublishPlatform, PublishThemeKey } from "../services/publish";
 import type { UpdateInfo } from "../services/updater";
@@ -105,6 +106,15 @@ export interface TreeContextMenuState {
   itemKind: "file" | "dir" | null;
 }
 
+export interface DiagramViewerState {
+  open: boolean;
+  frame: DiagramFrame | null;
+  bgColor?: string;
+  title?: string;
+  owner?: object | symbol;
+  openSeq: number;
+}
+
 export interface DialogState {
   confirm: {
     options: ConfirmDialogOptions;
@@ -123,6 +133,7 @@ export interface DialogState {
   cmd: CmdPaletteState;
   publish: PublishDialogState;
   settings: SettingsDialogState;
+  diagramViewer: DiagramViewerState;
   treeMenu: TreeContextMenuState;
 }
 
@@ -188,6 +199,11 @@ function createInitialDialogState(): DialogState {
       themeHintMessage: "主题叠加在当前基础皮肤之上，可随时切回内置皮肤。",
       openSeq: 0,
       customCssResetSeq: 0,
+    },
+    diagramViewer: {
+      open: false,
+      frame: null,
+      openSeq: 0,
     },
     treeMenu: {
       open: false,
@@ -324,6 +340,43 @@ export function closeSettingsDialogState(): void {
   }));
 }
 
+export function openDiagramViewerState(input: {
+  frame: DiagramFrame;
+  bgColor?: string;
+  title?: string;
+  owner?: object | symbol;
+}): void {
+  dialogStore.setState((state) => ({
+    diagramViewer: {
+      open: true,
+      frame: input.frame,
+      bgColor: input.bgColor,
+      title: input.title,
+      owner: input.owner,
+      openSeq: state.diagramViewer.openSeq + 1,
+    },
+  }));
+}
+
+export function closeDiagramViewerState(): void {
+  dialogStore.setState((state) => ({
+    diagramViewer: {
+      ...state.diagramViewer,
+      open: false,
+      frame: null,
+      bgColor: undefined,
+      title: undefined,
+      owner: undefined,
+    },
+  }));
+}
+
+export function closeDiagramViewerIfOwnerState(owner: object | symbol): void {
+  const current = dialogStore.getState().diagramViewer;
+  if (!current.open || current.owner !== owner) return;
+  closeDiagramViewerState();
+}
+
 export function setTreeContextMenuState(patch: Partial<TreeContextMenuState>): void {
   dialogStore.setState((state) => ({
     treeMenu: { ...state.treeMenu, ...patch },
@@ -353,6 +406,7 @@ export function hasOpenModalDialog(): boolean {
     cmd,
     publish,
     settings,
+    diagramViewer,
   } = dialogStore.getState();
   if (
     confirm ||
@@ -364,7 +418,8 @@ export function hasOpenModalDialog(): boolean {
     history.open ||
     cmd.open ||
     publish.open ||
-    settings.open
+    settings.open ||
+    diagramViewer.open
   ) {
     return true;
   }
