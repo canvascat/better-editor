@@ -24,6 +24,9 @@ import {
   LineBreakDisplay,
   MathBlock,
   MathInline,
+  MdxBlock,
+  MdxInline,
+  MdxRegion,
   type RawHtmlEdit,
   RawHtmlBlock,
   ResizableImage,
@@ -45,7 +48,7 @@ import {
   type BlockLine,
   type PreviewAnchor,
 } from "../services/markdown";
-import { DOC_LINK_EXT_RE } from "../utils/docExt";
+import { DOC_LINK_EXT_RE, isMdxPath } from "../utils/docExt";
 import { withImageValidationScope } from "../services/htmlSanitizer";
 
 // 按原文读取图片属性和标题，避免把 001、false 等内容转成数字或布尔值。
@@ -96,6 +99,7 @@ export interface EditorHostOptions {
   tableBarEl: HTMLElement;
   bubbleBarEl: HTMLElement;
   getDocPath: () => string | null;
+  isMdx?: () => boolean;
   getTabId?: () => string;
   getAssetOptions?: () => Pick<AppSettings, "assetDirMode" | "assetDirName">;
   onSharedAsset?: (docPath: string) => void;
@@ -473,6 +477,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
       MathBlock,
       LineBreakDisplay.configure({ getSoftLineBreaks: opts.getSoftLineBreaks }),
       HtmlAlignRegion,
+      MdxRegion,
       RawHtmlBlock.configure({
         getSoftLineBreaks: opts.getSoftLineBreaks,
         getDocPath: opts.getDocPath,
@@ -482,6 +487,13 @@ export function createBlueEditor(opts: EditorHostOptions) {
         onEditChange: opts.onChange,
         onOpenLink: opts.onOpenLink,
       }),
+      MdxBlock.configure({
+        getTabId: opts.getTabId,
+        getGeneration: () => documentGeneration,
+        edits: rawHtmlEdits,
+        onEditChange: opts.onChange,
+      }),
+      MdxInline,
       Callout,
       HeadingBackspace,
       SmartClipboard,
@@ -871,15 +883,21 @@ export function createBlueEditor(opts: EditorHostOptions) {
       }
     },
     /** 毫秒级载入 Markdown 并重置撤销栈，返回耗时(ms) */
-    setMarkdown(md: string, targetScrollTop = 0, cachedDoc?: PMNode): number {
+    setMarkdown(md: string, targetScrollTop = 0, cachedDoc?: PMNode, mdx?: boolean): number {
       const t0 = performance.now();
       let doc = cachedDoc;
       if (!doc || doc.type.schema !== editor.schema) {
+        const useMdx = mdx ?? opts.isMdx?.() ?? isMdxPath(opts.getDocPath());
         // Markdown 解析与 TipTap 建树共用一次图片校验作用域，同一 data:image 不重复扫描，结束后立即释放。
         const parsed = withImageValidationScope(() =>
-          createDocument(markdownToEditorHtml(md), editor.schema, undefined, {
-            errorOnInvalidContent: editor.options.enableContentCheck,
-          }),
+          createDocument(
+            useMdx ? markdownToEditorHtml(md, { mdx: true }) : markdownToEditorHtml(md),
+            editor.schema,
+            undefined,
+            {
+              errorOnInvalidContent: editor.options.enableContentCheck,
+            },
+          ),
         );
         // 只在内存中修表、补链接，避免高亮和历史插件处理整篇替换。
         const previous = editor.state;
@@ -919,12 +937,16 @@ export function createBlueEditor(opts: EditorHostOptions) {
       });
       return Math.round((performance.now() - t0) * 10) / 10;
     },
-    replaceMarkdownUndoable(md: string): void {
+    replaceMarkdownUndoable(md: string, mdx?: boolean): void {
       cancelPendingRawHtmlEdits();
       beginDocumentLoad();
       try {
+        const useMdx = mdx ?? opts.isMdx?.() ?? isMdxPath(opts.getDocPath());
         const doc = withImageValidationScope(() =>
-          createDocument(markdownToEditorHtml(md), editor.schema),
+          createDocument(
+            useMdx ? markdownToEditorHtml(md, { mdx: true }) : markdownToEditorHtml(md),
+            editor.schema,
+          ),
         );
         cancelScroll();
         // 单独记录这一次整篇替换，不和前后紧挨着的输入合并。

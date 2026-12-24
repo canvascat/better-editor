@@ -6,7 +6,13 @@ lowlight.registerAlias("plaintext", "mermaid");
 
 const MAX_HIGHLIGHT_CHARS = 50_000;
 const PLAIN_TEXT_LANGUAGES = new Set(["", "text", "txt", "plain", "plaintext", "log", "mermaid"]);
-const LANGUAGE_ALIASES: Record<string, string> = { py3: "python", htm: "xml" };
+const LANGUAGE_ALIASES: Record<string, string> = {
+  py3: "python",
+  htm: "xml",
+  jsx: "javascript",
+  tsx: "typescript",
+  mdx: "markdown",
+};
 
 export function resolveHighlightLanguage(raw: string): string | null {
   const key = raw.trim().toLowerCase();
