@@ -4,6 +4,8 @@ import {
   FOLLOW_THEME_FONT,
   applyUserFonts,
   buildFontStack,
+  filterMonospaceFamilies,
+  isMonospaceFamily,
   listLocalFontFamilies,
   normalizeFontChoice,
   primaryFontFamily,
@@ -16,6 +18,7 @@ afterEach(() => {
   document.documentElement.removeAttribute("style");
   document.getElementById("blue-user-font-style")?.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("font settings", () => {
@@ -83,6 +86,27 @@ describe("font settings", () => {
       ]),
     );
     await expect(listLocalFontFamilies()).resolves.toEqual(["PingFang SC", "Songti SC"]);
+  });
+
+  it("detects monospace families by comparing narrow and wide glyphs", () => {
+    const ctx = {
+      font: "",
+      measureText(text: string) {
+        const mono = ctx.font.includes("Menlo") || ctx.font.includes("Mono");
+        const width = text.length * (mono || text.includes("W") ? 10 : 4);
+        return { width } as TextMetrics;
+      },
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      ctx as unknown as CanvasRenderingContext2D,
+    );
+
+    expect(isMonospaceFamily("Menlo")).toBe(true);
+    expect(isMonospaceFamily("PingFang SC")).toBe(false);
+    expect(filterMonospaceFamilies(["PingFang SC", "Menlo", "Sarasa Mono SC"])).toEqual([
+      "Menlo",
+      "Sarasa Mono SC",
+    ]);
   });
 
   it("keeps theme editor fonts independent from the UI font stack", () => {

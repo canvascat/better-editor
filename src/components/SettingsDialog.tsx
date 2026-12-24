@@ -170,7 +170,7 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
   {
     id: "code-font",
     title: "代码字体",
-    description: "代码块、源码和导出代码使用的字体，默认跟随主题",
+    description: "代码块、源码和导出代码使用的等宽字体，默认跟随主题",
     keywords: "字体 代码 等宽 font mono code",
     tab: "appearance",
     elementId: "set-code-font",

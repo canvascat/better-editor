@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import {
   FOLLOW_THEME_FONT,
+  filterMonospaceFamilies,
   listLocalFontFamilies,
   normalizeFontChoice,
   type FontRole,
@@ -30,7 +31,7 @@ const FONT_ROWS: { role: FontRole; id: string; title: string; description: strin
     role: "code",
     id: "set-code-font",
     title: "代码字体",
-    description: "代码块、源码和导出代码使用的字体",
+    description: "代码块、源码和导出代码使用的等宽字体",
   },
 ];
 
@@ -61,7 +62,8 @@ function FontPicker({ id, role, value }: { id: string; role: FontRole; value: st
     if (loading || (loaded && families.length > 0)) return;
     setLoading(true);
     try {
-      setFamilies(await listLocalFontFamilies());
+      const families = await listLocalFontFamilies();
+      setFamilies(role === "code" ? filterMonospaceFamilies(families) : families);
       setLoaded(true);
     } catch (err) {
       notifyFontListError(err);
@@ -100,8 +102,8 @@ function FontPicker({ id, role, value }: { id: string; role: FontRole; value: st
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索本机字体"
-          aria-label="搜索本机字体"
+          placeholder={role === "code" ? "搜索等宽字体" : "搜索本机字体"}
+          aria-label={role === "code" ? "搜索等宽字体" : "搜索本机字体"}
           className="mb-2 h-8 text-xs"
         />
         <div className="max-h-56 overflow-y-auto">
@@ -119,7 +121,9 @@ function FontPicker({ id, role, value }: { id: string; role: FontRole; value: st
             <p className="m-0 px-2 py-2 text-[11.5px] text-[var(--ui-muted)]">正在读取本机字体…</p>
           )}
           {!loading && loaded && families.length === 0 && (
-            <p className="m-0 px-2 py-2 text-[11.5px] text-[var(--ui-muted)]">没有读到本机字体</p>
+            <p className="m-0 px-2 py-2 text-[11.5px] text-[var(--ui-muted)]">
+              {role === "code" ? "没有读到等宽字体" : "没有读到本机字体"}
+            </p>
           )}
           {!loading && loaded && families.length > 0 && options.length === 0 && (
             <p className="m-0 px-2 py-2 text-[11.5px] text-[var(--ui-muted)]">没有匹配的字体</p>

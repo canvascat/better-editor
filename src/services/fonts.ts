@@ -138,6 +138,27 @@ export class FontListError extends Error {
   }
 }
 
+function getMeasureContext(): CanvasRenderingContext2D | null {
+  if (typeof document === "undefined") return null;
+  return document.createElement("canvas").getContext("2d");
+}
+
+export function isMonospaceFamily(family: string): boolean {
+  const name = family.trim();
+  if (!name) return false;
+  const ctx = getMeasureContext();
+  if (!ctx) return false;
+  ctx.font = `72px ${quoteFontFamily(name)}`;
+  const narrow = ctx.measureText("iiiiiiiiii").width;
+  const wide = ctx.measureText("WWWWWWWWWW").width;
+  if (!(narrow > 0) || !(wide > 0)) return false;
+  return Math.abs(narrow - wide) / Math.max(narrow, wide) < 0.08;
+}
+
+export function filterMonospaceFamilies(families: string[]): string[] {
+  return families.filter((family) => isMonospaceFamily(family));
+}
+
 export async function listLocalFontFamilies(): Promise<string[]> {
   const query = queryLocalFontsApi();
   if (!query) {
