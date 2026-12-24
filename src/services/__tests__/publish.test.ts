@@ -97,15 +97,34 @@ describe("buildPlatformHtml", () => {
   });
 
   it.each(["wechat", "zhihu", "juejin"] as const)(
-    "%s：任务列表的完成与未完成状态在富文本和纯文本里都保留",
+    "%s：任务列表在纯文本保留 [x]/[ ]，富文本改为无圆点的内联复选符号且不含 input/class/data-*",
     (platform) => {
-      const { html, plain } = buildPlatformHtml("- [x] 复核\n- [ ] 复核", platform, "blue");
-      expect(html).toContain("[x] 复核");
-      expect(html).toContain("[ ] 复核");
-      expect(plain).toContain("[x] 复核");
-      expect(plain).toContain("[ ] 复核");
+      const { html, plain } = buildPlatformHtml("- [x] 复核\n- [ ] 待办", platform, "blue");
+      expect(html).toContain("☑");
+      expect(html).toContain("☐");
+      expect(html).toContain("line-through");
+      expect(html).not.toContain("[x] 复核");
+      expect(html).not.toContain("[ ] 待办");
+      expect(html).not.toContain("<input");
       expect(html).not.toContain("data-checked");
       expect(html).not.toContain('data-type="taskList"');
+      expect(html).not.toContain("class=");
+      expect(plain).toContain("[x] 复核");
+      expect(plain).toContain("[ ] 待办");
+    },
+  );
+  it.each(["wechat", "zhihu", "juejin"] as const)(
+    "%s：代码块输出纯内联语法高亮（无 class），微信换行转换不破坏 span 标签",
+    (platform) => {
+      const md = "```typescript\nconst greet = (name: string) => {\n  return name;\n};\n```";
+      const { html: lightHtml } = buildPlatformHtml(md, platform, "blue");
+      expect(lightHtml).toContain("color:#cf222e");
+      expect(lightHtml).not.toContain("class=");
+      if (platform === "wechat") expect(lightHtml).toContain("<br>");
+
+      const { html: darkHtml } = buildPlatformHtml(md, platform, "tech");
+      expect(darkHtml).toContain("color:#7dd3fc");
+      expect(darkHtml).not.toContain("class=");
     },
   );
   it.each(["wechat", "zhihu", "juejin"] as const)(
@@ -150,7 +169,9 @@ describe("buildPlatformHtml", () => {
     expect(result.html).toContain("https://example.com");
     expect(result.html).toContain("font-size: 22px");
     expect(result.html).toContain("rgb(29, 78, 216)");
-    expect(result.html).toContain("const a = 1;<br> &nbsp;indented");
+    expect(result.html).toContain(
+      '<span style="color:#cf222e;font-weight:500">const</span> a = <span style="color:#0550ae">1</span>;<br> &nbsp;indented',
+    );
     expect(result.html).toContain('<section style="font-family:');
     expect(result.html).not.toContain("class=");
     expect(result.plain).toContain("正文 文档[1] 与 相对。");
@@ -580,6 +601,19 @@ describe("任务清单静态导出与打印", () => {
       expect(inputs[1].disabled).toBe(true);
       expect(doc.body.textContent).not.toContain("[x]");
       expect(doc.body.textContent).not.toContain("[ ]");
+    }
+  });
+
+  it("buildStandaloneHtml 与源码模式 buildPrintHtml 对代码块输出 .hljs-* 高亮与样式", async () => {
+    const md = "```typescript\nconst answer = 42;\n```";
+    for (const html of [
+      await buildStandaloneHtml("t", md, null),
+      await buildPrintHtml("t", md, null),
+    ]) {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      expect(doc.querySelector("pre > code .hljs-keyword")?.textContent).toBe("const");
+      expect(doc.querySelector("pre > code .hljs-number")?.textContent).toBe("42");
+      expect(doc.head.querySelector("style")?.textContent).toContain(".hljs-keyword");
     }
   });
 });

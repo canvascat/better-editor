@@ -44,11 +44,13 @@ import {
   RawHtmlBlock,
   LineBreakDisplay,
 } from "../editor/extensions";
+import { DARK_HLJS_STYLES, highlightCodeBlocks, LIGHT_HLJS_STYLES } from "./codeHighlighter";
 import {
   isAllowedImage,
   markdownToCleanHtml,
   markdownToEditorHtml,
   renderRawHtmlPreview,
+  upgradeTaskLists,
 } from "./markdown";
 import { isMermaidLanguage } from "./mermaid";
 import { findMermaidBlocks } from "./mermaidDom";
@@ -351,9 +353,32 @@ function formatPlatformHost(
     br.replaceWith("\n");
   });
   const plain = plainCopy.textContent || "";
+
+  // 纯文本提取完成后再做内联代码高亮与任务清单美化，确保 plain 保留原始 [x]/[ ] 与代码文本
+  const codePalette = themeKey === "tech" ? DARK_HLJS_STYLES : LIGHT_HLJS_STYLES;
+  highlightCodeBlocks(host, {
+    inlinePalette: codePalette,
+    skip: (pre) => Boolean(generated?.has(pre)),
+  });
   wechatCode.forEach((code) => {
     if (generated?.has(code.parentElement as HTMLPreElement)) return;
-    code.innerHTML = code.innerHTML.replace(/\n/g, "<br>").replace(/ {2}/g, " &nbsp;");
+    const doc = code.ownerDocument;
+    const walker = doc.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+    const textNodes: Text[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      textNodes.push(node as Text);
+    }
+    for (const textNode of textNodes) {
+      const value = textNode.nodeValue ?? "";
+      if (!value.includes("\n") && !value.includes("  ")) continue;
+      const lines = value.split("\n");
+      const frag = doc.createDocumentFragment();
+      lines.forEach((line, idx) => {
+        if (idx > 0) frag.append(doc.createElement("br"));
+        if (line) frag.append(doc.createTextNode(line.replace(/ {2}/g, " \u00a0")));
+      });
+      textNode.replaceWith(frag);
+    }
   });
   generated?.forEach((img, pre) => pre.replaceWith(img));
   const theme = PUBLISH_THEMES[themeKey] || PUBLISH_THEMES.blue;
@@ -362,6 +387,41 @@ function formatPlatformHost(
       (el as HTMLElement).style.cssText += " " + rule.c;
     });
   }
+
+  // 一稿多发任务清单内联美化：去圆点、用 ☑ / ☐ 替代原生 checkbox（兼容公众号/知乎/掘金）
+  upgradeTaskLists(host);
+  const taskAccent =
+    themeKey === "tech" ? "#0f766e" : themeKey === "simple" ? "#111827" : "#2563eb";
+  host.querySelectorAll<HTMLElement>('ul[data-type="taskList"]').forEach((ul) => {
+    ul.style.cssText += ";list-style:none;padding-left:4px";
+    ul.removeAttribute("data-type");
+  });
+  host.querySelectorAll<HTMLElement>('li[data-type="taskItem"]').forEach((li) => {
+    const checked = li.getAttribute("data-checked") === "true";
+    li.style.cssText += ";list-style:none;margin:6px 0";
+    const icon = host.ownerDocument.createElement("span");
+    icon.textContent = checked ? "☑" : "☐";
+    icon.setAttribute(
+      "style",
+      `display:inline-block;margin-right:7px;font-size:1.05em;line-height:1;color:${checked ? taskAccent : "#94a3b8"}`,
+    );
+    if (checked) {
+      const body = host.ownerDocument.createElement("span");
+      body.setAttribute("style", "color:#94a3b8;text-decoration:line-through");
+      const moveNodes: Node[] = [];
+      for (const child of li.childNodes) {
+        if (child.nodeType === 1 && ["UL", "OL"].includes((child as Element).tagName)) continue;
+        moveNodes.push(child);
+      }
+      if (moveNodes.length) {
+        li.insertBefore(body, moveNodes[0]);
+        for (const n of moveNodes) body.append(n);
+      }
+    }
+    li.prepend(icon);
+    li.removeAttribute("data-type");
+    li.removeAttribute("data-checked");
+  });
 
   const fonts = resolveExportFonts();
   host.querySelectorAll("pre, code").forEach((el) => {
@@ -1215,6 +1275,16 @@ const taskListCss = `
   ul[data-type="taskList"] > li > div > p { margin: 0; }
   ul[data-type="taskList"] > li[data-checked="true"] > div { text-decoration: line-through; color: #64748b; }`;
 
+const lightHljsCss = `
+  /* 浅色语法高亮 */
+  .hljs-comment, .hljs-quote { color: #6a737d; font-style: italic; }
+  .hljs-keyword, .hljs-selector-tag, .hljs-subst { color: #cf222e; font-weight: 500; }
+  .hljs-string, .hljs-doctag, .hljs-regexp { color: #0a3069; }
+  .hljs-title, .hljs-section { color: #8250df; }
+  .hljs-number, .hljs-literal, .hljs-variable, .hljs-attr { color: #0550ae; }
+  .hljs-built_in, .hljs-type { color: #953800; }
+  .hljs-meta { color: #6f42c1; }`;
+
 export async function buildStandaloneHtml(
   title: string,
   markdown: string,
@@ -1226,6 +1296,7 @@ export async function buildStandaloneHtml(
     renderMath: true,
     softLineBreaks,
     upgradeTasks: true,
+    highlightCode: true,
   });
   await embedDiagramSvgs(host, "html", Date.now());
   const mathStyle = host.querySelector(".katex")
@@ -1282,6 +1353,7 @@ export async function buildStandaloneHtml(
   img { max-width: 100%; border-radius: 6px; }
   figure.blue-diagram { background: white; text-align: center; margin: 1em 0; max-width: 100%; overflow-x: auto; }
   figure.blue-diagram > svg { display: block; margin: auto; height: auto; }
+  ${lightHljsCss}
   ${diagramPrintCss}
 </style>
 </head>
@@ -1421,6 +1493,7 @@ export async function buildPrintHtml(
       renderMath: true,
       softLineBreaks,
       upgradeTasks: true,
+      highlightCode: true,
     });
   await embedDiagramSvgs(host, "print", Date.now());
   host.querySelectorAll("table, col, th, td").forEach((el) => {
@@ -1535,13 +1608,7 @@ export async function buildPrintHtml(
   p.blue-img-row img,
   p.blue-img-row .resizable-img-wrap { display: inline-block; vertical-align: middle; margin: 0 3px 4px 0; }
   .math-block { margin: 0.9em 0; padding: 10px 14px; background: #f8fafc; border-radius: 6px; text-align: center; break-inside: avoid; }
-  /* 浅色语法高亮 */
-  .hljs-comment, .hljs-quote { color: #6a737d; font-style: italic; }
-  .hljs-keyword, .hljs-selector-tag, .hljs-subst { color: #cf222e; font-weight: 500; }
-  .hljs-string, .hljs-doctag, .hljs-regexp { color: #0a3069; }
-  .hljs-title, .hljs-section { color: #8250df; }
-  .hljs-number, .hljs-literal, .hljs-variable, .hljs-attr { color: #0550ae; }
-  .hljs-built_in, .hljs-type { color: #953800; }
+  ${lightHljsCss}
   ${katexCss}
   ${diagramPrintCss}
 </style>

@@ -28,16 +28,15 @@ import {
 } from "@tiptap/pm/state";
 import { DOMSerializer, type Node as PMNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { common, createLowlight } from "lowlight";
 import katex from "katex";
+import { lowlight } from "../services/codeHighlighter";
 import { resolveImageDisplaySrc, resolveImageDisplaySrcAsync } from "../services/bridge";
 import { decodeRawHtmlB64, isAllowedImage, renderRawHtmlPreview } from "../services/markdown";
 import { styleAsButton } from "../ui/domButton";
 import { iconSvg } from "../utils/icons";
 import { pairAlignBlocks } from "../utils/htmlAlign";
 
-export const lowlight = createLowlight(common);
-lowlight.registerAlias("plaintext", "mermaid");
+export { lowlight };
 const languageName = (lang: string) =>
   isMermaidLanguage(lang) ? "Mermaid 流程图" : lang || "plain text";
 

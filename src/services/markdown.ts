@@ -12,6 +12,7 @@ import {
 } from "./htmlSanitizer";
 import { fileUrlToLocalPath } from "../ui/paths";
 import { pairAlignBlocks } from "../utils/htmlAlign";
+import { highlightCodeBlocks } from "./codeHighlighter";
 
 // Markdown 图片保留文件 URL，只有显示时才按本地路径读取。原始 HTML 仍用原来的白名单。
 export function isAllowedImage(src: string): boolean {
@@ -1257,6 +1258,7 @@ interface CleanOptions {
   renderMath?: boolean;
   softLineBreaks?: boolean;
   upgradeTasks?: boolean;
+  highlightCode?: boolean;
 }
 
 /** 渲染纯净语义 HTML（供多平台发布/分屏预览/导出 HTML 共用） */
@@ -1272,9 +1274,15 @@ export function renderSplitPreview(
   const anchors: PreviewAnchor[] = [];
   const fragment = cleanTemplate(
     markdown,
-    { renderMath: true, softLineBreaks, upgradeTasks: true },
+    { renderMath: true, softLineBreaks, upgradeTasks: true, highlightCode: true },
     anchors,
   ).content;
+  fragment.querySelectorAll('[data-type="math-block"]').forEach((el) => {
+    el.classList.add("math-block");
+  });
+  fragment.querySelectorAll('[data-type="math-inline"]').forEach((el) => {
+    el.classList.add("math-inline");
+  });
   fragment.querySelectorAll("img[src]").forEach((img) => {
     const src = img.getAttribute("src")!;
     if (!isAllowedImage(src)) img.remove();
@@ -1369,6 +1377,7 @@ function inlineBadgeRows(root: ParentNode): void {
     });
     if (!onlyBadges) return;
     p.querySelectorAll("br[data-blue-soft-break]").forEach((br) => br.remove());
+    p.classList.add("blue-img-row");
     const imgs = [...p.children].filter((c) => c.tagName === "IMG");
     imgs.forEach((img, i) => {
       if (i) img.before(root.ownerDocument!.createTextNode(" "));
@@ -1453,6 +1462,7 @@ function cleanTemplate(markdown: string, opts: CleanOptions, anchors?: PreviewAn
       if (anchor) anchor.element = wrap;
     });
   }
+  if (opts.highlightCode) highlightCodeBlocks(tpl.content);
   inlineBadgeRows(tpl.content);
   // 临时软换行标记只服务于横排判定，输出前彻底清除，确保导出、复制和分屏 HTML 不含残留属性。
   tpl.content

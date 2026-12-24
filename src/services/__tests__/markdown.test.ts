@@ -1394,4 +1394,23 @@ describe("任务清单在分屏预览与纯净 HTML 中的渲染", () => {
     expect(upgradedHtml).not.toContain("[x] 已完成");
     expect(upgradedHtml).not.toContain("[ ] 未完成");
   });
+
+  it("renderSplitPreview 为代码块输出 .hljs-* 高亮，并为公式补充 math-block / math-inline 类", () => {
+    const md = [
+      "行内 $E=mc^2$",
+      "",
+      "$$",
+      "x + y = 1",
+      "$$",
+      "",
+      "```typescript",
+      "const msg = 'hi';",
+      "```",
+    ].join("\n");
+    const { fragment } = renderSplitPreview(md, undefined, true);
+    expect(fragment.querySelector(".math-inline")?.getAttribute("data-type")).toBe("math-inline");
+    expect(fragment.querySelector(".math-block")?.getAttribute("data-type")).toBe("math-block");
+    expect(fragment.querySelector("pre > code .hljs-keyword")?.textContent).toBe("const");
+    expect(fragment.querySelector("pre > code .hljs-string")?.textContent).toBe("'hi'");
+  });
 });
