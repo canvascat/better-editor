@@ -1,5 +1,6 @@
 // Gitee OpenAPI v5 云端工作区提供者（纯 fetch、零第三方依赖、支持公开库免 Token 只读）
 
+import { DOC_EXTS } from "../utils/docExt";
 import { isPathInside } from "../ui/paths";
 import { isLargeDocument, MAX_FILE_BYTES, outputBytes } from "../ui/largeFile";
 import * as storage from "./pwaStorage";
@@ -18,7 +19,6 @@ import type {
 } from "./workspaceProvider";
 
 const DEFAULT_API_BASE = "https://gitee.com/api/v5";
-const MD_EXTS = ["md", "markdown", "mdown", "txt"];
 const IGNORED_DIRS = new Set(["node_modules", "target", "dist", ".git", ".hg", ".svn"]);
 const WATCH_THROTTLE_MS = 30_000;
 const BASE64_CHUNK = 0x8000;
@@ -134,7 +134,7 @@ function encodeRepoPath(repoPath: string): string {
     .join("/");
 }
 
-function hasExt(name: string, exts: string[]): boolean {
+function hasExt(name: string, exts: readonly string[]): boolean {
   const dot = name.lastIndexOf(".");
   if (dot < 0 || dot === name.length - 1) return false;
   return exts.includes(name.slice(dot + 1).toLowerCase());
@@ -692,7 +692,7 @@ function listDir(dir: string): Promise<ProviderListDirResp> {
       continue;
     }
     const name = parts[0];
-    if (!name || name.startsWith(".") || !hasExt(name, MD_EXTS)) continue;
+    if (!name || name.startsWith(".") || !hasExt(name, DOC_EXTS)) continue;
     fileNames.add(name);
   }
 
@@ -1081,7 +1081,7 @@ function searchWorkspace(_root: string, query: string, limit = 150): Promise<Pro
   for (const rel of treeBlobs.keys()) {
     if (hits.length >= limit) break;
     const name = rel.split("/").pop() || rel;
-    if (!hasExt(name, MD_EXTS)) continue;
+    if (!hasExt(name, DOC_EXTS)) continue;
     const cached = contentCache.get(rel);
     if (cached) {
       const lines = cached.content.split("\n");

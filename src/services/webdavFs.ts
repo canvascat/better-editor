@@ -1,5 +1,6 @@
 // WebDAV 云端工作区提供者（RFC 4918，纯 fetch + DOMParser，零第三方依赖）
 
+import { DOC_EXTS } from "../utils/docExt";
 import { isPathInside } from "../ui/paths";
 import { isLargeDocument, MAX_FILE_BYTES, outputBytes } from "../ui/largeFile";
 import * as storage from "./pwaStorage";
@@ -17,7 +18,6 @@ import type {
   WorkspaceProvider,
 } from "./workspaceProvider";
 
-const MD_EXTS = ["md", "markdown", "mdown", "txt"];
 const IGNORED_DIRS = new Set(["node_modules", "target", "dist", ".git", ".hg", ".svn"]);
 const WATCH_THROTTLE_MS = 30_000;
 const BASE64_CHUNK = 0x8000;
@@ -81,7 +81,7 @@ function encodeRelPath(rel: string): string {
     .join("/");
 }
 
-function hasExt(name: string, exts: string[]): boolean {
+function hasExt(name: string, exts: readonly string[]): boolean {
   const dot = name.lastIndexOf(".");
   if (dot < 0 || dot === name.length - 1) return false;
   return exts.includes(name.slice(dot + 1).toLowerCase());
@@ -538,7 +538,7 @@ async function listDir(dir: string): Promise<ProviderListDirResp> {
     if (item.isDir) {
       if (IGNORED_DIRS.has(item.name)) continue;
       dirs.push({ name: item.name, path: toVirtualPath(ws, rel) });
-    } else if (hasExt(item.name, MD_EXTS)) {
+    } else if (hasExt(item.name, DOC_EXTS)) {
       files.push({ name: item.name, path: toVirtualPath(ws, rel) });
     }
   }
@@ -867,7 +867,7 @@ function searchWorkspace(_root: string, query: string, limit = 150): Promise<Pro
 
   for (const entry of knownEntries.values()) {
     if (hits.length >= limit) break;
-    if (entry.isDir || !hasExt(entry.name, MD_EXTS)) continue;
+    if (entry.isDir || !hasExt(entry.name, DOC_EXTS)) continue;
     const cached = contentCache.get(entry.rel);
     if (cached) {
       const lines = cached.content.split("\n");

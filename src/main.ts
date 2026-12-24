@@ -52,6 +52,7 @@ import {
   serializeWithLines,
   type PreviewAnchor,
 } from "./services/markdown";
+import { DOC_EXT_RE } from "./utils/docExt";
 import { attachSplitResizer, createSplitScroll } from "./ui/splitScroll";
 import { prepareSplitDiagrams, type SplitDiagrams } from "./ui/splitDiagrams";
 import { checkDiagramDate, scheduleDiagramThemeRead } from "./services/mermaidTheme";
@@ -2643,7 +2644,7 @@ function scheduleDraftSave(tab: DocTab): void {
   });
 }
 
-const DOC_LINK_TARGET_RE = /\.(?:md|markdown|mdown|txt)$/i;
+const DOC_LINK_TARGET_RE = DOC_EXT_RE;
 
 function decodeLinkAnchor(anchor: string): string {
   try {

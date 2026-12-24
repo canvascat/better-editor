@@ -1,4 +1,5 @@
 // 单张 Mermaid 图表导出：独立 SVG 文件与带主题底色的 PNG，通过 Chromium PWA 导出能力保存。
+import { stripDocumentExt } from "../utils/docExt";
 import { bridge } from "./bridge";
 import type { DiagramFrame } from "./mermaid";
 import { diagramPng, safeDiagramColor } from "./mermaidPng";
@@ -22,7 +23,7 @@ function safeBaseName(baseName?: string): string {
   // 只取最后一段，避免把路径分隔符或目录名带进文件名。
   base = (base.split(/[\\/]/).pop() ?? "").trim();
   // 文档名常见的扩展名不重复带进导出文件名。
-  base = base.replace(/\.(?:md|markdown|mdown|txt)$/i, "");
+  base = stripDocumentExt(base);
   base = base
     // oxlint-disable-next-line no-control-regex
     .replace(/[\\/:*?"<>|\x00-\x1f\u007f]/g, "")
