@@ -1975,6 +1975,49 @@ input[type="checkbox"]:focus-visible {
 }
 
 /* ---------- 一稿多发工作台（布局已迁入 Tailwind，此处保留正文成稿排版与差异行样式） ---------- */
+.pub-preview-stage {
+  scrollbar-width: none;
+}
+/* 隐藏原生滚动条：scrollbar-width: none 对 Firefox 生效，WebKit/Chromium 再隐藏 ::-webkit-scrollbar，
+   预览区统一由 overlay 指示条显示滚动位置，左右留白保持对称 */
+@supports selector(::-webkit-scrollbar) {
+  .pub-preview-stage::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* overlay 指示条：挂在滚动容器的父元素上，滚动、鼠标移入或拖动时淡入，静止 800ms 后淡出 */
+.overlay-thumb-host {
+  position: relative;
+}
+.overlay-thumb {
+  position: absolute;
+  width: 6px;
+  border-radius: 999px;
+  background: var(--scrollbar-thumb-hover, var(--scrollbar-thumb));
+  opacity: 0;
+  transition: opacity 240ms ease;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  z-index: 5;
+}
+.is-scrolling > .overlay-thumb {
+  opacity: 1;
+  pointer-events: auto;
+}
+:where(
+    html[data-skin="porcelain"],
+    html[data-skin="nordic"],
+    html[data-skin="paper"],
+    html[data-skin="zen"],
+    html[data-skin="editorial"],
+    html[data-skin="swiss"]
+  )
+  .overlay-thumb {
+  background: color-mix(in srgb, var(--ui-text2) 72%, transparent);
+}
+
 .pub-preview {
   box-sizing: border-box;
   min-width: 0;

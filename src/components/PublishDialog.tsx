@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import {
   Copy,
   Download,
@@ -46,6 +46,7 @@ import {
   notifyPublishTabChanged,
   switchPublishTab,
 } from "@/ui/publishDialog";
+import { attachOverlayScrollbar } from "@/ui/overlayScrollbar";
 import { flushReactUpdate } from "@/ui/reactMount";
 
 const PUB_PANE_CLASS = "pub-pane flex min-h-0 flex-1 flex-col gap-2.5 px-4 py-3.5";
@@ -66,6 +67,13 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
   const cardSkinRef = useRef<HTMLInputElement | null>(null);
   const cardHintRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const previewStageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = previewStageRef.current;
+    if (!el || !publish.open || publish.tab !== "wechat") return;
+    return attachOverlayScrollbar(el);
+  }, [publish.open, publish.tab]);
 
   const redrawCard = useCallback(() => {
     const canvas = canvasRef.current;
@@ -258,21 +266,26 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
             一键复制正文
           </Button>
         </div>
-        <div className="pub-preview-stage flex min-h-0 flex-1 items-start justify-center overflow-y-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] px-5 py-[18px] [background:radial-gradient(ellipse_at_top,var(--ui-bg),var(--ui-panel))] [box-shadow:inset_0_2px_6px_var(--ui-border)]">
-          {publish.previewLoading ? (
-            <div
-              id="pub-preview"
-              className={cn("pub-preview", publish.previewWidth === "mobile" && "is-mobile")}
-            >
-              正在准备图表…
-            </div>
-          ) : (
-            <div
-              id="pub-preview"
-              className={cn("pub-preview", publish.previewWidth === "mobile" && "is-mobile")}
-              dangerouslySetInnerHTML={{ __html: publish.previewHtml }}
-            />
-          )}
+        <div className="relative flex min-h-0 flex-1">
+          <div
+            ref={previewStageRef}
+            className="pub-preview-stage flex min-h-0 flex-1 items-start justify-center overflow-y-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] px-5 py-[18px] [scrollbar-width:none] [background:radial-gradient(ellipse_at_top,var(--ui-bg),var(--ui-panel))] [box-shadow:inset_0_2px_6px_var(--ui-border)]"
+          >
+            {publish.previewLoading ? (
+              <div
+                id="pub-preview"
+                className={cn("pub-preview", publish.previewWidth === "mobile" && "is-mobile")}
+              >
+                正在准备图表…
+              </div>
+            ) : (
+              <div
+                id="pub-preview"
+                className={cn("pub-preview", publish.previewWidth === "mobile" && "is-mobile")}
+                dangerouslySetInnerHTML={{ __html: publish.previewHtml }}
+              />
+            )}
+          </div>
         </div>
       </div>
 
