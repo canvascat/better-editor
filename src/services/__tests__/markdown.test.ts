@@ -1414,3 +1414,172 @@ describe("任务清单在分屏预览与纯净 HTML 中的渲染", () => {
     expect(fragment.querySelector("pre > code .hljs-string")?.textContent).toBe("'hi'");
   });
 });
+
+describe("MDX L1 解析、序列化与分屏预览", () => {
+  it("mdx 模式下无损保留 Frontmatter、ESM、包裹型与嵌套组件、行内 JSX 与表达式", () => {
+    const mdx = [
+      "---",
+      "title: Hello MDX",
+      "date: 2026-12-24",
+      "---",
+      "",
+      'import { Callout } from "./Callout";',
+      "export const year = 2026;",
+      "",
+      "# 正文标题",
+      "",
+      "含行内 <Badge>Beta</Badge> 与 {year} 及 {/* 注释 */} 和公式 $x^2$ 以及代码 `{foo}`。",
+      "",
+      '<Callout type="tip">',
+      "",
+      "组件里的 **Markdown** 正文。",
+      "",
+      "</Callout>",
+      "",
+      "<Tabs>",
+      '  <Tab title="A">',
+      "    内容 A",
+      "  </Tab>",
+      "</Tabs>",
+      "",
+      "```mdx",
+      'import Fake from "./Fake";',
+      "<Fake />",
+      "```",
+    ].join("\n");
+
+    const html = markdownToEditorHtml(mdx, { mdx: true });
+    const root = parseFragment(html);
+    const mdxBlocks = [...root.querySelectorAll('div[data-type="mdx-block"]')];
+    expect(mdxBlocks.map((el) => el.getAttribute("data-kind"))).toEqual([
+      "frontmatter",
+      "esm",
+      "jsx-open",
+      "jsx-close",
+      "jsx-block",
+    ]);
+    // 代码块里的 import 与 <Fake /> 必须保持在 pre > code 中
+    expect(root.querySelector("pre > code")?.textContent).toContain('import Fake from "./Fake";');
+    expect(root.querySelector("pre > code")?.textContent).toContain("<Fake />");
+
+    // 行内 JSX / 表达式 / 注释与公式、行内代码共存
+    const mdxInlines = [...root.querySelectorAll('span[data-type="mdx-inline"]')];
+    expect(mdxInlines.map((el) => el.getAttribute("data-kind"))).toEqual([
+      "jsx",
+      "expression",
+      "comment",
+    ]);
+    expect(mdxInlines.map((el) => decodeRawHtmlB64(el.getAttribute("data-raw-b64") || ""))).toEqual(
+      ["<Badge>Beta</Badge>", "{year}", "{/* 注释 */}"],
+    );
+    expect(root.querySelector('span[data-type="math-inline"]')?.getAttribute("data-latex")).toBe(
+      "x^2",
+    );
+    expect(root.querySelector("p > code")?.textContent).toBe("{foo}");
+
+    // 序列化 round-trip 一致（通过 ProseMirror JSON 结构等价检验）
+    const json: JSONContent = {
+      type: "doc",
+      content: [
+        {
+          type: "mdxBlock",
+          attrs: {
+            kind: "frontmatter",
+            raw: decodeRawHtmlB64(mdxBlocks[0].getAttribute("data-raw-b64") || ""),
+          },
+        },
+        {
+          type: "mdxBlock",
+          attrs: {
+            kind: "esm",
+            raw: decodeRawHtmlB64(mdxBlocks[1].getAttribute("data-raw-b64") || ""),
+          },
+        },
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "含 " },
+            { type: "mdxInline", attrs: { kind: "jsx", raw: "<Badge>Beta</Badge>" } },
+            { type: "text", text: " 与 " },
+            { type: "mdxInline", attrs: { kind: "expression", raw: "{year}" } },
+          ],
+        },
+      ],
+    };
+    expect(editorJsonToMarkdown(json)).toBe(
+      [
+        "---",
+        "title: Hello MDX",
+        "date: 2026-12-24",
+        "---",
+        "",
+        'import { Callout } from "./Callout";',
+        "export const year = 2026;",
+        "",
+        "含 <Badge>Beta</Badge> 与 {year}",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("普通 .md 模式（默认 mdx: false）完全不启用 MDX 语法提取", () => {
+    const src = '---\ntitle: not-fm\n---\n\nimport X from "./x"\n\n<Callout /> {year}';
+    const html = markdownToEditorHtml(src);
+    expect(html).not.toContain('data-type="mdx-block"');
+    expect(html).not.toContain('data-type="mdx-inline"');
+  });
+
+  it("renderSplitPreview 在 mdx 模式下安全转义并包裹配对组件区域，保留行号锚点", () => {
+    const mdx = [
+      "---",
+      "title: 预览测试",
+      "---",
+      "",
+      '<Callout type="tip">',
+      "",
+      "组件内正文",
+      "",
+      "</Callout>",
+      "",
+      '<Evil onclick="alert(1)" />',
+    ].join("\n");
+    const { fragment, anchors } = renderSplitPreview(mdx, undefined, true, true);
+    expect(fragment.querySelector(".mdx-preview-card")?.getAttribute("data-kind")).toBe(
+      "frontmatter",
+    );
+    const region = fragment.querySelector(".mdx-preview-region");
+    expect(region?.getAttribute("data-component")).toBe("Callout");
+    expect(region?.textContent).toContain("组件内正文");
+    expect(fragment.querySelector("Evil")).toBeNull();
+    expect(fragment.querySelector("[onclick]")).toBeNull();
+    expect(anchors.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("markdownToCleanHtml 在 mdx 模式下隐藏元信息/导入/注释并保留组件内 Markdown 正文", () => {
+    const mdx = [
+      "---",
+      "title: 导出测试",
+      "---",
+      "",
+      'import { A } from "./A";',
+      "",
+      "{/* 内部备注 */}",
+      "",
+      '<Callout type="note">',
+      "",
+      "## 子标题",
+      "",
+      "含 <Badge>新版</Badge> 和 {hidden} 的正文。",
+      "",
+      "</Callout>",
+    ].join("\n");
+    const clean = markdownToCleanHtml(mdx, { mdx: true });
+    expect(clean).not.toContain("导出测试");
+    expect(clean).not.toContain("import");
+    expect(clean).not.toContain("内部备注");
+    expect(clean).not.toContain("<Callout");
+    expect(clean).not.toContain("{hidden}");
+    expect(clean).toContain("子标题");
+    expect(clean).toContain("含 新版 和  的正文。");
+  });
+});
