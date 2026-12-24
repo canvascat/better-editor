@@ -13,6 +13,19 @@ import {
 import { fileUrlToLocalPath } from "../ui/paths";
 import { DOC_EXT_RE } from "../utils/docExt";
 import { pairAlignBlocks } from "../utils/htmlAlign";
+import {
+  extractFrontmatter,
+  extractMdxInlineReadableText,
+  extractMdxReadableText,
+  findBalancedBraceEnd,
+  findJsxTagEnd,
+  pairMdxRegions,
+  parseMdxBlockSummary,
+  renderMdxPreviewHtml,
+  scanMdxBlocks,
+  type MdxBlockKind,
+  type MdxInlineKind,
+} from "../utils/mdx";
 import { highlightCodeBlocks } from "./codeHighlighter";
 
 // Markdown 图片保留文件 URL，只有显示时才按本地路径读取。原始 HTML 仍用原来的白名单。
@@ -72,8 +85,15 @@ mdHtmlParser.validateLink = (url) => {
   return defaultValidateLink(url);
 };
 
+interface MdxBlockEntry {
+  kind: MdxBlockKind;
+  raw: string;
+}
+
 interface RenderEnv {
   rawHtmlBlocks: string[];
+  mdxBlocks?: MdxBlockEntry[];
+  mdx?: boolean;
   mathToNodes: boolean;
   softBreakMode: "preserve" | "break" | "join" | "legacy";
 }
@@ -159,6 +179,107 @@ export function decodeRawHtmlB64(value: string): string {
 function rawBlockMarker(raw: string): string {
   return `<div data-type="raw-html-block" data-raw-b64="${encodeRawHtml(raw)}"></div>`;
 }
+
+function mdxBlockMarker(kind: MdxBlockKind, raw: string): string {
+  return `<div data-type="mdx-block" data-kind="${escapeAttr(kind)}" data-raw-b64="${encodeRawHtml(raw)}"></div>`;
+}
+
+// MDX 行内语法保护：仅在 mdx: true 时启用，普通 .md 零开销、零影响
+mdHtmlParser.inline.ruler.before("html_inline", "mdx_inline", (state, silent) => {
+  if (!(state.env as RenderEnv | undefined)?.mdx) return false;
+  const { src, pos, posMax } = state;
+  const ch = src[pos];
+  if (ch !== "{" && ch !== "<") return false;
+
+  if (ch === "{") {
+    // 1. 行内 JSX 注释 {/* ... */}
+    if (src.startsWith("{/*", pos)) {
+      const close = src.indexOf("*/}", pos + 3);
+      if (close >= 0 && close + 3 <= posMax && !src.slice(pos, close).includes("\n")) {
+        const raw = src.slice(pos, close + 3);
+        if (!silent) {
+          const token = state.push("mdx_inline", "span", 0);
+          token.content = raw;
+          token.meta = { kind: "comment" as MdxInlineKind };
+        }
+        state.pos = close + 3;
+        return true;
+      }
+      return false;
+    }
+    // 2. 行内 JS 表达式 {...}
+    const end = findBalancedBraceEnd(src.slice(0, posMax), pos, false);
+    if (end > pos) {
+      const raw = src.slice(pos, end + 1);
+      if (!silent) {
+        const token = state.push("mdx_inline", "span", 0);
+        token.content = raw;
+        token.meta = { kind: "expression" as MdxInlineKind };
+      }
+      state.pos = end + 1;
+      return true;
+    }
+    return false;
+  }
+
+  // 3. 行内大写 JSX 组件或 Fragment
+  const tag = findJsxTagEnd(src.slice(0, posMax), pos);
+  if (!tag) return false;
+
+  let endPos = tag.end + 1;
+  if (tag.kind === "open") {
+    // 同行内若存在同名闭合标签且中间没有换行或未平衡反引号，整体作为一个行内节点保护
+    let depth = 1;
+    let scan = tag.end + 1;
+    let backticks = 0;
+    while (scan < posMax && src[scan] !== "\n") {
+      if (src[scan] === "`") {
+        backticks++;
+        scan++;
+        continue;
+      }
+      if (src[scan] === "{") {
+        const braceEnd = findBalancedBraceEnd(src.slice(0, posMax), scan, false);
+        scan = braceEnd >= 0 ? braceEnd + 1 : scan + 1;
+        continue;
+      }
+      if (src[scan] === "<" && backticks % 2 === 0) {
+        const inner = findJsxTagEnd(src.slice(0, posMax), scan);
+        if (inner && inner.name === tag.name) {
+          if (inner.kind === "open") depth++;
+          else if (inner.kind === "close") {
+            depth--;
+            if (depth === 0) {
+              endPos = inner.end + 1;
+              break;
+            }
+          }
+          scan = inner.end + 1;
+          continue;
+        }
+      }
+      scan++;
+    }
+    if (depth !== 0 || backticks % 2 !== 0) {
+      endPos = tag.end + 1;
+    }
+  }
+
+  const raw = src.slice(pos, endPos);
+  if (!silent) {
+    const token = state.push("mdx_inline", "span", 0);
+    token.content = raw;
+    token.meta = { kind: "jsx" as MdxInlineKind };
+  }
+  state.pos = endPos;
+  return true;
+});
+
+mdHtmlParser.renderer.rules.mdx_inline = (tokens, idx) => {
+  const token = tokens[idx];
+  const kind: MdxInlineKind = token.meta?.kind ?? "jsx";
+  return `<span data-type="mdx-inline" data-kind="${escapeAttr(kind)}" data-raw-b64="${encodeRawHtml(token.content)}"></span>`;
+};
 
 // 块级 HTML 走 raw 块；行内 HTML 除 <br> 外一律安全转义，避免吞字与 XSS
 mdHtmlParser.renderer.rules.html_block = (tokens, idx, _options, env) => {
@@ -365,7 +486,8 @@ mdHtmlParser.renderer.rules.image = (tokens, i, options, env, renderer) => {
     if (
       child.type === "text_special" ||
       child.type === "math_inline" ||
-      child.type === "inline_spaces"
+      child.type === "inline_spaces" ||
+      child.type === "mdx_inline"
     )
       child.type = "text";
   }
@@ -406,6 +528,7 @@ function renderMarkdownCore(
   mathToNodes: boolean,
   track = false,
   softBreakMode: RenderEnv["softBreakMode"] = "legacy",
+  mdx = false,
 ): string {
   let pre = markdown.replace(/\r\n?/g, "\n");
   // 每次替换只扫描一次原串。临时空行归到块首，块后的换行接回原文末行。
@@ -445,7 +568,23 @@ function renderMarkdownCore(
     pre = result;
   }
 
-  // 1. 提取代码，避免把代码里的 details 和空锚点识别为 HTML 块。
+  // 0. MDX 模式下优先剥离文档最开头的 YAML Frontmatter
+  const mdxBlocks: MdxBlockEntry[] = [];
+  if (mdx) {
+    const fm = extractFrontmatter(pre);
+    if (fm) {
+      const idx = mdxBlocks.length;
+      mdxBlocks.push({ kind: "frontmatter", raw: fm.raw });
+      const after = fm.end < pre.length && pre[fm.end] === "\n" ? fm.end + 1 : fm.end;
+      const rest = pre.slice(after);
+      pre = `@@BLUE_MDX_BLOCK_${idx}@@\n\n${rest}`;
+      if (track) {
+        lines = [0, 0, ...lines.slice(fm.lineCount)];
+      }
+    }
+  }
+
+  // 1. 提取代码，避免把代码里的 details、空锚点与 MDX 语法误识别为块。
   const codeSlots: string[] = [];
   const stashCode = (m: string) => {
     codeSlots.push(m);
@@ -453,7 +592,7 @@ function renderMarkdownCore(
   };
 
   // 直接使用块解析器在列表、引用和缩进中识别的范围。逐行替换不改变源码行号。
-  if (/<(?:details|a)\b/i.test(pre)) {
+  if (mdx || /<(?:details|a)\b/i.test(pre)) {
     const blocks: ReturnType<typeof mdHtmlParser.parse> = [];
     mdHtmlParser.block.parse(pre, mdHtmlParser, { mathToNodes }, blocks);
     const rows = pre.split("\n");
@@ -464,6 +603,46 @@ function renderMarkdownCore(
     pre = rows.join("\n");
   }
   replace(/`+[^`\n]+`+/g, stashCode);
+
+  // 1.5. MDX 模式下在代码保护后、<details> 提取前抽取块级 MDX 结构
+  if (mdx) {
+    const mdxSpans = scanMdxBlocks(pre);
+    if (mdxSpans.length) {
+      let result = "";
+      let cursor = 0;
+      let row = 0;
+      const nextLines = track ? [0] : [];
+      const advance = (end: number, copy: boolean) => {
+        while (cursor < end) {
+          if (pre[cursor++] !== "\n") continue;
+          row++;
+          if (copy) nextLines.push(lines[row]);
+        }
+      };
+      for (const span of mdxSpans) {
+        result += pre.slice(cursor, span.start);
+        if (track) advance(span.start, true);
+        const startLine = track ? lines[row] : 0;
+        const idx = mdxBlocks.length;
+        mdxBlocks.push({ kind: span.kind, raw: restoreCodeSlots(span.raw, codeSlots) });
+        const marker = `\n\n@@BLUE_MDX_BLOCK_${idx}@@\n\n`;
+        result += marker;
+        if (track) {
+          advance(span.end, false);
+          for (const ch of marker) if (ch === "\n") nextLines.push(startLine);
+          nextLines[nextLines.length - 1] = lines[row];
+        } else {
+          cursor = span.end;
+        }
+      }
+      result += pre.slice(cursor);
+      if (track) {
+        advance(pre.length, true);
+        lines = nextLines;
+      }
+      pre = result;
+    }
+  }
 
   // 2. 步骤 A：代码保护之后，提取成对块级 <details> 与独立空锚点
   const rawHtmlBlocks: string[] = [];
@@ -477,7 +656,7 @@ function renderMarkdownCore(
 
   // 3. 还原受保护的代码，交给 markdown-it 解析。
   replace(/@@BLUE_CODE_(\d+)@@/g, (_m, idx) => codeSlots[Number(idx)] ?? "", true);
-  const env: RenderEnv = { rawHtmlBlocks, mathToNodes, softBreakMode };
+  const env: RenderEnv = { rawHtmlBlocks, mdxBlocks, mdx, mathToNodes, softBreakMode };
   let html: string;
   if (track) {
     const tokens = mdHtmlParser.parse(pre, env);
@@ -500,13 +679,23 @@ function renderMarkdownCore(
     html = mdHtmlParser.renderer.render(marked, mdHtmlParser.options, env);
   } else html = mdHtmlParser.render(pre, env);
 
-  // 4. 还原 details 和空锚点占位符。
+  // 4. 还原 details、空锚点与 MDX 块占位符。
   html = html.replace(/<p>\s*@@BLUE_HTML_BLOCK_(\d+)@@\s*<\/p>/g, (_m, idx) => {
     return rawBlockMarker(rawHtmlBlocks[Number(idx)] || "");
   });
   html = html.replace(/@@BLUE_HTML_BLOCK_(\d+)@@/g, (_m, idx) => {
     return rawBlockMarker(rawHtmlBlocks[Number(idx)] || "");
   });
+  if (mdxBlocks.length) {
+    html = html.replace(/<p>\s*@@BLUE_MDX_BLOCK_(\d+)@@\s*<\/p>/g, (_m, idx) => {
+      const item = mdxBlocks[Number(idx)];
+      return item ? mdxBlockMarker(item.kind, item.raw) : "";
+    });
+    html = html.replace(/@@BLUE_MDX_BLOCK_(\d+)@@/g, (_m, idx) => {
+      const item = mdxBlocks[Number(idx)];
+      return item ? mdxBlockMarker(item.kind, item.raw) : "";
+    });
+  }
 
   return html;
 }
@@ -548,13 +737,13 @@ export function upgradeTaskLists(root: ParentNode): void {
  * 将 Markdown 转为 TipTap 可直接挂载的语义 HTML
  * 支持：GFM 表格、任务列表、行内/块级数学公式、Callout 提示框、语言代码块、安全 raw HTML 块
  */
-export function markdownToEditorHtml(markdown: string): string {
+export function markdownToEditorHtml(markdown: string, opts?: { mdx?: boolean }): string {
   // 单次文档加载内复用同一图片 src 的校验结果，解析函数返回后（含异常）立即释放大图字符串引用。
-  return withImageValidationScope(() => buildEditorHtml(markdown));
+  return withImageValidationScope(() => buildEditorHtml(markdown, Boolean(opts?.mdx)));
 }
 
-function buildEditorHtml(markdown: string): string {
-  const html = renderMarkdownCore(markdown, true, false, "preserve");
+function buildEditorHtml(markdown: string, mdx = false): string {
+  const html = renderMarkdownCore(markdown, true, false, "preserve", mdx);
 
   // DOM 后处理：识别任务列表与 GitHub/Obsidian 风格 Callout
   const tpl = document.createElement("template");
@@ -665,6 +854,7 @@ function inlineSyntax(nodes: JSONContent[]) {
   const pieces = nodes.map((n) => {
     // 前文的字面美元符号可能与公式开头配对。
     if (n.type === "mathInline") return "$ ";
+    if (n.type === "mdxInline") return " ";
     if (n.type !== "text" || n.marks?.some((m) => m.type === "code")) return " ";
     return String(n.text ?? "");
   });
@@ -871,6 +1061,8 @@ function serializeInline(
         : intact(alternate)
           ? alternate
           : latex.replace(/[\p{P}\p{S}]/gu, entity);
+    } else if (n.type === "mdxInline") {
+      result += String(n.attrs?.raw ?? "");
     } else if (n.type === "image") result += imageMarkdown(n);
     else if (n.type !== "text") result += serializeInline(n.content, mode);
     else {
@@ -1073,6 +1265,11 @@ function serializeBlocks(nodes?: JSONContent[], indent = "", blockLines?: BlockL
         parts.push(String(n.attrs?.raw ?? "").trimEnd());
         break;
       }
+      case "mdxBlock": {
+        // MDX 块原样回写，保证 Frontmatter、ESM 与 JSX 组件无损
+        parts.push(String(n.attrs?.raw ?? "").trimEnd());
+        break;
+      }
       default: {
         if (n.content) parts.push(serializeBlocks(n.content, indent));
       }
@@ -1166,9 +1363,9 @@ function takeAnchors(fragment: DocumentFragment): PreviewAnchor[] {
   return anchors;
 }
 
-export function matchSourceBlocks(markdown: string, doc: JSONContent): BlockLine[] {
+export function matchSourceBlocks(markdown: string, doc: JSONContent, mdx = false): BlockLine[] {
   const tpl = document.createElement("template");
-  tpl.innerHTML = renderMarkdownCore(markdown, true, true);
+  tpl.innerHTML = renderMarkdownCore(markdown, true, true, "legacy", mdx);
   const types: Record<string, string> = {
     P: "paragraph",
     PRE: "codeBlock",
@@ -1188,6 +1385,9 @@ export function matchSourceBlocks(markdown: string, doc: JSONContent): BlockLine
     let text = element.textContent || "";
     if (element.matches('[data-type="raw-html-block"]')) {
       type = "rawHtmlBlock";
+      text = decodeRawHtmlB64(element.getAttribute("data-raw-b64") || "");
+    } else if (element.matches('[data-type="mdx-block"]')) {
+      type = "mdxBlock";
       text = decodeRawHtmlB64(element.getAttribute("data-raw-b64") || "");
     } else if (element.matches('[data-type="math-block"]')) {
       type = "mathBlock";
@@ -1260,6 +1460,8 @@ interface CleanOptions {
   softLineBreaks?: boolean;
   upgradeTasks?: boolean;
   highlightCode?: boolean;
+  mdx?: boolean;
+  mdxMode?: "clean" | "preview";
 }
 
 /** 渲染纯净语义 HTML（供多平台发布/分屏预览/导出 HTML 共用） */
@@ -1271,11 +1473,19 @@ export function renderSplitPreview(
   markdown: string,
   resolveImgSrc?: (src: string) => string,
   softLineBreaks?: boolean,
+  mdx = false,
 ) {
   const anchors: PreviewAnchor[] = [];
   const fragment = cleanTemplate(
     markdown,
-    { renderMath: true, softLineBreaks, upgradeTasks: true, highlightCode: true },
+    {
+      renderMath: true,
+      softLineBreaks,
+      upgradeTasks: true,
+      highlightCode: true,
+      mdx,
+      mdxMode: "preview",
+    },
     anchors,
   ).content;
   fragment.querySelectorAll('[data-type="math-block"]').forEach((el) => {
@@ -1406,21 +1616,118 @@ function decorateTaskLists(root: ParentNode): void {
   });
 }
 
+// 配对 MDX 组件区域（<Comp>\n\nMarkdown 正文\n\n</Comp>），仅在分屏预览模式下把中间内容包进带组件头的容器
+function applyMdxRegions(root: ParentNode): void {
+  const doc = root.ownerDocument!;
+  const nodes = [...root.childNodes];
+  const entries: Array<{ kind: MdxBlockKind; raw: string } | undefined> = nodes.map((node) => {
+    if (node.nodeType !== Node.ELEMENT_NODE) return undefined;
+    const el = node as Element;
+    if (!el.matches('div[data-type="mdx-block"]')) return undefined;
+    const kind = (el.getAttribute("data-kind") || "jsx-block") as MdxBlockKind;
+    const b64 = el.getAttribute("data-raw-b64");
+    const raw = b64 ? decodeRawHtmlB64(b64) : el.getAttribute("data-raw") || "";
+    return { kind, raw };
+  });
+  const regions = pairMdxRegions(entries);
+  regions.sort((a, b) => b.open - a.open);
+  for (const { open, close, component } of regions) {
+    const openEl = nodes[open] as Element;
+    const closeEl = nodes[close] as Element;
+    const parent = openEl.parentNode;
+    if (!parent || closeEl.parentNode !== parent) continue;
+    const wrap = doc.createElement("div");
+    wrap.className = "mdx-preview-region";
+    wrap.setAttribute("data-component", component);
+    const openEntry = entries[open];
+    if (openEntry) {
+      const summary = parseMdxBlockSummary(openEntry.kind, openEntry.raw);
+      const head = doc.createElement("div");
+      head.className = "mdx-preview-region-head";
+      const badge = doc.createElement("span");
+      badge.className = "mdx-preview-badge";
+      badge.textContent = summary.badge;
+      head.append(badge);
+      if (summary.title && summary.title !== "组件开始") {
+        const title = doc.createElement("span");
+        title.className = "mdx-preview-title";
+        title.textContent = summary.title;
+        head.append(title);
+      }
+      wrap.append(head);
+    }
+    const children: Node[] = [];
+    for (let node = openEl.nextSibling; node && node !== closeEl; node = node.nextSibling) {
+      children.push(node);
+    }
+    parent.insertBefore(wrap, openEl);
+    for (const child of children) wrap.appendChild(child);
+    closeEl.remove();
+    openEl.remove();
+  }
+}
+
 function cleanTemplate(markdown: string, opts: CleanOptions, anchors?: PreviewAnchor[]) {
   const mode =
     opts.softLineBreaks === undefined ? "legacy" : opts.softLineBreaks ? "break" : "join";
-  const html = renderMarkdownCore(markdown, !!opts.renderMath, !!anchors, mode);
+  const html = renderMarkdownCore(markdown, !!opts.renderMath, !!anchors, mode, !!opts.mdx);
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
   if (opts.upgradeTasks) decorateTaskLists(tpl.content);
   if (mode !== "legacy") upgradeCallouts(tpl.content, false);
   applyAlignRegions(tpl.content);
+  const isMdxPreview = opts.mdx && opts.mdxMode === "preview";
+  if (isMdxPreview) applyMdxRegions(tpl.content);
   const byElement = new Map<Element, PreviewAnchor>();
   if (anchors)
     for (const anchor of takeAnchors(tpl.content)) {
       anchors.push(anchor);
       byElement.set(anchor.element, anchor);
     }
+  if (opts.mdx) {
+    tpl.content.querySelectorAll('div[data-type="mdx-block"]').forEach((el) => {
+      const kind = (el.getAttribute("data-kind") || "jsx-block") as MdxBlockKind;
+      const b64 = el.getAttribute("data-raw-b64");
+      const raw = b64 ? decodeRawHtmlB64(b64) : el.getAttribute("data-raw") || "";
+      const anchor = byElement.get(el);
+      if (isMdxPreview) {
+        const frag = tpl.ownerDocument!.createElement("template");
+        frag.innerHTML = renderMdxPreviewHtml(kind, raw);
+        const visible = frag.content.firstElementChild;
+        if (anchor && visible) {
+          anchor.element = visible;
+          byElement.set(visible, anchor);
+        }
+        el.replaceWith(frag.content);
+      } else {
+        const text = extractMdxReadableText(kind, raw);
+        if (text) {
+          const p = tpl.ownerDocument!.createElement("p");
+          p.textContent = text;
+          el.replaceWith(p);
+        } else {
+          el.remove();
+        }
+      }
+    });
+    tpl.content.querySelectorAll('span[data-type="mdx-inline"]').forEach((el) => {
+      const kind = (el.getAttribute("data-kind") || "jsx") as MdxInlineKind;
+      const b64 = el.getAttribute("data-raw-b64");
+      const raw = b64 ? decodeRawHtmlB64(b64) : el.getAttribute("data-raw") || "";
+      if (isMdxPreview) {
+        const span = tpl.ownerDocument!.createElement("span");
+        span.className = "mdx-inline";
+        span.setAttribute("data-kind", kind);
+        span.textContent = raw;
+        span.title = raw;
+        el.replaceWith(span);
+      } else {
+        const text = extractMdxInlineReadableText(kind, raw);
+        if (text) el.replaceWith(tpl.ownerDocument!.createTextNode(text));
+        else el.remove();
+      }
+    });
+  }
   tpl.content.querySelectorAll('div[data-type="raw-html-block"]').forEach((el) => {
     const b64 = el.getAttribute("data-raw-b64");
     const raw = b64 ? decodeRawHtmlB64(b64) : el.getAttribute("data-raw") || "";
