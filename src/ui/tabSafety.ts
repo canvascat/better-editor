@@ -68,6 +68,9 @@ export function deferToDialog(e: KeyboardEvent): boolean {
       ["s", "w", "o", "n", "f", "k", "/", "\\"].includes(e.key.toLowerCase()))
   ) {
     e.preventDefault();
+  } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
+    // 弹窗打开时吞掉 Ctrl/⌘+P，避免浏览器退回到打印空白页或源码页；Shift/Alt 组合不受影响
+    e.preventDefault();
   }
   return true;
 }

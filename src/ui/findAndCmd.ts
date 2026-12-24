@@ -516,6 +516,7 @@ export function collectCommands(): CmdEntry[] {
     {
       title: "打印 / 导出 PDF (.pdf)",
       sub: "调用系统打印面板，选择「另存为 PDF」",
+      kbd: formatShortcutCombo("Mod+P"),
       run: () => void handleExportPdf(),
     },
     {

@@ -121,6 +121,7 @@ import {
   initPublishDialog,
   invalidatePublish,
   openPublishDialog,
+  printCurrentDocument,
 } from "./ui/publishDialog";
 import {
   applyShowReadingTime,
@@ -3797,6 +3798,28 @@ function bindEvents(): void {
       if (key === "s") void saveActiveTab(e.shiftKey);
       else if (key === "w") void closeTab(getActiveTabId());
       else toggleSourceMode();
+    },
+    true,
+  );
+
+  // Ctrl/⌘+P 单独放在 window 捕获阶段：HTML 源码框、公式输入框与语言搜索框都会拦截冒泡，
+  // 捕获阶段能保证它们里面按打印快捷键也进入统一的排版打印入口；弹窗打开时仍由 deferToDialog 拦截。
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (
+        e.isComposing ||
+        e.keyCode === 229 ||
+        composing ||
+        e.defaultPrevented ||
+        deferToDialog(e) ||
+        tabsStore.getState().isClosingWindow
+      )
+        return;
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        void printCurrentDocument();
+      }
     },
     true,
   );

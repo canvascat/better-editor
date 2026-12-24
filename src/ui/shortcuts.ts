@@ -57,6 +57,14 @@ export const SHORTCUT_DEFS: ReadonlyArray<ShortcutDef> = [
     defaultCombo: "Mod+Shift+S",
   },
   {
+    id: "print",
+    category: "files",
+    label: "打印当前文档",
+    description: "按排版样式与印刷配色打印，源码/分屏下同样生效",
+    customizable: false,
+    defaultCombo: "Mod+P",
+  },
+  {
     id: "openFolder",
     category: "files",
     label: "打开本地文件夹",
