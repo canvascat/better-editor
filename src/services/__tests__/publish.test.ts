@@ -561,3 +561,25 @@ describe("KaTeX 打印字体路径解析与缓存保护", () => {
     }
   });
 });
+
+describe("任务清单静态导出与打印", () => {
+  it("buildStandaloneHtml 与源码模式 buildPrintHtml 渲染只读复选框并保留勾选状态", async () => {
+    const md = "- [ ] 待办事项\n- [x] 已完成事项";
+    for (const html of [
+      await buildStandaloneHtml("t", md, null),
+      await buildPrintHtml("t", md, null),
+    ]) {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const items = doc.querySelectorAll('ul[data-type="taskList"] > li[data-type="taskItem"]');
+      expect(items).toHaveLength(2);
+      const inputs = doc.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+      expect(inputs).toHaveLength(2);
+      expect(inputs[0].hasAttribute("checked")).toBe(false);
+      expect(inputs[0].disabled).toBe(true);
+      expect(inputs[1].hasAttribute("checked")).toBe(true);
+      expect(inputs[1].disabled).toBe(true);
+      expect(doc.body.textContent).not.toContain("[x]");
+      expect(doc.body.textContent).not.toContain("[ ]");
+    }
+  });
+});

@@ -1256,6 +1256,7 @@ interface CleanOptions {
   resolveImgSrc?: (src: string) => string;
   renderMath?: boolean;
   softLineBreaks?: boolean;
+  upgradeTasks?: boolean;
 }
 
 /** 渲染纯净语义 HTML（供多平台发布/分屏预览/导出 HTML 共用） */
@@ -1269,7 +1270,11 @@ export function renderSplitPreview(
   softLineBreaks?: boolean,
 ) {
   const anchors: PreviewAnchor[] = [];
-  const fragment = cleanTemplate(markdown, { renderMath: true, softLineBreaks }, anchors).content;
+  const fragment = cleanTemplate(
+    markdown,
+    { renderMath: true, softLineBreaks, upgradeTasks: true },
+    anchors,
+  ).content;
   fragment.querySelectorAll("img[src]").forEach((img) => {
     const src = img.getAttribute("src")!;
     if (!isAllowedImage(src)) img.remove();
@@ -1371,12 +1376,33 @@ function inlineBadgeRows(root: ParentNode): void {
   });
 }
 
+// 为只读预览与静态导出封装与 TipTap TaskItem 一致的复选框结构，确保勾选状态随 innerHTML 保留
+function decorateTaskLists(root: ParentNode): void {
+  upgradeTaskLists(root);
+  const doc = root.ownerDocument!;
+  root.querySelectorAll<HTMLLIElement>('li[data-type="taskItem"]').forEach((li) => {
+    if (li.querySelector(':scope > label > input[type="checkbox"]')) return;
+    const checked = li.getAttribute("data-checked") === "true";
+    const label = doc.createElement("label");
+    const input = doc.createElement("input");
+    input.type = "checkbox";
+    input.disabled = true;
+    input.checked = checked;
+    if (checked) input.setAttribute("checked", "checked");
+    label.append(input);
+    const body = doc.createElement("div");
+    while (li.firstChild) body.append(li.firstChild);
+    li.append(label, body);
+  });
+}
+
 function cleanTemplate(markdown: string, opts: CleanOptions, anchors?: PreviewAnchor[]) {
   const mode =
     opts.softLineBreaks === undefined ? "legacy" : opts.softLineBreaks ? "break" : "join";
   const html = renderMarkdownCore(markdown, !!opts.renderMath, !!anchors, mode);
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
+  if (opts.upgradeTasks) decorateTaskLists(tpl.content);
   if (mode !== "legacy") upgradeCallouts(tpl.content, false);
   applyAlignRegions(tpl.content);
   const byElement = new Map<Element, PreviewAnchor>();

@@ -450,7 +450,9 @@ describe("App single-root shell", () => {
     expect(css).toMatch(
       /:is\(\.ProseMirror,\s*\.split-preview\)\s*:where\(img\)\s*\{[\s\S]*?display:\s*inline-block;/,
     );
-    expect(css).toMatch(/\.ProseMirror ul\[data-type="taskList"\]\s*\{\s*list-style:\s*none;/);
+    expect(css).toMatch(
+      /:is\(\.ProseMirror,\s*\.split-preview\)\s*ul\[data-type="taskList"\]\s*\{\s*list-style:\s*none;/,
+    );
     expect(css).toMatch(/\.pub-preview\s*:where\(ul\)\s*\{\s*list-style-type:\s*disc;\s*\}/);
     expect(css).toMatch(/\.pub-preview\s*:where\(ol\)\s*\{\s*list-style-type:\s*decimal;\s*\}/);
   });

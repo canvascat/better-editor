@@ -1348,3 +1348,50 @@ describe("普通围栏代码含引用前缀的 ``` 行不干扰外层居中与 M
     }
   });
 });
+
+describe("任务清单在分屏预览与纯净 HTML 中的渲染", () => {
+  it("renderSplitPreview 将待办项渲染为带只读复选框的 taskList 并剥离字面 [ ] / [x]", () => {
+    const md = ["- [ ] 试试敲 `/` 唤出菜单", "- [x] 纯前端极速架构", "  - [ ] 嵌套待办"].join("\n");
+    const { fragment } = renderSplitPreview(md, undefined, true);
+    const rootList = fragment.querySelector('ul[data-type="taskList"]')!;
+    expect(rootList).not.toBeNull();
+    const items = [...rootList.querySelectorAll('li[data-type="taskItem"]')];
+    expect(items).toHaveLength(3);
+
+    const first = items[0];
+    expect(first.getAttribute("data-checked")).toBe("false");
+    const firstInput = first.querySelector(
+      ':scope > label > input[type="checkbox"]',
+    ) as HTMLInputElement;
+    expect(firstInput).not.toBeNull();
+    expect(firstInput.disabled).toBe(true);
+    expect(firstInput.checked).toBe(false);
+    expect(first.querySelector(":scope > div")?.textContent?.trim()).toBe("试试敲 / 唤出菜单");
+
+    const second = items[1];
+    expect(second.getAttribute("data-checked")).toBe("true");
+    const secondInput = second.querySelector(
+      ':scope > label > input[type="checkbox"]',
+    ) as HTMLInputElement;
+    expect(secondInput.checked).toBe(true);
+    expect(secondInput.hasAttribute("checked")).toBe(true);
+    expect(second.querySelector(":scope > div")?.textContent).not.toContain("[x]");
+
+    const nested = items[2];
+    expect(nested.getAttribute("data-checked")).toBe("false");
+    expect(nested.querySelector(":scope > div")?.textContent?.trim()).toBe("嵌套待办");
+  });
+
+  it("markdownToCleanHtml 默认保留 [x]/[ ] 以兼容外部平台，开启 upgradeTasks 后保留 checked 属性", () => {
+    const md = "- [x] 已完成\n- [ ] 未完成";
+    const plainHtml = markdownToCleanHtml(md);
+    expect(plainHtml).not.toContain('data-type="taskList"');
+    expect(plainHtml).toContain("[x] 已完成");
+
+    const upgradedHtml = markdownToCleanHtml(md, { upgradeTasks: true });
+    expect(upgradedHtml).toContain('data-type="taskList"');
+    expect(upgradedHtml).toContain('checked="checked"');
+    expect(upgradedHtml).not.toContain("[x] 已完成");
+    expect(upgradedHtml).not.toContain("[ ] 未完成");
+  });
+});
