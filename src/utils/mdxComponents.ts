@@ -1,6 +1,7 @@
 // MDX L2 通用内置组件与静态属性解析层（不绑定特定框架、零第三方依赖、绝不执行任意 JS）
 
 import { findBalancedBraceEnd, findJsxTagEnd } from "./mdx";
+import type { QrEccLevel } from "./qrcode";
 
 export type BuiltinCalloutTone = "note" | "tip" | "warning" | "important" | "danger";
 export type BuiltinBadgeTone = "default" | "info" | "success" | "warning" | "danger" | "purple";
@@ -38,6 +39,16 @@ export interface BuiltinDetailsInfo {
   summary: string;
   open: boolean;
   body?: string;
+}
+
+export interface BuiltinQrCodeInfo {
+  value: string;
+  title?: string;
+  description?: string;
+  size: number;
+  color: string;
+  bg: string;
+  ecc: QrEccLevel;
 }
 
 const CALLOUT_NAME_TONES: Record<string, BuiltinCalloutTone> = {
@@ -625,4 +636,64 @@ export function parseBuiltinInline(raw: string): BuiltinInlineInfo | null {
     return { kind: "kbd", text };
   }
   return null;
+}
+
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+function normalizeHexColor(raw: string | undefined, fallback: string): string {
+  const trimmed = raw?.trim();
+  return trimmed && HEX_COLOR_RE.test(trimmed) ? trimmed : fallback;
+}
+
+function normalizeQrEcc(raw: string | undefined): QrEccLevel {
+  const upper = raw?.trim().toUpperCase();
+  if (upper === "L" || upper === "M" || upper === "Q" || upper === "H") return upper;
+  return "M";
+}
+
+/** 识别内置 `<QRCode />` / `<QRCode>说明文字</QRCode>` 组件（仅静态属性，绝不执行 JS） */
+export function parseBuiltinQrCode(
+  raw: string,
+  kind: "jsx-self" | "jsx-block",
+): BuiltinQrCodeInfo | null {
+  const unwrapped = unwrapAtomicJsx(raw);
+  if (!unwrapped) return null;
+  if (unwrapped.name.toLowerCase() !== "qrcode") return null;
+  if (kind === "jsx-self" && !unwrapped.selfClosing) return null;
+  if (kind === "jsx-block" && unwrapped.selfClosing) return null;
+
+  const props = parseJsxProps(unwrapped.openTagRaw);
+  const value = getStringProp(props, ["value", "url", "href", "text"]);
+  if (!value) return null;
+
+  const title = getStringProp(props, ["title", "label"]);
+  const propDesc = getStringProp(props, ["description", "desc", "caption"]);
+  const bodyDesc =
+    kind === "jsx-block" ? dedentText(unwrapped.body).replace(/\s+/g, " ").trim() : "";
+  const description = propDesc || bodyDesc || undefined;
+
+  const rawSize = props.size;
+  const parsedSize =
+    typeof rawSize === "number"
+      ? rawSize
+      : typeof rawSize === "string"
+        ? Number.parseFloat(rawSize)
+        : NaN;
+  const size = Number.isFinite(parsedSize)
+    ? Math.max(80, Math.min(280, Math.round(parsedSize)))
+    : 132;
+
+  const color = normalizeHexColor(getStringProp(props, ["color"]), "#111827");
+  const bg = normalizeHexColor(getStringProp(props, ["bg"]), "#ffffff");
+  const ecc = normalizeQrEcc(getStringProp(props, ["ecc"]));
+
+  return {
+    value,
+    title: title || undefined,
+    description,
+    size,
+    color,
+    bg,
+    ecc,
+  };
 }

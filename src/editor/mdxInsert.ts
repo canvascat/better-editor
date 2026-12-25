@@ -12,6 +12,7 @@ export type MdxComponentId =
   | "card"
   | "details"
   | "steps"
+  | "qrcode"
   | "mdx-block"
   | "badge"
   | "kbd"
@@ -71,6 +72,15 @@ export const MDX_COMPONENT_ITEMS: readonly MdxComponentItem[] = [
     kbd: "<Steps>",
     icon: "task",
     keywords: "mdx steps 步骤 buzhou",
+    inline: false,
+  },
+  {
+    id: "qrcode",
+    title: "MDX 二维码",
+    desc: "生成微信可用高清二维码卡片 <QRCode />",
+    kbd: "<QRCode />",
+    icon: "mobile",
+    keywords: "mdx qr qrcode 二维码 微信 扫码 erweima saoma",
     inline: false,
   },
   {
@@ -141,6 +151,8 @@ export function buildMdxSourceSnippet(id: MdxComponentId, selectedText?: string)
       return '<Details title="点击展开详情">\n  在这里填写折叠内容，支持 **Markdown** 排版。\n</Details>\n';
     case "steps":
       return '<Steps title="操作步骤">\n\n1. 第一步\n2. 第二步\n\n</Steps>\n';
+    case "qrcode":
+      return '<QRCode value="https://github.com/canvascat/editor" title="扫码查看详情" description="微信内无法直接跳转外链，长按或扫码即可打开。" />\n';
     case "mdx-block":
       return "<Component>\n  \n</Component>\n";
   }
@@ -185,7 +197,7 @@ function buildMdxBlockNodes(id: Exclude<MdxComponentId, "badge" | "kbd" | "expr"
       },
     ];
   }
-  const kind = id === "card" ? "jsx-self" : "jsx-block";
+  const kind = id === "card" || id === "qrcode" ? "jsx-self" : "jsx-block";
   const raw = buildMdxSourceSnippet(id).trimEnd();
   return [
     {

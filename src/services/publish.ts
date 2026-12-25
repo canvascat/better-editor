@@ -59,9 +59,12 @@ import {
   parseBuiltinCard,
   parseBuiltinDetails,
   parseBuiltinInline,
+  parseBuiltinQrCode,
   parseBuiltinTabs,
   resolveStaticExpression,
+  type BuiltinQrCodeInfo,
 } from "../utils/mdxComponents";
+import { encodeQrPng } from "../utils/qrcode";
 import { DARK_HLJS_STYLES, highlightCodeBlocks, LIGHT_HLJS_STYLES } from "./codeHighlighter";
 import {
   isAllowedImage,
@@ -197,6 +200,40 @@ const PUBLISH_LAYOUT: StyleRule[] = [
     s: ".mdx-ui-kbd",
     c: "display:inline-block;padding:1px 6px;margin:0 2px;border:1px solid #cbd5e1;border-bottom-width:2px;border-radius:4px;background:#f8fafc;color:#1e293b;font-family:Consolas,Menlo,monospace;font-size:12.5px;line-height:1.4",
   },
+  {
+    s: ".mdx-ui-qrcode",
+    c: "margin:14px 0;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc",
+  },
+  {
+    s: ".mdx-ui-qrcode.is-card",
+    c: "display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px",
+  },
+  {
+    s: ".mdx-ui-qrcode.is-compact",
+    c: "display:flex;justify-content:center;padding:14px",
+  },
+  { s: ".mdx-ui-qrcode-meta", c: "flex:1 1 auto;min-width:0" },
+  {
+    s: ".mdx-ui-qrcode-title",
+    c: "font-size:15px;font-weight:700;color:#1e293b;line-height:1.45",
+  },
+  {
+    s: ".mdx-ui-qrcode-desc",
+    c: "margin-top:6px;font-size:13.5px;color:#475569;line-height:1.6",
+  },
+  {
+    s: ".mdx-ui-qrcode-url",
+    c: "margin-top:6px;font-family:Consolas,Menlo,monospace;font-size:11.5px;color:#64748b;word-break:break-all;line-height:1.45",
+  },
+  {
+    s: ".mdx-ui-qrcode-media",
+    c: "flex:0 0 auto;padding:6px;border:1px solid #e2e8f0;border-radius:6px;background:#ffffff",
+  },
+  {
+    s: ".mdx-ui-qrcode-img",
+    c: "display:block;max-width:100%;height:auto;margin:0;image-rendering:pixelated",
+  },
+  { s: ".mdx-ui-qrcode-error", c: "font-size:12.5px;color:#64748b" },
   { s: "p,li,blockquote,a", c: TEXT_LAYOUT },
   { s: "table", c: "border-collapse:collapse;width:100%;margin:0;font-size:14px" },
   { s: "th,td", c: "box-sizing:content-box;min-width:8em;overflow-wrap:anywhere" },
@@ -395,6 +432,12 @@ function formatPlatformHost(
   let localImgCount = 0;
   host.querySelectorAll("img").forEach((img) => {
     const src = img.getAttribute("src") || "";
+    // 内置二维码已生成为 PNG data URI，直接保留并豁免本地图片占位替换
+    if (img.classList.contains("mdx-ui-qrcode-img") && src.startsWith("data:image/png;base64,")) {
+      img.style.maxWidth ||= "100%";
+      img.style.height ||= "auto";
+      return;
+    }
     if (!/^https?:/i.test(src)) {
       localImgCount++;
       if (platform === "wechat") {
@@ -1264,6 +1307,106 @@ function wordHtmlParagraphs(raw: string) {
   return paragraphs;
 }
 
+function wordQrCode(
+  qr: BuiltinQrCodeInfo,
+  available: number,
+  indent?: { left: number },
+): Paragraph | Table {
+  const bytes = encodeQrPng(qr.value, {
+    size: qr.size,
+    color: qr.color,
+    bg: qr.bg,
+    ecc: qr.ecc,
+  });
+  if (!bytes) {
+    return new Paragraph({
+      indent,
+      spacing: { before: 120, after: 120 },
+      children: [new TextRun("二维码内容过长，请精简链接或文本")],
+    });
+  }
+  const px = Math.min(qr.size, available > 0 ? Math.min(available, 160) : qr.size);
+  const image = new ImageRun({
+    type: "png",
+    data: bytes,
+    transformation: { width: px, height: px },
+  });
+
+  if (!qr.title && !qr.description) {
+    return new Paragraph({
+      indent,
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 140, after: 140 },
+      children: [image],
+    });
+  }
+
+  const metaParagraphs: Paragraph[] = [];
+  if (qr.title) {
+    metaParagraphs.push(
+      new Paragraph({
+        spacing: { after: 60 },
+        children: [new TextRun({ text: qr.title, bold: true, size: 24 })],
+      }),
+    );
+  }
+  if (qr.description) {
+    metaParagraphs.push(
+      new Paragraph({
+        spacing: { after: /^https?:\/\//i.test(qr.value) ? 60 : 0, line: 300 },
+        children: [new TextRun({ text: qr.description, color: "475569" })],
+      }),
+    );
+  }
+  if (/^https?:\/\//i.test(qr.value)) {
+    metaParagraphs.push(
+      new Paragraph({
+        children: [new TextRun({ text: qr.value, color: "64748B", size: 18 })],
+      }),
+    );
+  }
+
+  const border = { style: BorderStyle.SINGLE, size: 4, color: "E2E8F0" };
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            width: { size: 70, type: WidthType.PERCENTAGE },
+            shading: { type: ShadingType.CLEAR, fill: "F8FAFC" },
+            borders: {
+              top: border,
+              bottom: border,
+              left: border,
+              right: { style: BorderStyle.NONE },
+            },
+            margins: { top: 140, bottom: 140, left: 180, right: 120 },
+            children: metaParagraphs.length ? metaParagraphs : [new Paragraph("")],
+          }),
+          new TableCell({
+            width: { size: 30, type: WidthType.PERCENTAGE },
+            shading: { type: ShadingType.CLEAR, fill: "FFFFFF" },
+            borders: {
+              top: border,
+              bottom: border,
+              left: { style: BorderStyle.NONE },
+              right: border,
+            },
+            margins: { top: 120, bottom: 120, left: 120, right: 140 },
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [image],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
 const wordWidth = Math.floor(
   (sectionPageSizeDefaults.WIDTH - sectionMarginDefaults.LEFT - sectionMarginDefaults.RIGHT) / 15,
 );
@@ -1394,6 +1537,11 @@ function wordBlocks(
           }
           continue;
         }
+        const qr = parseBuiltinQrCode(raw, "jsx-block");
+        if (qr) {
+          children.push(wordQrCode(qr, available, indent));
+          continue;
+        }
         const card = parseBuiltinCard(raw, "jsx-block");
         if (card) {
           children.push(
@@ -1418,6 +1566,11 @@ function wordBlocks(
           continue;
         }
       } else if (kind === "jsx-self") {
+        const qr = parseBuiltinQrCode(raw, "jsx-self");
+        if (qr) {
+          children.push(wordQrCode(qr, available, indent));
+          continue;
+        }
         const card = parseBuiltinCard(raw, "jsx-self");
         if (card) {
           children.push(
@@ -1658,7 +1811,17 @@ const mdxExportCss = `
   .mdx-ui-badge[data-tone="warning"] { background: #fffbeb; color: #b45309; border-color: #fde68a; }
   .mdx-ui-badge[data-tone="danger"] { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
   .mdx-ui-badge[data-tone="purple"] { background: #faf5ff; color: #6d28d9; border-color: #e9d5ff; }
-  .mdx-ui-kbd { display: inline-block; padding: 1px 6px; margin: 0 2px; border: 1px solid #cbd5e1; border-bottom-width: 2px; border-radius: 4px; background: #f8fafc; color: #1e293b; font-family: Consolas, Menlo, monospace; font-size: 12.5px; line-height: 1.4; }`;
+  .mdx-ui-kbd { display: inline-block; padding: 1px 6px; margin: 0 2px; border: 1px solid #cbd5e1; border-bottom-width: 2px; border-radius: 4px; background: #f8fafc; color: #1e293b; font-family: Consolas, Menlo, monospace; font-size: 12.5px; line-height: 1.4; }
+  .mdx-ui-qrcode { margin: 14px 0; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; break-inside: avoid; }
+  .mdx-ui-qrcode.is-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
+  .mdx-ui-qrcode.is-compact { display: flex; justify-content: center; padding: 14px; }
+  .mdx-ui-qrcode-meta { flex: 1 1 auto; min-width: 0; }
+  .mdx-ui-qrcode-title { font-size: 15px; font-weight: 700; color: #1e293b; line-height: 1.45; }
+  .mdx-ui-qrcode-desc { margin-top: 6px; font-size: 13.5px; color: #475569; line-height: 1.6; }
+  .mdx-ui-qrcode-url { margin-top: 6px; font-family: Consolas, Menlo, monospace; font-size: 11.5px; color: #64748b; word-break: break-all; line-height: 1.45; }
+  .mdx-ui-qrcode-media { flex: 0 0 auto; padding: 6px; border: 1px solid #e2e8f0; border-radius: 6px; background: #ffffff; }
+  .mdx-ui-qrcode-img { display: block; max-width: 100%; height: auto; margin: 0; image-rendering: pixelated; }
+  .mdx-ui-qrcode-error { font-size: 12.5px; color: #64748b; }`;
 
 export async function buildStandaloneHtml(
   title: string,

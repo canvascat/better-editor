@@ -104,4 +104,10 @@ export const mode = "MDX L2";
 3. 选中文字后按 \`Ctrl+K\`，可直接包裹为 \`<Badge>\` 或 \`<Kbd>\`。
 
 </Steps>
+
+<QRCode
+  value="${PROJECT_REPO_URL}"
+  title="扫码查看项目源码"
+  description="微信内无法直接点击外链，长按或扫码即可打开。"
+/>
 `;

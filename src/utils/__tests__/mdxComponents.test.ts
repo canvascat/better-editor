@@ -8,6 +8,7 @@ import {
   parseBuiltinCard,
   parseBuiltinDetails,
   parseBuiltinInline,
+  parseBuiltinQrCode,
   parseBuiltinRegionStyle,
   parseBuiltinTabs,
   parseFrontmatterVars,
@@ -135,5 +136,54 @@ describe("MDX L2 静态属性与内置组件解析", () => {
     });
     expect(parseBuiltinInline("<Badge />")).toBeNull();
     expect(parseBuiltinInline("<Unknown>x</Unknown>")).toBeNull();
+  });
+
+  it("解析 QRCode 组件（自闭合卡片/紧凑、块级子文本、安全颜色与尺寸钳制）", () => {
+    expect(
+      parseBuiltinQrCode(
+        '<QRCode value="https://github.com/canvascat/editor" title="源码" description="扫码访问" size={140} color="#0f172a" bg="#fff" ecc="q" />',
+        "jsx-self",
+      ),
+    ).toEqual({
+      value: "https://github.com/canvascat/editor",
+      title: "源码",
+      description: "扫码访问",
+      size: 140,
+      color: "#0f172a",
+      bg: "#fff",
+      ecc: "Q",
+    });
+
+    // 别名兼容与危险颜色/越界尺寸过滤
+    expect(
+      parseBuiltinQrCode(
+        '<QRCode url="https://example.com" size={999} color="red;url(x)" />',
+        "jsx-self",
+      ),
+    ).toEqual({
+      value: "https://example.com",
+      title: undefined,
+      description: undefined,
+      size: 280,
+      color: "#111827",
+      bg: "#ffffff",
+      ecc: "M",
+    });
+
+    // 块级子文本作为说明文字
+    expect(
+      parseBuiltinQrCode('<QRCode value="hello">  扫码查看说明  </QRCode>', "jsx-block"),
+    ).toEqual({
+      value: "hello",
+      title: undefined,
+      description: "扫码查看说明",
+      size: 132,
+      color: "#111827",
+      bg: "#ffffff",
+      ecc: "M",
+    });
+
+    expect(parseBuiltinQrCode("<QRCode />", "jsx-self")).toBeNull();
+    expect(parseBuiltinQrCode('<QRCode value="" />', "jsx-self")).toBeNull();
   });
 });

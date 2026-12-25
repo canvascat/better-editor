@@ -804,4 +804,39 @@ describe("MDX 一稿多发、Word、HTML 与打印导出降级", () => {
     expect(xml).toContain("隐藏说明");
     expect(xml).toContain("Ctrl+K");
   });
+
+  it("QRCode 组件在公众号发布中保留 PNG data URI 且不计为本地图片，单文件 HTML 与 Word 正常内嵌", async () => {
+    const qrMdx = [
+      '<QRCode value="https://github.com/canvascat/editor" title="扫码查看源码" description="微信内长按识别" />',
+      "",
+      '<QRCode value="https://example.com" />',
+    ].join("\n");
+
+    const { html, localImgCount, refCount, plain } = buildPlatformHtml(
+      qrMdx,
+      "wechat",
+      "blue",
+      undefined,
+      true,
+    );
+    expect(localImgCount).toBe(0);
+    expect(refCount).toBe(0);
+    expect(html).not.toContain("[本地图片");
+    expect(html).toContain("data:image/png;base64,");
+    expect(html).toContain("扫码查看源码");
+    expect(html).toContain("微信内长按识别");
+    expect(plain).toContain("扫码查看源码");
+
+    const standalone = await buildStandaloneHtml("qr.mdx", qrMdx, "/docs/qr.mdx");
+    const doc = new DOMParser().parseFromString(standalone, "text/html");
+    expect(doc.querySelectorAll("img.mdx-ui-qrcode-img")).toHaveLength(2);
+    expect(doc.head.querySelector("style")?.textContent).toContain(".mdx-ui-qrcode");
+
+    const docxEntries = unzipSync(await exportDocxBytes(qrMdx, "/docs/qr.mdx"));
+    const mediaKeys = Object.keys(docxEntries).filter((k) => k.startsWith("word/media/"));
+    expect(mediaKeys.length).toBeGreaterThanOrEqual(2);
+    const xml = strFromU8(docxEntries["word/document.xml"]);
+    expect(xml).toContain("扫码查看源码");
+    expect(xml).toContain("微信内长按识别");
+  });
 });

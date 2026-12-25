@@ -21,10 +21,13 @@ import {
   parseBuiltinCard,
   parseBuiltinDetails,
   parseBuiltinInline,
+  parseBuiltinQrCode,
   parseBuiltinRegionStyle,
   parseBuiltinTabs,
   resolveStaticExpression,
+  type BuiltinQrCodeInfo,
 } from "../utils/mdxComponents";
+import { encodeQrDataUrl } from "../utils/qrcode";
 import type { RawHtmlEdit } from "./extensions";
 
 export interface MdxBlockOptions {
@@ -313,6 +316,62 @@ function buildCardElement(
   return wrap;
 }
 
+function buildQrCodeElement(qr: BuiltinQrCodeInfo): HTMLElement {
+  const isCard = Boolean(qr.title || qr.description);
+  const wrap = document.createElement("div");
+  wrap.className = `mdx-ui-qrcode ${isCard ? "is-card" : "is-compact"}`;
+  wrap.dataset.component = "QRCode";
+
+  if (isCard) {
+    const meta = document.createElement("div");
+    meta.className = "mdx-ui-qrcode-meta";
+    if (qr.title) {
+      const title = document.createElement("div");
+      title.className = "mdx-ui-qrcode-title";
+      title.textContent = qr.title;
+      meta.append(title);
+    }
+    if (qr.description) {
+      const desc = document.createElement("div");
+      desc.className = "mdx-ui-qrcode-desc";
+      desc.textContent = qr.description;
+      meta.append(desc);
+    }
+    if (/^https?:\/\//i.test(qr.value)) {
+      const url = document.createElement("div");
+      url.className = "mdx-ui-qrcode-url";
+      url.textContent = qr.value;
+      meta.append(url);
+    }
+    wrap.append(meta);
+  }
+
+  const dataUrl = encodeQrDataUrl(qr.value, {
+    size: qr.size,
+    color: qr.color,
+    bg: qr.bg,
+    ecc: qr.ecc,
+  });
+  if (dataUrl) {
+    const media = document.createElement("div");
+    media.className = "mdx-ui-qrcode-media";
+    const img = document.createElement("img");
+    img.className = "mdx-ui-qrcode-img";
+    img.src = dataUrl;
+    img.width = qr.size;
+    img.height = qr.size;
+    img.alt = qr.title || "二维码";
+    media.append(img);
+    wrap.append(media);
+  } else {
+    const err = document.createElement("div");
+    err.className = "mdx-ui-qrcode-error";
+    err.textContent = "二维码内容过长，请精简链接或文本";
+    wrap.append(err);
+  }
+  return wrap;
+}
+
 /** 块级 MDX 原子节点：常见组件渲染真实外观与交互，未知组件回退 L1 摘要卡片，编辑与保存 100% 无损 */
 export const MdxBlock = Node.create<MdxBlockOptions>({
   name: "mdxBlock",
@@ -513,6 +572,14 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
             return;
           }
 
+          const qr = parseBuiltinQrCode(raw, "jsx-block");
+          if (qr) {
+            dom.dataset.builtin = "qrcode";
+            preview.className = "mdx-block-preview is-builtin";
+            preview.replaceChildren(buildQrCodeElement(qr));
+            return;
+          }
+
           const card = parseBuiltinCard(raw, "jsx-block");
           if (card) {
             dom.dataset.builtin = "card";
@@ -523,6 +590,14 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
         }
 
         if (kind === "jsx-self") {
+          const qr = parseBuiltinQrCode(raw, "jsx-self");
+          if (qr) {
+            dom.dataset.builtin = "qrcode";
+            preview.className = "mdx-block-preview is-builtin";
+            preview.replaceChildren(buildQrCodeElement(qr));
+            return;
+          }
+
           const card = parseBuiltinCard(raw, "jsx-self");
           if (card) {
             dom.dataset.builtin = "card";
