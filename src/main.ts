@@ -38,6 +38,7 @@ import {
   type DraftRecord,
 } from "./services/bridge";
 import { initPwaUpdater } from "./services/updater";
+import { initWebMcp } from "./services/webMcp";
 import {
   DEFAULT_SIDEBAR_WIDTH,
   normalizeSidebarPane,
@@ -4373,6 +4374,89 @@ async function bootstrap(): Promise<void> {
   if (settings.autoCheckUpdate !== false) {
     window.setTimeout(() => void checkUpdatesSilently(), 3000);
   }
+
+  // 渐进增强接入 WebMCP（仅在支持的浏览器静默注册受控工具）
+  const webMcp = initWebMcp({
+    getWorkspaceStatus: () => {
+      const ws = workspaceStore.getState();
+      return {
+        hasWorkspace: hasWorkspaceDir(),
+        workspaceDir: getWorkspaceDir(),
+        workspaceName: ws.workspaceName,
+        workspaceKind: bridge.getActiveWorkspaceKind(),
+        readOnly: bridge.isWorkspaceReadOnly(),
+        activeTabId: getActiveTabId(),
+        tabs: getTabs().map((tab) => ({
+          id: tab.id,
+          title: tab.title,
+          path: tab.path,
+          dirty: tab.dirty,
+          largeFileMode: tab.largeFileMode,
+          viewMode: usesSource(tab) ? "source" : "rich",
+        })),
+      };
+    },
+    getActiveDocument: () => {
+      const tab = getActiveTab();
+      if (!tab) return null;
+      const content =
+        !tab.largeFileMode && !isComposing() && !rightOnly && prepareDocument()
+          ? getCurrentMarkdown()
+          : usesSource(tab)
+            ? primarySource.value
+            : tab.content;
+      return {
+        id: tab.id,
+        title: tab.title,
+        path: tab.path,
+        dirty: tab.dirty,
+        largeFileMode: tab.largeFileMode,
+        viewMode: usesSource(tab) ? "source" : "rich",
+        content,
+      };
+    },
+    getTabByPath: (targetPath) => {
+      const tab = getTabs().find((t) => isSamePath(t.path, targetPath));
+      if (!tab) return null;
+      return {
+        id: tab.id,
+        title: tab.title,
+        path: tab.path,
+        content: tab.content,
+        dirty: tab.dirty,
+        largeFileMode: tab.largeFileMode,
+        viewMode: usesSource(tab) ? "source" : "rich",
+      };
+    },
+    getDocumentOutline: () => {
+      const tab = getActiveTab();
+      if (!tab) return null;
+      if (tab.largeFileMode) {
+        return { title: tab.title, path: tab.path, largeFileMode: true, headings: [] };
+      }
+      const headings = usesSource(tab) ? sourceHeadings() : blueEd.getHeadings();
+      return { title: tab.title, path: tab.path, largeFileMode: false, headings };
+    },
+    getSelection: () => {
+      const tab = getActiveTab();
+      if (!tab) return null;
+      if (usesSource(tab)) {
+        const md = sourceSelectionText();
+        return { hasSelection: Boolean(md), mode: "source", markdown: md };
+      }
+      const { from, to, empty } = blueEd.editor.state.selection;
+      if (empty) return { hasSelection: false, mode: "rich", markdown: "" };
+      const slice = blueEd.editor.state.doc.slice(from, to);
+      const md = editorJsonToMarkdown({ type: "doc", content: slice.content.toJSON() as never });
+      return { hasSelection: Boolean(md), mode: "rich", markdown: md.trimEnd() };
+    },
+    listDir: (dir) => bridge.listDir(dir),
+    searchWorkspace: (root, query, limit) => bridge.searchWorkspace(root, query, limit),
+    readTextFile: (filePath) => bridge.readTextFile(filePath),
+    historyList: (docPath) => bridge.historyList(docPath),
+    historyRead: (docPath, ts) => bridge.historyRead(docPath, ts),
+  });
+  window.addEventListener("pagehide", () => webMcp.destroy(), { once: true });
 
   // 暴露便捷调试句柄用于性能测速与自动化回归验证
   (window as unknown as Record<string, unknown>).__blueV1 = {
