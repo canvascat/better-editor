@@ -148,11 +148,11 @@ describe("MDX L2 静态属性与内置组件解析", () => {
   it("解析 QRCode 组件（自闭合卡片/紧凑、块级子文本、安全颜色与尺寸钳制）", () => {
     expect(
       parseBuiltinQrCode(
-        '<QRCode value="https://github.com/canvascat/editor" title="源码" description="扫码访问" size={140} color="#0f172a" bg="#fff" ecc="q" />',
+        '<QRCode value="https://github.com/canvascat/better-editor" title="源码" description="扫码访问" size={140} color="#0f172a" bg="#fff" ecc="q" />',
         "jsx-self",
       ),
     ).toEqual({
-      value: "https://github.com/canvascat/editor",
+      value: "https://github.com/canvascat/better-editor",
       title: "源码",
       description: "扫码访问",
       size: 140,

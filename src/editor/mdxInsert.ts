@@ -152,7 +152,7 @@ export function buildMdxSourceSnippet(id: MdxComponentId, selectedText?: string)
     case "steps":
       return '<Steps title="操作步骤">\n\n1. 第一步\n2. 第二步\n\n</Steps>\n';
     case "qrcode":
-      return '<QRCode value="https://github.com/canvascat/editor" title="扫码查看详情" description="微信内无法直接跳转外链，长按或扫码即可打开。" />\n';
+      return '<QRCode value="https://github.com/canvascat/better-editor" title="扫码查看详情" description="微信内无法直接跳转外链，长按或扫码即可打开。" />\n';
     case "mdx-block":
       return "<Component>\n  \n</Component>\n";
   }

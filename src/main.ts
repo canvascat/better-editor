@@ -3,7 +3,7 @@
 import "katex/dist/katex.min.css";
 import "./styles/themes.css";
 import "./styles/shadcn.css";
-import { APP_NAME } from "./appInfo";
+import { APP_ID, APP_NAME } from "./appInfo";
 import "./styles/app.css";
 
 import {
@@ -424,7 +424,7 @@ function isHeavyRichMount(
   return choice === "rich" && tabComplexity(tab)?.isComplex === true;
 }
 
-const BOOT_SIDEBAR_KEY = `${APP_NAME}:boot-sidebar`;
+const BOOT_SIDEBAR_KEY = `${APP_ID}:boot-sidebar`;
 
 /** 同步写入首帧防闪缓存，供 public/boot.js 下次启动时在样式与主脚本生效前读取 */
 function syncBootCache(): void {

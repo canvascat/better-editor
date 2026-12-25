@@ -1,7 +1,7 @@
 // 桥接层：纯 Chromium PWA 实现（File System Access API + IndexedDB + localStorage）
 
 import { version } from "../../package.json";
-import { APP_NAME } from "../appInfo";
+import { APP_ID, APP_NAME } from "../appInfo";
 import type { SkinId, ThemeMode } from "../styles/skins";
 import { fileUrlToLocalPath, resolveLocalPath } from "../ui/paths";
 import { checkedFile, outputBytes } from "../ui/largeFile";
@@ -153,8 +153,8 @@ export interface AppSettings {
 let settingsLoadFailed = false;
 export const wasSettingsLoadFailed = () => settingsLoadFailed;
 
-const LS_SETTINGS = `${APP_NAME}-v1-settings`;
-const LS_THEMES = `${APP_NAME}-v1-themes`;
+const LS_SETTINGS = `${APP_ID}-v1-settings`;
+const LS_THEMES = `${APP_ID}-v1-themes`;
 const MAX_THEME_CSS_BYTES = 512 * 1024;
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
@@ -522,7 +522,7 @@ export const bridge = {
     const map = readLocalThemes();
     const cleanId = id ? safeThemeId(id) : "";
     const content = (cleanId && map[cleanId]?.css) || THEME_TEMPLATE;
-    const fileName = `${cleanId || `${APP_NAME}-theme`}.css`;
+    const fileName = `${cleanId || `${APP_ID}-theme`}.css`;
     return webFs.exportBinaryFile(fileName, new TextEncoder().encode(content), {
       description: "CSS 主题文件",
       mime: "text/css",

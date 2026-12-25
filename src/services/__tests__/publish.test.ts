@@ -807,7 +807,7 @@ describe("MDX 一稿多发、Word、HTML 与打印导出降级", () => {
 
   it("QRCode 组件在公众号发布中保留 PNG data URI 且不计为本地图片，单文件 HTML 与 Word 正常内嵌", async () => {
     const qrMdx = [
-      '<QRCode value="https://github.com/canvascat/editor" title="扫码查看源码" description="微信内长按识别" />',
+      '<QRCode value="https://github.com/canvascat/better-editor" title="扫码查看源码" description="微信内长按识别" />',
       "",
       '<QRCode value="https://example.com" />',
     ].join("\n");

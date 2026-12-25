@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { runInThisContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { APP_NAME } from "@/appInfo";
+import { APP_ID } from "@/appInfo";
 
 const BOOT_SCRIPT = readFileSync("public/boot.js", "utf8");
 const runBootScript = () => {
   // 真实页面里由构建时注入 index.html 的 data-app
-  document.documentElement.dataset.app = APP_NAME;
+  document.documentElement.dataset.app = APP_ID;
   return runInThisContext(BOOT_SCRIPT);
 };
 
@@ -22,15 +22,15 @@ afterEach(() => {
 
 describe("首帧防闪脚本 public/boot.js", () => {
   it("按 localStorage 启动缓存添加 boot-sidebar-hidden 标记，忽略沉浸缓存", () => {
-    localStorage.setItem(`${APP_NAME}:boot-sidebar`, "0");
-    localStorage.setItem(`${APP_NAME}:boot-immersive`, "1");
+    localStorage.setItem(`${APP_ID}:boot-sidebar`, "0");
+    localStorage.setItem(`${APP_ID}:boot-immersive`, "1");
     runBootScript();
     expect(document.documentElement.classList.contains("boot-sidebar-hidden")).toBe(true);
     expect(document.documentElement.classList.contains("boot-immersive")).toBe(false);
   });
 
   it("默认或非目标值不添加隐藏标记", () => {
-    localStorage.setItem(`${APP_NAME}:boot-sidebar`, "1");
+    localStorage.setItem(`${APP_ID}:boot-sidebar`, "1");
     runBootScript();
     expect(document.documentElement.classList.contains("boot-sidebar-hidden")).toBe(false);
   });
@@ -108,8 +108,8 @@ describe("启动首帧缓存同步", () => {
     expect(errSpy.mock.calls).toEqual([]);
     expect(document.documentElement.classList.contains("boot-sidebar-hidden")).toBe(false);
     expect(document.body.classList.contains("immersive-mode")).toBe(false);
-    expect(localStorage.getItem(`${APP_NAME}:boot-sidebar`)).toBe("0");
-    expect(localStorage.getItem(`${APP_NAME}:boot-immersive`)).toBeNull();
+    expect(localStorage.getItem(`${APP_ID}:boot-sidebar`)).toBe("0");
+    expect(localStorage.getItem(`${APP_ID}:boot-immersive`)).toBeNull();
     api.editor.destroy();
     delete win.__blueV1;
   });

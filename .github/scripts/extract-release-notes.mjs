@@ -4,8 +4,8 @@ import path from "node:path";
 
 const TAG_PATTERN = /^v\d+\.\d+\.\d+$/;
 const SECTION_HEADING_PATTERN = /^## (v\d+\.\d+\.\d+)(?:\s*\(\d{4}-\d{2}-\d{2}\))?\s+—\s+(.+?)\s*$/;
-const FALLBACK_REPO = "canvascat/editor";
-const FALLBACK_HOMEPAGE = "https://canvascat.github.io/editor/";
+const FALLBACK_REPO = "canvascat/better-editor";
+const FALLBACK_HOMEPAGE = "https://canvascat.github.io/better-editor/";
 
 function fail(message) {
   console.error(`Error: ${message}`);
@@ -143,7 +143,8 @@ function main() {
     ? `https://github.com/${repo}/compare/${prevTag}...${tag}`
     : `https://github.com/${repo}/commits/${tag}`;
 
-  const title = `${pkg.name} ${tag} — ${summary}`;
+  const appName = (typeof pkg.displayName === "string" && pkg.displayName.trim()) || pkg.name;
+  const title = `${appName} ${tag} — ${summary}`;
   const body = [
     notes,
     "",
@@ -153,7 +154,7 @@ function main() {
     "",
     "- **已安装桌面应用（PWA）**：打开应用后会自动检查更新，底部版本号亮起提示后点击刷新即可升级；也可在「设置 → 更新与关于」中手动检查更新。",
     `- **在线使用与离线写作**：使用桌面端 Chrome / Edge 访问 ${homepage} 即可使用，点击地址栏右侧安装图标可装为独立桌面窗口，离线缓存就绪后断网也能继续打开与编辑。`,
-    "- **自行部署**：默认 `pnpm build` 生成 `./` 相对路径静态产物，可直接托管到站点根目录或任意子路径；固定子路径可使用 `VITE_BASE=/editor/ pnpm build`。",
+    "- **自行部署**：默认 `pnpm build` 生成 `./` 相对路径静态产物，可直接托管到站点根目录或任意子路径；固定子路径可使用 `VITE_BASE=/better-editor/ pnpm build`。",
     "",
   ].join("\n");
 
