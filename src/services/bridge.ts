@@ -102,6 +102,8 @@ export interface AppSettings {
   assetDirName?: string;
   showReadingTime?: boolean;
   softLineBreaks?: boolean;
+  /** 是否启用 MDX 组件渲染与快捷插入（默认 true） */
+  enableMdx?: boolean;
   skin?: SkinId;
   /** 明暗模式：浅色 / 深色 / 跟随系统（默认跟随当前皮肤） */
   themeMode?: ThemeMode;

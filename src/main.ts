@@ -165,7 +165,7 @@ import {
   sourceSelectionText,
   syncTabSnapshot,
 } from "./ui/tabSafety";
-import { WELCOME_MD } from "./ui/welcome";
+import { WELCOME_MD, WELCOME_MD_TITLE, WELCOME_MDX, WELCOME_MDX_TITLE } from "./ui/welcome";
 import {
   DEFAULT_EDITOR_FONT_SIZE,
   DEFAULT_EDITOR_LINE_HEIGHT,
@@ -458,12 +458,16 @@ function setSoftLineBreaks(on: boolean): void {
   void bridge.settingsSet({ softLineBreaks: on }).catch(() => showToast("没能保存设置，请重试"));
 }
 
+function isMdxEnabled(): boolean {
+  return getSettings().enableMdx !== false;
+}
+
 function isTabMdx(tab = getActiveTab()): boolean {
-  return isMdxPath(tab?.path || tab?.title);
+  return isMdxEnabled() && isMdxPath(tab?.path || tab?.title);
 }
 
 function handleDocModeChanged(tab: DocTab, oldPath: string | null, newPath: string): void {
-  if (isMdxPath(oldPath) === isMdxPath(newPath)) return;
+  if (!isMdxEnabled() || isMdxPath(oldPath) === isMdxPath(newPath)) return;
   cache.delete(tab.id);
   tab.currentDoc = undefined;
   tab.editorLoadedDoc = undefined;
@@ -472,6 +476,50 @@ function handleDocModeChanged(tab: DocTab, oldPath: string | null, newPath: stri
     loadRichText(tab.content, richScroll.scrollTop);
     syncSplitPane();
   }
+}
+
+function setEnableMdx(on: boolean): void {
+  if (on === isMdxEnabled()) return;
+  const active = getActiveTab();
+  if (
+    active &&
+    isMdxPath(active.path || active.title) &&
+    !active.largeFileMode &&
+    !usesSource(active)
+  ) {
+    if (!prepareDocument()) return;
+    active.content = getCurrentMarkdown();
+  }
+  cache.clear();
+  patchSettings({ enableMdx: on });
+  for (const tab of getTabs()) {
+    if (isMdxPath(tab.path || tab.title)) {
+      tab.currentDoc = undefined;
+      tab.editorLoadedDoc = undefined;
+      tab.savedDoc = undefined;
+    }
+  }
+  if (active && isMdxPath(active.path || active.title)) {
+    if (!active.largeFileMode && !usesSource(active) && !isComposing()) {
+      loadRichText(active.content, richScroll.scrollTop);
+    }
+    syncSplitPane();
+  }
+  invalidatePublish();
+  void bridge.settingsSet({ enableMdx: on }).catch(() => showToast("没能保存设置，请重试"));
+}
+
+function openMdxExampleTab(): void {
+  if (!isMdxEnabled()) {
+    setEnableMdx(true);
+    showToast("已启用 MDX 组件支持，正在打开示例文档");
+  }
+  const existing = getTabs().find((t) => !t.path && t.title === WELCOME_MDX_TITLE);
+  if (existing) {
+    void activateTabInteractive(existing.id);
+    return;
+  }
+  createTab({ title: WELCOME_MDX_TITLE, content: WELCOME_MDX });
 }
 
 const blueEd = createBlueEditor({
@@ -872,6 +920,7 @@ initPublishDialog({
   isLargeFile,
   prepare: prepareDocument,
   getSoftLineBreaks,
+  isMdxEnabled,
   getMarkdown: committedMarkdown,
   getActiveTab: () => getActiveTab() ?? { title: "未命名.md", path: null },
   getSelectionText: () => {
@@ -1038,6 +1087,7 @@ initFindAndCmd({
   getActiveSourceInput: currentSource,
   getActiveTabId,
   isMdxActive: () => isTabMdx(),
+  openMdxExample: openMdxExampleTab,
   toggleImmersive,
   togglePeek,
   setImmersiveWing,
@@ -1079,6 +1129,8 @@ initSettingsDialog({
   isLargeFile,
   onAutoSaveChange: () => getTabs().forEach(scheduleAuto),
   onSoftLineBreaksChange: setSoftLineBreaks,
+  onEnableMdxChange: setEnableMdx,
+  onOpenMdxExample: openMdxExampleTab,
   onFocusModeChange: setFocusMode,
   onTypewriterModeChange: setTypewriterMode,
   setImmersiveWing,
@@ -4094,7 +4146,7 @@ async function restoreStartup(): Promise<void> {
 
   const target = chooseActiveTab(getTabs(), null, previous?.activePath);
   if (target) await activateTabInteractive(target.id);
-  else createTab({ title: "欢迎体验.mdx", content: WELCOME_MD });
+  else createTab({ title: WELCOME_MD_TITLE, content: WELCOME_MD });
   if (!hasWorkspaceDir()) void refreshFileTree();
   void refreshRecentWorkspaces();
   summarizeRestoreSkips(results);

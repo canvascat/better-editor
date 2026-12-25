@@ -439,4 +439,23 @@ describe("H4 发布操作与预览使用同一份稿件", () => {
       expect(document.getElementById("publish-print")).toBeNull();
     },
   );
+
+  it("isMdxEnabled 返回 false 时，.mdx 文档在发布导出中按普通 Markdown 处理", () => {
+    const build = vi.spyOn(publish, "buildPlatformArticle");
+    initPublishDialog({
+      getActiveTab: () => ({ id: "m1", title: "guide.mdx", path: "/docs/guide.mdx" }),
+      getMarkdown: () => "正文",
+      getEditorDom: () => document.createElement("div"),
+      isSourceMode: () => false,
+      isMdxEnabled: () => false,
+      getSelectionText: () => "正文",
+      getEditorText: () => "正文",
+      getEditorJson: () => ({}),
+      getFallbackSkin: () => "porcelain",
+      showToast: vi.fn(),
+    });
+    bindPublishDialogEvents();
+    openPublishDialog();
+    expect(build).toHaveBeenCalledWith("正文", "wechat", "blue", expect.any(AbortSignal));
+  });
 });

@@ -32,6 +32,7 @@ export interface PublishDialogDeps {
   isLargeFile?: () => boolean;
   prepare?: () => boolean;
   getSoftLineBreaks?: () => boolean;
+  isMdxEnabled?: () => boolean;
   getMarkdown: () => string;
   getActiveTab: () => { id?: string; title: string; path: string | null };
   getSelectionText: () => string;
@@ -74,7 +75,7 @@ function captureDocument(includeDom = false) {
     markdown,
     editorDom,
     softLineBreaks: d().getSoftLineBreaks?.(),
-    mdx: isMdxPath(path || title),
+    mdx: (d().isMdxEnabled?.() ?? true) && isMdxPath(path || title),
   };
 }
 

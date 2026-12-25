@@ -44,12 +44,14 @@ import {
   handleThemeFollowSystemChange,
   handleThemeImport,
   handleThemeRefresh,
+  openMdxExample,
   resetAllCustomShortcuts,
   resetCustomShortcut,
   setAutoSave,
   setCloudAutoSave,
   setCloudAutoSaveIntervalSec,
   setCustomShortcut,
+  setEnableMdx,
   setReadingTime,
   switchSettingsTab,
 } from "@/ui/settingsDialog";
@@ -274,6 +276,14 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     elementId: "set-soft-line-breaks",
   },
   {
+    id: "enable-mdx",
+    title: "启用 MDX 组件支持",
+    description: "在 .mdx 文档中实时渲染内置组件并提供快捷插入，关闭后按普通 Markdown 打开",
+    keywords: "mdx jsx 组件 卡片 选项卡 折叠 徽章 示例 component",
+    tab: "writing",
+    elementId: "set-enable-mdx",
+  },
+  {
     id: "restore-session",
     title: "启动时恢复上次会话",
     description: "记住关闭前打开的文件夹与文档标签，下次启动自动回到上次位置",
@@ -401,6 +411,7 @@ function SettingsDialogBody({
   const customCssRef = useRef<HTMLTextAreaElement | null>(null);
   const showPublishRef = useRef<HTMLInputElement | null>(null);
   const showReadingRef = useRef<HTMLInputElement | null>(null);
+  const enableMdxRef = useRef<HTMLInputElement | null>(null);
   const autoSaveRef = useRef<HTMLInputElement | null>(null);
   const cloudAutoSaveRef = useRef<HTMLInputElement | null>(null);
   const cloudAutoSaveIntervalRef = useRef<HTMLSelectElement | null>(null);
@@ -488,6 +499,7 @@ function SettingsDialogBody({
     if (showPublishRef.current)
       showPublishRef.current.checked = settings.showPublishButton !== false;
     if (showReadingRef.current) showReadingRef.current.checked = settings.showReadingTime !== false;
+    if (enableMdxRef.current) enableMdxRef.current.checked = settings.enableMdx !== false;
     if (autoSaveRef.current) {
       autoSaveRef.current.disabled = autoSaveDisabled;
       autoSaveRef.current.checked = !autoSaveDisabled && settings.autoSave !== false;
@@ -512,6 +524,7 @@ function SettingsDialogBody({
     settings.customThemeId,
     settings.showPublishButton,
     settings.showReadingTime,
+    settings.enableMdx,
     settings.autoSave,
     settings.cloudAutoSave,
     settings.cloudAutoSaveIntervalSec,
@@ -566,6 +579,9 @@ function SettingsDialogBody({
     );
     listen(showReadingRef.current, "change", () =>
       setReadingTime(Boolean(showReadingRef.current?.checked)),
+    );
+    listen(enableMdxRef.current, "change", () =>
+      setEnableMdx(Boolean(enableMdxRef.current?.checked)),
     );
     listen(autoSaveRef.current, "change", () => setAutoSave(Boolean(autoSaveRef.current?.checked)));
     listen(cloudAutoSaveRef.current, "change", () =>
@@ -1084,6 +1100,26 @@ function SettingsDialogBody({
                       defaultChecked={settings.showReadingTime !== false}
                       title="在底栏显示预计阅读时间"
                     />
+                    <SettingsToggle
+                      id="set-enable-mdx"
+                      inputRef={enableMdxRef}
+                      defaultChecked={settings.enableMdx !== false}
+                      title="启用 MDX 组件支持"
+                      description="在 .mdx 文档中实时渲染内置组件，并提供 / 斜杠与 Ctrl+K 快捷插入；关闭后按普通 Markdown 打开。"
+                    />
+                    <SettingsRow
+                      title="MDX 示例文档"
+                      description="打开独立的示例文档，体验内置组件与语法效果"
+                    >
+                      <Button
+                        id="btn-open-mdx-example"
+                        variant="outline"
+                        size="sm"
+                        onClick={openMdxExample}
+                      >
+                        打开示例
+                      </Button>
+                    </SettingsRow>
                   </>
                 }
               />
