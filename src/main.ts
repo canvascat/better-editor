@@ -126,6 +126,7 @@ import {
 } from "./ui/historyDialog";
 import {
   bindPublishDialogEvents,
+  handlePublishPlatformChange,
   initPublishDialog,
   invalidatePublish,
   openPublishDialog,
@@ -163,7 +164,7 @@ import {
 } from "./ui/updateDialog";
 import { initNativeFileDrop } from "./ui/nativeFileDrop";
 import { presentToast } from "./ui/projectShare";
-import { basename, isSamePath, resolveLocalPath } from "./ui/paths";
+import { basename, dirname, isSamePath, resolveLocalPath } from "./ui/paths";
 import type { DocTab as BaseTab } from "./ui/types";
 import {
   deferToDialog,
@@ -4623,6 +4624,41 @@ async function bootstrap(): Promise<void> {
       return { count };
     },
     replaceDocumentContent: replaceActiveDocBuffer,
+    openWorkspaceDocument: async (filePath) => {
+      const tab = await openFileByPath(filePath);
+      if (!tab) return null;
+      return {
+        id: tab.id,
+        title: tab.title,
+        path: tab.path,
+        dirty: tab.dirty,
+        largeFileMode: tab.largeFileMode,
+        viewMode: usesSource(tab) ? "source" : "rich",
+      };
+    },
+    createWorkspaceDocument: async (fullPath, content) => {
+      const dir = dirname(fullPath);
+      const name = basename(fullPath);
+      const createdPath = await bridge.createFile(dir, name);
+      if (content) {
+        await bridge.writeTextFile(createdPath, content, "LF", { saveMode: "manual" });
+      }
+      await refreshFileTree();
+      const tab = await openFileByPath(createdPath);
+      showToast(`已新建文档：${basename(createdPath)}`);
+      return { path: createdPath, title: tab?.title ?? basename(createdPath) };
+    },
+    saveActiveDocument: () => saveActiveTab(false),
+    openPublishPreview: (target, seedText) => {
+      if (target === "card") {
+        openPublishDialog("card", seedText);
+      } else if (target === "export") {
+        openPublishDialog("export");
+      } else {
+        openPublishDialog("wechat");
+        handlePublishPlatformChange(target);
+      }
+    },
   });
   window.addEventListener("pagehide", () => webMcp.destroy(), { once: true });
 
