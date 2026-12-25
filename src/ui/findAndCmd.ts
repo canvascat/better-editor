@@ -13,7 +13,7 @@ import { LARGE_FILE_BYTES, utf8Bytes } from "./largeFile";
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { openCmdPaletteModal } from "../store/dialogStore";
 import { sourceMirror } from "./sourceMirror";
-import { wasSettingsLoadFailed, type AppSettings } from "../services/bridge";
+import { bridge, wasSettingsLoadFailed, type AppSettings } from "../services/bridge";
 import { SKINS, getSkinMeta } from "../styles/skins";
 import { $ } from "./dom";
 import { hitIndexForLine } from "./tabSafety";
@@ -513,13 +513,18 @@ export function collectCommands(): CmdEntry[] {
   const cs = settings.customShortcuts;
   const host = d().getEditorHost();
   const themeMode = getThemeMode();
+  const fsSupported = bridge.isFsApiSupported();
   const base: CmdEntry[] = [
-    {
-      title: "打开本地文件夹",
-      sub: "选择工作区文件夹开始读写文档与本地图片",
-      kbd: "Ctrl+O / Alt+O",
-      run: () => void d().pickFolder(),
-    },
+    ...(fsSupported
+      ? [
+          {
+            title: "打开本地文件夹",
+            sub: "选择工作区文件夹开始读写文档与本地图片",
+            kbd: "Ctrl+O / Alt+O",
+            run: () => void d().pickFolder(),
+          } satisfies CmdEntry,
+        ]
+      : []),
     ...(d().openCloudWorkspace
       ? [
           {
@@ -599,15 +604,19 @@ export function collectCommands(): CmdEntry[] {
       sub: "在新标签页打开独立的 MDX 组件与语法示例",
       run: () => d().openMdxExample?.(),
     },
-    {
-      title: "自动保存",
-      sub: wasSettingsLoadFailed()
-        ? "设置读取失败，本次暂停"
-        : settings.autoSave === false
-          ? "点击开启"
-          : "点击关闭",
-      run: () => setAutoSave(settings.autoSave === false),
-    },
+    ...(fsSupported
+      ? [
+          {
+            title: "自动保存",
+            sub: wasSettingsLoadFailed()
+              ? "设置读取失败，本次暂停"
+              : settings.autoSave === false
+                ? "点击开启"
+                : "点击关闭",
+            run: () => setAutoSave(settings.autoSave === false),
+          } satisfies CmdEntry,
+        ]
+      : []),
     {
       title: "重置自定义 CSS（恢复默认外观）",
       sub: "清除外部主题与内联 CSS，防止写坏无法恢复",
@@ -676,8 +685,8 @@ export function collectCommands(): CmdEntry[] {
       run: () => changeHeading(0),
     },
     {
-      title: "搜索整个文件夹",
-      sub: "在当前文件夹中查找文字",
+      title: fsSupported ? "搜索整个文件夹" : "搜索当前工作区",
+      sub: fsSupported ? "在当前文件夹中查找文字" : "在当前云端仓库中查找文字",
       kbd: formatActionShortcut("searchWorkspace", cs) || undefined,
       run: () => {
         d().toggleSidebar(true, false);
@@ -685,12 +694,22 @@ export function collectCommands(): CmdEntry[] {
       },
     },
     {
-      title: "关闭当前文件夹",
-      sub: "收起文件树与文件夹搜索，不影响已打开的文档",
+      title: fsSupported ? "关闭当前文件夹" : "关闭当前工作区",
+      sub: fsSupported
+        ? "收起文件树与文件夹搜索，不影响已打开的文档"
+        : "收起文件树与工作区搜索，不影响已打开的文档",
       run: () => {
         const hadWorkspace = hasWorkspaceDir();
         closeWorkspaceDir();
-        d().showToast(hadWorkspace ? "已关闭当前文件夹" : "当前未打开文件夹");
+        d().showToast(
+          fsSupported
+            ? hadWorkspace
+              ? "已关闭当前文件夹"
+              : "当前未打开文件夹"
+            : hadWorkspace
+              ? "已关闭当前工作区"
+              : "当前未打开工作区",
+        );
       },
     },
     { title: "版本时光机", sub: "查看历史快照与红绿对比", run: () => void openHistoryDialog() },

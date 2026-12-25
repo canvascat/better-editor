@@ -57,7 +57,7 @@ better editor 是面向桌面端 Chromium 浏览器（Chrome / Edge）的 Markdo
 
 ### 浏览器要求
 
-请使用桌面端最新版 Chromium 内核浏览器（Chrome / Edge），需要支持 File System Access API 才能直接读写本地工作区文件夹。
+请使用桌面端最新版 Chromium 内核浏览器（Chrome / Edge），需要支持 File System Access API 才能直接读写本地工作区文件夹。在不支持该接口的浏览器中，应用会自动隐藏本地文件夹相关编辑功能并给出提示，仍可使用云端笔记仓库、在线写作与发布导出。
 
 ### 在线体验与桌面安装
 

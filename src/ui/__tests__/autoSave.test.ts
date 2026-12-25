@@ -76,6 +76,7 @@ async function boot(
     lastSession: { workspaceDir: "/notes", files: [path], activePath: path },
     ...settings,
   });
+  vi.spyOn(bridge, "isFsApiSupported").mockReturnValue(true);
   vi.spyOn(bridge, "settingsSet").mockResolvedValue(undefined);
   vi.spyOn(bridge, "checkSavedWorkspace").mockResolvedValue({
     status: "granted",

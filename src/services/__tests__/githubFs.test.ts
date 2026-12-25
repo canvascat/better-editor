@@ -345,18 +345,25 @@ describe("GitHub 云端工作区提供者", () => {
     expect(getActiveWorkspace()?.kind).toBe("github");
     expect(isWorkspaceReadOnly()).toBe(true);
 
-    const recent = await listRecentWorkspaces();
-    expect(recent.map((r) => r.kind)).toEqual(["github", "local"]);
-    expect(recent[0].readOnly).toBe(true);
-
     const origShowDirectoryPicker = (window as { showDirectoryPicker?: unknown })
       .showDirectoryPicker;
-    Object.defineProperty(window, "showDirectoryPicker", {
-      value: vi.fn(),
-      configurable: true,
-      writable: true,
-    });
+    delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker;
     try {
+      // 不支持本地文件接口时仅返回云端历史记录，且不删除原本地记录
+      const cloudOnly = await listRecentWorkspaces();
+      expect(cloudOnly.map((r) => r.kind)).toEqual(["github"]);
+      expect(cloudOnly[0].readOnly).toBe(true);
+
+      Object.defineProperty(window, "showDirectoryPicker", {
+        value: vi.fn(),
+        configurable: true,
+        writable: true,
+      });
+
+      const recent = await listRecentWorkspaces();
+      expect(recent.map((r) => r.kind)).toEqual(["github", "local"]);
+      expect(recent[0].readOnly).toBe(true);
+
       // 切回本地工作区
       const switchedBack = await openRecentWorkspace(localWs.id);
       expect(switchedBack).toBe("/LocalNotes");

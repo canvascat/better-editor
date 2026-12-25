@@ -154,7 +154,11 @@ export async function clearSavedWorkspaceSelection(): Promise<void> {
 
 export async function listRecentWorkspaces(limit = 10): Promise<RecentWorkspaceItem[]> {
   const records = await storage.listWorkspaceRecords().catch(() => []);
-  return records.slice(0, Math.max(0, limit)).map((rec) => {
+  const fsSupported = webFs.isFsApiSupported();
+  const visibleRecords = fsSupported
+    ? records
+    : records.filter((rec) => rec.kind && rec.kind !== "local");
+  return visibleRecords.slice(0, Math.max(0, limit)).map((rec) => {
     if (rec.kind === "github") {
       const repoPath = rec.github.subpath
         ? `${rec.github.owner}/${rec.github.repo}/${rec.github.subpath}`

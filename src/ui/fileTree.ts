@@ -60,6 +60,7 @@ export interface FileTreeDeps {
   refreshExternalBanner: () => void;
   openFileByPath: (path: string) => Promise<unknown>;
   pickFolder: () => Promise<void>;
+  openCloudWorkspace?: () => void;
   toggleSidebar: (force?: boolean, persist?: boolean) => void;
   switchSidebarPane: (pane: SidebarPane, opts?: SidebarOptions) => void;
   showToast: (msg: string) => void;
@@ -186,7 +187,11 @@ function syncWorkspaceHead(): void {
   const { workspaceDir: dir, workspaceName } = workspaceStore.getState();
   const label = document.getElementById("workspace-dir");
   if (label) {
-    label.textContent = dir ? workspaceName || basename(dir) || dir : "未打开文件夹";
+    label.textContent = dir
+      ? workspaceName || basename(dir) || dir
+      : bridge.isFsApiSupported()
+        ? "未打开文件夹"
+        : "未连接云端仓库";
     label.title = dir ? workspaceName || dir : "";
   }
   document.getElementById("btn-close-folder")?.classList.toggle("hidden", !dir);
@@ -269,14 +274,31 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
     files: [],
   };
   if (!root) {
-    const empty = emptyTip("从本地文件夹开始", "选择一个文件夹作为写作工作区");
-    const btn = document.createElement("button");
-    styleAsButton(btn, { className: "ws-open-btn" });
-    btn.textContent = "打开本地文件夹";
-    btn.title = "打开本地文件夹 (Ctrl+O / Alt+O)";
-    btn.addEventListener("click", () => void d().pickFolder());
-    empty.append(btn);
-    tree.fragment.append(empty);
+    if (bridge.isFsApiSupported()) {
+      const empty = emptyTip("从本地文件夹开始", "选择一个文件夹作为写作工作区");
+      const btn = document.createElement("button");
+      styleAsButton(btn, { className: "ws-open-btn" });
+      btn.textContent = "打开本地文件夹";
+      btn.title = "打开本地文件夹 (Ctrl+O / Alt+O)";
+      btn.addEventListener("click", () => void d().pickFolder());
+      empty.append(btn);
+      tree.fragment.append(empty);
+    } else {
+      const empty = emptyTip(
+        "本地文件夹暂不可用",
+        "需使用桌面端 Chrome / Edge 才能直接读写本地文件夹；当前仍可连接云端仓库，或直接写作并导出文档。",
+      );
+      if (d().openCloudWorkspace) {
+        const btn = document.createElement("button");
+        btn.id = "btn-empty-open-cloud";
+        styleAsButton(btn, { className: "ws-open-btn" });
+        btn.textContent = "连接云端仓库";
+        btn.title = "连接 GitHub / Gitee / WebDAV 云端笔记仓库";
+        btn.addEventListener("click", () => d().openCloudWorkspace?.());
+        empty.append(btn);
+      }
+      tree.fragment.append(empty);
+    }
   } else {
     await appendTreeNodes(tree, root, 0);
     if (!tree.current()) return;
@@ -864,7 +886,9 @@ export async function runWorkspaceSearch(): Promise<void> {
   const meta = $("ws-search-meta");
   list.replaceChildren();
   if (!root) {
-    meta.textContent = "请先在「文件」页打开一个文件夹";
+    meta.textContent = bridge.isFsApiSupported()
+      ? "请先在「文件」页打开一个文件夹"
+      : "请先在「文件」页连接一个云端仓库";
     return;
   }
   if (!q) {

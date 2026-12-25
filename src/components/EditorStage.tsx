@@ -4,6 +4,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAppShellHandlers } from "./appShellHandlers";
 import { ExternalChangeBanner } from "./ExternalChangeBanner";
 import { FindBar } from "./FindBar";
+import { FsUnsupportedBanner } from "./FsUnsupportedBanner";
 
 const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
   return (
@@ -111,6 +112,7 @@ export function EditorStage() {
     <main id="editor-stage" className="relative flex min-w-0 flex-1 flex-col">
       <div id="immersive-backdrop" aria-hidden="true" />
       <div id="immersive-lamp" aria-hidden="true" />
+      <FsUnsupportedBanner />
       <div id="external-banner-root">
         <ExternalChangeBanner
           onPrimary={onExternalPrimary}

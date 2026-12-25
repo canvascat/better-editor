@@ -397,6 +397,9 @@ export async function pickWorkspaceFolder(): Promise<string | null> {
 export async function openDroppedDirectoryHandle(
   handle: FileSystemDirectoryHandle,
 ): Promise<string> {
+  if (!isFsApiSupported()) {
+    throw new Error("当前浏览器不支持本地文件夹访问，请使用桌面版 Chrome 或 Edge");
+  }
   const perm = await ensurePermission(handle, "readwrite", true);
   if (perm !== "granted") {
     throw new Error("未获得文件夹读写权限，请在浏览器提示中允许访问");

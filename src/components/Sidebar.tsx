@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { bridge } from "@/services/bridge";
 import { resetTreeContextMenuState, setTreeContextMenuState } from "@/store/dialogStore";
 import { useDialogStore, useViewStore, useWorkspaceStore } from "@/store/useStore";
 import { prepareTreeContextMenu, runTreeContextMenuAction } from "@/ui/fileTree";
@@ -127,6 +128,7 @@ function FileTreePane() {
 }
 
 export const Sidebar = memo(function Sidebar() {
+  const fsSupported = bridge.isFsApiSupported();
   return (
     <>
       <aside
@@ -156,8 +158,8 @@ export const Sidebar = memo(function Sidebar() {
             <Input
               id="ws-search-input"
               type="search"
-              placeholder="搜索此文件夹，按回车确认"
-              aria-label="全文件夹搜索"
+              placeholder={fsSupported ? "搜索此文件夹，按回车确认" : "搜索当前工作区，按回车确认"}
+              aria-label={fsSupported ? "全文件夹搜索" : "全工作区搜索"}
               className="h-7 border-[var(--ui-border2)] bg-[var(--ui-input-bg)] px-[9px] text-[12.5px] text-[var(--ui-text)]"
             />
             <div
