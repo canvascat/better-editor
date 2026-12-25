@@ -172,6 +172,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
   let slashCtrl: SlashMenuController;
   let tableCtrl: TableToolbarController;
   let bubbleCtrl: BubbleToolbarController;
+  let blurTimer: ReturnType<typeof setTimeout> | null = null;
   let suppressChange = false;
   // 滚动归位令牌：任何主动滚动都会让它自增，使旧的延后归位立即失效
   let scrollSyncToken = 0;
@@ -668,7 +669,10 @@ export function createBlueEditor(opts: EditorHostOptions) {
       opts.onSelectionChange();
     },
     onBlur() {
-      setTimeout(() => {
+      if (blurTimer) clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        blurTimer = null;
+        if (editor.isDestroyed || typeof document === "undefined") return;
         slashCtrl?.close();
         if (!opts.bubbleBarEl.contains(document.activeElement)) {
           bubbleCtrl?.hide();
@@ -1026,6 +1030,10 @@ export function createBlueEditor(opts: EditorHostOptions) {
       updateTypewriterLine(editor);
     },
     destroy(): void {
+      if (blurTimer) {
+        clearTimeout(blurTimer);
+        blurTimer = null;
+      }
       cancelPendingRawHtmlEdits();
       cancelScroll();
       opts.scrollContainer.removeEventListener("scroll", onScrollContainerScroll);
