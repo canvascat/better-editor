@@ -54,14 +54,14 @@ $$
 \\int_{-\\infty}^{+\\infty} e^{-x^2} dx = \\sqrt{\\pi}
 $$
 
-## MDX 文档体验（悬停卡片或点击行内胶囊即可编辑源码）
+## MDX 文档体验（内置常用组件实时渲染，双击或悬停仍可编辑源码）
 
-import { Callout, Tabs } from "./components";
-export const mode = "MDX L1";
+import { Callout, Tabs, Tab, Card, Details, Badge, Kbd } from "./components";
+export const mode = "MDX L2";
 
 {/* 这条注释只在写作时可见，一稿多发、导出 Word 和打印时会自动隐藏 */}
 
-支持在正文中保留行内组件 <Badge>MDX</Badge> 与表达式 {mode}，修改周围文字不会破坏原语法。
+支持在正文中直接渲染 <Badge type="success">MDX</Badge> 徽章、按键 <Kbd>Ctrl + K</Kbd> 与静态表达式 {mode}，修改周围文字不会破坏原语法。
 
 <Callout type="tip" title="组件内照常所见即所得">
 
@@ -71,9 +71,21 @@ export const mode = "MDX L1";
 
 <Tabs>
   <Tab title="本地写作">
-    双击这张卡片即可查看并编辑完整 JSX 源码。
+    打开任意本地文件夹即可直接读写 \`.mdx\`，双击卡片或点右上角「编辑」可查看完整源码。
+  </Tab>
+  <Tab title="分屏预览">
+    左侧所见即所得与右侧分屏预览都支持真实切换页签，未内置的自定义组件自动保留 L1 占位卡片。
+  </Tab>
+  <Tab title="一稿多发">
+    导出公众号、知乎、Word 或打印 PDF 时自动隐藏导入声明与注释，保留正文可读内容。
   </Tab>
 </Tabs>
+
+<Card title="内置组件卡片" description="常见文档组件直接可视化渲染，未内置的自定义组件自动保留源码无损回写。" />
+
+<Details title="点击展开折叠面板">
+  折叠面板内部同样支持 **Markdown** 排版，点击上方标题即可展开或收起。
+</Details>
 
 ---
 
