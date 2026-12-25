@@ -381,6 +381,33 @@ function scanEsmStatementEnd(src: string, start: number): number {
 }
 
 /** 从指定开标签后向前栈式查找匹配的闭合标签 `</Name>` */
+/** 跳过反引号代码片段（兼容内联 `...` / ``...`` 与多行围栏 ```...```），返回闭合后的下标 */
+export function skipBacktickSpan(src: string, start: number): number {
+  const len = src.length;
+  let ticks = 0;
+  while (start + ticks < len && src[start + ticks] === "`") ticks++;
+  if (!ticks) return start;
+  const isFence = ticks >= 3 && (start === 0 || src[start - 1] === "\n" || src[start - 1] === " ");
+  let i = start + ticks;
+  while (i < len) {
+    if (src[i] === "`") {
+      let close = 0;
+      while (i + close < len && src[i + close] === "`") close++;
+      if (
+        isFence
+          ? close >= ticks && (i === 0 || src[i - 1] === "\n" || src[i - 1] === " ")
+          : close === ticks
+      ) {
+        return i + close;
+      }
+      i += close;
+      continue;
+    }
+    i++;
+  }
+  return start + ticks;
+}
+
 function findMatchingJsxClose(
   src: string,
   afterOpen: number,
@@ -403,14 +430,17 @@ function findMatchingJsxClose(
       const lead = line.length - line.trimStart().length;
       if (leadingSpacesCount(line) < 4 && line[lead] === "<") {
         const tag = findJsxTagEnd(src, lineStart + lead);
-        if (tag && tag.name === name && onlyLineWs(src, tag.end + 1, lineEnd)) {
-          if (tag.kind === "open") depth++;
-          else if (tag.kind === "close") {
-            depth--;
-            if (depth === 0) return { closeStart: lineStart + lead, closeEnd: tag.end };
+        if (tag && tag.name === name) {
+          const tagLineEnd = lineEndAt(src, tag.end + 1);
+          if (onlyLineWs(src, tag.end + 1, tagLineEnd)) {
+            if (tag.kind === "open") depth++;
+            else if (tag.kind === "close") {
+              depth--;
+              if (depth === 0) return { closeStart: lineStart + lead, closeEnd: tag.end };
+            }
+            pos = tagLineEnd < len ? tagLineEnd + 1 : len;
+            continue;
           }
-          pos = lineEnd < len ? lineEnd + 1 : len;
-          continue;
         }
       }
       pos = lineEnd < len ? lineEnd + 1 : len;
@@ -418,6 +448,10 @@ function findMatchingJsxClose(
     }
 
     const ch = src[pos];
+    if (ch === "`") {
+      pos = skipBacktickSpan(src, pos);
+      continue;
+    }
     if (ch === "{") {
       const end = findBalancedBraceEnd(src, pos, true);
       pos = end < 0 ? pos + 1 : end + 1;
@@ -440,22 +474,64 @@ function findMatchingJsxClose(
   return null;
 }
 
-/** 判断开闭标签内部是否包含缩进 JSX 子标签或缩进 ≥4 空格的非列表续行内容 */
+/** 判断开闭标签内部是否包含缩进 JSX 子标签或缩进 ≥4 空格的非列表续行内容（跳过顶层完整子组件块） */
 function interiorNeedsAtomicBlock(interior: string): boolean {
-  const lines = interior.split("\n");
+  const len = interior.length;
+  let pos = 0;
   let listContentIndent = 0;
-  for (const line of lines) {
-    if (!line.trim() || CODE_SLOT_LINE_RE.test(line)) continue;
+
+  while (pos < len) {
+    const lineStart = pos;
+    const lineEnd = lineEndAt(interior, lineStart);
+    const line = interior.slice(lineStart, lineEnd);
+
+    if (!line.trim() || CODE_SLOT_LINE_RE.test(line)) {
+      pos = lineEnd < len ? lineEnd + 1 : len;
+      continue;
+    }
+
     const indent = leadingSpacesCount(line);
-    const trimmed = line.trimStart();
+    const lead = line.length - line.trimStart().length;
+    const trimmed = line.slice(lead);
+
     if (LIST_ITEM_RE.test(line)) {
       const marker = trimmed.match(/^(?:[-*+]|\d{1,9}[.)])[ \t]+/);
       listContentIndent = indent + (marker ? marker[0].length : 2);
+      pos = lineEnd < len ? lineEnd + 1 : len;
       continue;
     }
     if (listContentIndent > 0 && indent < listContentIndent) {
       listContentIndent = 0;
     }
+
+    // 顶层未缩进的完整子组件块（如 <Tabs>...</Tabs> 或多行 <QRCode\n  value="..."\n/>）交由 scanMdxBlocks 独立扫描
+    if (indent < 2 && trimmed[0] === "<") {
+      const tag = findJsxTagEnd(interior, lineStart + lead);
+      if (tag) {
+        const tagLineEnd = lineEndAt(interior, tag.end + 1);
+        const trailingWs = onlyLineWs(interior, tag.end + 1, tagLineEnd);
+        if (tag.kind === "self" && trailingWs) {
+          pos = tagLineEnd < len ? tagLineEnd + 1 : len;
+          continue;
+        }
+        if (tag.kind === "open") {
+          const match = findMatchingJsxClose(
+            interior,
+            trailingWs ? (tagLineEnd < len ? tagLineEnd + 1 : len) : tag.end + 1,
+            tag.name,
+            trailingWs,
+          );
+          if (match) {
+            const closeLineEnd = lineEndAt(interior, match.closeEnd + 1);
+            if (onlyLineWs(interior, match.closeEnd + 1, closeLineEnd)) {
+              pos = closeLineEnd < len ? closeLineEnd + 1 : len;
+              continue;
+            }
+          }
+        }
+      }
+    }
+
     if (indent >= 2 && trimmed[0] === "<") {
       const tag = findJsxTagEnd(trimmed, 0);
       if (tag) return true;
@@ -463,6 +539,8 @@ function interiorNeedsAtomicBlock(interior: string): boolean {
     if (indent >= 4 && !(listContentIndent > 0 && indent >= listContentIndent)) {
       return true;
     }
+
+    pos = lineEnd < len ? lineEnd + 1 : len;
   }
   return false;
 }
@@ -809,6 +887,12 @@ function stripJsxMarkup(input: string): string {
   const len = input.length;
   let i = 0;
   while (i < len) {
+    if (input[i] === "`") {
+      const end = skipBacktickSpan(input, i);
+      out += input.slice(i, end);
+      i = end;
+      continue;
+    }
     if (input.startsWith("{/*", i)) {
       const end = input.indexOf("*/}", i + 3);
       i = end < 0 ? len : end + 3;

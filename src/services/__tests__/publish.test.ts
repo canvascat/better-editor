@@ -882,4 +882,59 @@ describe("MDX 一稿多发、Word、HTML 与打印导出降级", () => {
     expect(xml).toContain("第一步操作");
     expect(xml).toContain("第三步完成");
   });
+
+  it("Callout 嵌套加粗正文、反引号同名标签、Tabs、Card 与 Steps 时发布与导出保持完整结构", async () => {
+    const nestedMdx = [
+      '<Callout type="tip" title="组件内照常所见即所得">',
+      "",
+      "可以直接修改这段**加粗文字**，外层的 `<Callout>` 标签一字不改。",
+      "",
+      "<Tabs>",
+      '  <Tab title="本地写作">面板甲</Tab>',
+      '  <Tab title="分屏预览">面板乙</Tab>',
+      "</Tabs>",
+      "",
+      '<Card title="内置组件卡片" description="卡片说明" />',
+      "",
+      "</Callout>",
+      "",
+      '<Steps title="三步上手">',
+      "",
+      "1. 第一步",
+      "2. 第二步",
+      "",
+      "</Steps>",
+    ].join("\n");
+
+    for (const platform of ["wechat", "zhihu", "juejin"] as const) {
+      const { html } = buildPlatformHtml(nestedMdx, platform, "blue", undefined, true);
+      expect(html).not.toContain("**加粗文字**");
+      expect(html).toContain("<strong");
+      expect(html).toContain("加粗文字");
+      expect(html).toContain("&lt;Callout&gt;");
+      expect(html).toContain("组件内照常所见即所得");
+      expect(html).toContain("面板甲");
+      expect(html).toContain("面板乙");
+      expect(html).toContain("内置组件卡片");
+      expect(html).toContain("三步上手");
+    }
+
+    const standalone = await buildStandaloneHtml("nested.mdx", nestedMdx, "/docs/nested.mdx");
+    const doc = new DOMParser().parseFromString(standalone, "text/html");
+    expect(doc.querySelector(".mdx-ui-callout")).not.toBeNull();
+    expect(doc.querySelector(".mdx-ui-callout .mdx-ui-tabs-static")).not.toBeNull();
+    expect(doc.querySelector(".mdx-ui-callout .mdx-ui-card")).not.toBeNull();
+    expect(doc.querySelector(".mdx-ui-callout strong")?.textContent).toBe("加粗文字");
+    expect(doc.querySelector(".mdx-ui-callout code")?.textContent).toBe("<Callout>");
+    expect(doc.querySelector(".mdx-ui-steps-head")?.textContent).toBe("三步上手");
+
+    const xml = strFromU8(
+      unzipSync(await exportDocxBytes(nestedMdx, "/docs/nested.mdx"))["word/document.xml"],
+    );
+    expect(xml).not.toContain("**加粗文字**");
+    expect(xml).toContain("加粗文字");
+    expect(xml).toContain("面板甲");
+    expect(xml).toContain("内置组件卡片");
+    expect(xml).toContain("三步上手");
+  });
 });

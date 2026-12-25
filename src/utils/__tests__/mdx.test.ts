@@ -164,4 +164,40 @@ describe("mdx 词法扫描与辅助工具", () => {
     expect(preview).toContain("&lt;Evil /&gt;");
     expect(preview).toContain("onclick=&quot;alert(1)&quot;");
   });
+
+  it("Callout 嵌套 Tabs、Card、多行 QRCode 及反引号同名标签时保持配对且不吞并子组件", () => {
+    const mdx = [
+      '<Callout type="tip" title="提示">',
+      "",
+      "保留外层 **`<Callout>`** 标签。",
+      "",
+      "<Tabs>",
+      '  <Tab title="A">面板A</Tab>',
+      '  <Tab title="B">面板B</Tab>',
+      "</Tabs>",
+      "",
+      '<Card title="内嵌卡片" description="说明" />',
+      "",
+      "<QRCode",
+      '  value="https://github.com/canvascat/editor"',
+      '  title="扫码"',
+      "/>",
+      "",
+      "</Callout>",
+    ].join("\n");
+
+    const spans = scanMdxBlocks(mdx);
+    expect(spans.map((s) => s.kind)).toEqual([
+      "jsx-open",
+      "jsx-block",
+      "jsx-self",
+      "jsx-self",
+      "jsx-close",
+    ]);
+    expect(spans[0].raw).toBe('<Callout type="tip" title="提示">');
+    expect(spans[1].raw).toContain("<Tabs>");
+    expect(spans[2].raw).toContain("<Card");
+    expect(spans[3].raw).toContain("<QRCode");
+    expect(spans[4].raw).toBe("</Callout>");
+  });
 });
