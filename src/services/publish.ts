@@ -139,7 +139,11 @@ const PUBLISH_LAYOUT: StyleRule[] = [
   },
   {
     s: ".mdx-ui-steps",
-    c: "margin:14px 0;padding-left:14px;border-left:2px solid #cbd5e1",
+    c: "margin:14px 0;padding:12px 16px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc",
+  },
+  {
+    s: ".mdx-ui-steps-head",
+    c: "margin-bottom:8px;font-size:13.5px;font-weight:700;color:#1e293b;line-height:1.45",
   },
   {
     s: ".mdx-ui-tabs-static",
@@ -1630,7 +1634,15 @@ const mdxExportCss = `
   .mdx-ui-card-title { font-size: 15px; font-weight: 700; color: #1e293b; line-height: 1.45; }
   .mdx-ui-card-link { color: #2563eb; text-decoration: none; }
   .mdx-ui-card-desc { margin-top: 4px; font-size: 13.5px; color: #64748b; line-height: 1.65; }
-  .mdx-ui-steps { margin: 14px 0; padding-left: 14px; border-left: 2px solid #cbd5e1; }
+  .mdx-ui-steps { margin: 14px 0; padding: 12px 16px 14px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; break-inside: avoid; }
+  .mdx-ui-steps-head { margin-bottom: 10px; font-size: 13.5px; font-weight: 700; color: #1e293b; line-height: 1.5; }
+  .mdx-ui-steps > ol { list-style: none; counter-reset: mdx-step; margin: 0; padding: 2px 0 0; }
+  .mdx-ui-steps > ol > li { position: relative; counter-increment: mdx-step; margin: 0; padding: 0 0 12px 32px; }
+  .mdx-ui-steps > ol > li:last-child { padding-bottom: 0; }
+  .mdx-ui-steps > ol > li::before { content: counter(mdx-step); position: absolute; left: 0; top: 0.16em; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; background: #eff6ff; border: 1px solid #bfdbfe; color: #2563eb; font-family: Consolas, Menlo, monospace; font-size: 11.5px; font-weight: 700; line-height: 1; }
+  .mdx-ui-steps > ol > li:not(:last-child)::after { content: ""; position: absolute; left: 10.5px; top: calc(0.16em + 24px); bottom: 2px; width: 1px; background: #bfdbfe; }
+  .mdx-ui-steps > ol > li > p { margin: 0; }
+  .mdx-ui-steps > ol > li > p + p { margin-top: 0.4em; }
   .mdx-ui-tabs-static { margin: 14px 0; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; overflow: hidden; break-inside: avoid; }
   .mdx-ui-tab-section { border-bottom: 1px solid #e2e8f0; }
   .mdx-ui-tab-section:last-child { border-bottom: 0; }

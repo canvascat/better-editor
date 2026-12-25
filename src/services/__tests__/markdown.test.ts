@@ -1694,4 +1694,13 @@ describe("MDX L1 解析、序列化与分屏预览", () => {
     expect(html).toContain('class="mdx-ui-details-static"');
     expect(html).toContain("包裹正文");
   });
+
+  it("分屏预览渲染 Steps 组件标题与步骤列表", () => {
+    const mdx = ['<Steps title="部署步骤">', "", "1. 构建", "2. 发布", "", "</Steps>"].join("\n");
+    const { fragment } = renderSplitPreview(mdx, undefined, true, true);
+    const steps = fragment.querySelector(".mdx-ui-steps");
+    expect(steps).not.toBeNull();
+    expect(steps?.querySelector(".mdx-ui-steps-head")?.textContent).toBe("部署步骤");
+    expect(steps?.querySelectorAll("ol > li").length).toBe(2);
+  });
 });
