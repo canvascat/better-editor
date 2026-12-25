@@ -37,6 +37,7 @@ body {
 .ProseMirror:focus-visible,
 .source-editor:focus-visible,
 .raw-html-source:focus-visible,
+.mdx-source:focus-visible,
 #cmd-input:focus-visible {
   box-shadow: none;
 }
@@ -1789,8 +1790,13 @@ body.is-resizing-col {
 
 .mdx-editor {
   padding: 8px;
+  border: 1px solid var(--ui-border);
   background: var(--ui-code-bg);
   border-radius: var(--ui-radius-md);
+}
+
+.mdx-editor:focus-within {
+  border-color: color-mix(in srgb, var(--ui-accent) 50%, var(--ui-border));
 }
 
 .mdx-source {
@@ -1803,10 +1809,14 @@ body.is-resizing-col {
   resize: vertical;
   background: transparent;
   color: var(--ui-text);
+  caret-color: var(--ui-accent);
   font-family: var(--font-mono);
   font-size: calc(var(--editor-font-size, 15.5px) * 0.84);
   line-height: 1.62;
   tab-size: 2;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
 }
 
 .mdx-actions {

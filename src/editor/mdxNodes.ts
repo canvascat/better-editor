@@ -373,7 +373,7 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
       dom.className = "mdx-block";
       dom.dataset.type = "mdx-block";
       dom.dataset.kind = String(node.attrs.kind || "jsx-block");
-      dom.contentEditable = "false";
+      dom.setAttribute("contenteditable", "false");
 
       const preview = document.createElement("div");
       preview.className = "mdx-block-preview";
@@ -592,6 +592,7 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
         textarea.spellcheck = false;
         textarea.setAttribute("aria-label", "MDX 源码");
         textarea.value = String(original.attrs.raw || "");
+        textarea.rows = Math.min(18, Math.max(4, textarea.value.split("\n").length));
         const initial = textarea.value;
 
         const isCurrent = () =>
@@ -607,6 +608,7 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
           textarea.value = "";
           editWrap.replaceChildren();
           dom.classList.remove("is-editing");
+          dom.setAttribute("contenteditable", "false");
           editWrap.hidden = true;
           preview.hidden = false;
           editBtn.hidden = false;
@@ -651,6 +653,8 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
           if (changed) nodeOptions.onEditChange?.();
         };
 
+        textarea.addEventListener("mousedown", (e) => e.stopPropagation());
+        textarea.addEventListener("click", (e) => e.stopPropagation());
         textarea.addEventListener("input", () => {
           if (isCurrent()) nodeOptions.onEditChange?.();
         });
@@ -665,6 +669,7 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
 
         const actions = document.createElement("div");
         actions.className = "mdx-actions";
+        actions.setAttribute("contenteditable", "false");
         for (const [name, label, action] of [
           ["save", "完成", commit],
           ["cancel", "取消", discard],
@@ -683,10 +688,18 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
 
         editWrap.append(textarea, actions);
         dom.classList.add("is-editing");
+        dom.removeAttribute("contenteditable");
         editWrap.hidden = false;
         preview.hidden = true;
         editBtn.hidden = true;
         textarea.focus();
+        const len = textarea.value.length;
+        textarea.setSelectionRange(len, len);
+        requestAnimationFrame(() => {
+          if (active === edit && !destroyed && document.activeElement !== textarea) {
+            textarea.focus();
+          }
+        });
       };
 
       editBtn.addEventListener("mousedown", (e) => e.preventDefault());
@@ -712,7 +725,8 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
 
       return {
         dom,
-        stopEvent: (event) => isInteractiveTarget(event.target),
+        stopEvent: (event) =>
+          dom.classList.contains("is-editing") || isInteractiveTarget(event.target),
         ignoreMutation: () => true,
         update(updatedNode) {
           if (updatedNode.type.name !== "mdxBlock") return false;
