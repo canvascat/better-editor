@@ -105,6 +105,13 @@ it("异步插图期间切页再返回也不向新加载的正文插图", async (
 
 it("切换目录刷新同名图显示地址，正文仍为相对路径，分屏源码保留 data-raw-src", async () => {
   const bridgeMod = await import("../../services/bridge");
+  const wsSpy = vi.spyOn(bridgeMod.bridge, "getActiveWorkspace").mockReturnValue({
+    id: "ws-mock",
+    kind: "local",
+    name: "root",
+    rootPath: "",
+    readOnly: false,
+  });
   const asyncResolve = vi
     .spyOn(bridgeMod, "resolveImageDisplaySrcAsync")
     .mockImplementation(async (src, docPath) => {
@@ -135,6 +142,7 @@ it("切换目录刷新同名图显示地址，正文仍为相对路径，分屏�
     expect(fragment.querySelector("img")?.getAttribute("src")).toBeNull();
     view.dom.remove();
   } finally {
+    wsSpy.mockRestore();
     asyncResolve.mockRestore();
     syncResolve.mockRestore();
   }

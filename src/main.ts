@@ -34,7 +34,6 @@ import {
   isMac,
   isWindows,
   resolveImageDisplaySrc,
-  resolveImageDisplaySrcAsync,
   wasSettingsLoadFailed,
   type SaveMode,
   type ReadFileResp,
@@ -163,6 +162,7 @@ import {
   openUpdateDialog,
 } from "./ui/updateDialog";
 import { initNativeFileDrop } from "./ui/nativeFileDrop";
+import { hydratePreviewImages } from "./ui/imageFallback";
 import { presentToast } from "./ui/projectShare";
 import { basename, dirname, isSamePath, resolveLocalPath } from "./ui/paths";
 import type { DocTab as BaseTab } from "./ui/types";
@@ -3406,17 +3406,12 @@ function syncSplitPane(markdown?: string): void {
     splitDiagrams = next;
     prev.replaceChildren(rendered.fragment);
     next.start();
-    // 为未缓存的工作区相对图片异步回填 blob URL
-    if (path) {
-      prev.querySelectorAll<HTMLImageElement>("img[data-raw-src]").forEach((img) => {
-        if (img.getAttribute("src")) return;
-        const raw = img.dataset.rawSrc || "";
-        if (!raw || /^(?:https?:|data:|blob:)/i.test(raw)) return;
-        void resolveImageDisplaySrcAsync(raw, path).then((resolved) => {
-          if (resolved && img.isConnected && prev.contains(img)) img.src = resolved;
-        });
-      });
-    }
+    // 为预览区图片绑定异步加载与失败占位提示
+    hydratePreviewImages(
+      prev,
+      path,
+      () => splitDiagrams === next && usesSplit() && usesSource() && getActiveTabId() === tabId,
+    );
   }
   if (getSettings().splitSyncScroll === false) return;
   const lines = showPreview

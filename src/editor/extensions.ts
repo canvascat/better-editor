@@ -33,6 +33,13 @@ import { lowlight } from "../services/codeHighlighter";
 import { resolveImageDisplaySrc, resolveImageDisplaySrcAsync } from "../services/bridge";
 import { decodeRawHtmlB64, isAllowedImage, renderRawHtmlPreview } from "../services/markdown";
 import { styleAsButton } from "../ui/domButton";
+import {
+  createImageFallbackElement,
+  diagnoseImageRef,
+  formatImageFallback,
+  updateImageFallbackElement,
+  type ImageFallbackInfo,
+} from "../ui/imageFallback";
 import { iconSvg } from "../utils/icons";
 import { pairAlignBlocks } from "../utils/htmlAlign";
 
@@ -1016,28 +1023,89 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
   },
 });
 
-/** 可拖拽缩放图片（支持本地相对路径解析 + 右下角拖动实时调宽） */
+/** 可拖拽缩放图片（支持本地相对路径解析 + 失败占位提示 + 右下角拖动实时调宽） */
 // 编辑器可能复用上篇文档的节点。只刷新显示地址，不把绝对路径写回正文。
-const imageSources = new WeakMap<HTMLImageElement, string>();
+interface EditorImageState {
+  src: string;
+  wrap?: HTMLElement;
+  fallback?: HTMLElement;
+  seq: number;
+}
+const imageStates = new WeakMap<HTMLImageElement, EditorImageState>();
+
+function ensureImageState(img: HTMLImageElement): EditorImageState {
+  let state = imageStates.get(img);
+  if (!state) {
+    state = { src: "", seq: 0 };
+    imageStates.set(img, state);
+  }
+  return state;
+}
+
+function setEditorImageBroken(state: EditorImageState, info: ImageFallbackInfo | null) {
+  if (state.wrap) state.wrap.classList.toggle("is-broken", Boolean(info));
+  if (!state.fallback) return;
+  if (!info) {
+    state.fallback.hidden = true;
+    return;
+  }
+  updateImageFallbackElement(state.fallback, info);
+  state.fallback.hidden = false;
+}
+
 function displayImage(img: HTMLImageElement, src: string, path: string | null) {
-  imageSources.set(img, src);
-  if (!isAllowedImage(src)) return img.removeAttribute("src");
+  const state = ensureImageState(img);
+  const mySeq = ++state.seq;
+  state.src = src;
+  setEditorImageBroken(state, null);
+  img.onload = null;
+  img.onerror = null;
+
+  if (!isAllowedImage(src)) {
+    img.removeAttribute("src");
+    return;
+  }
+
+  const diag = diagnoseImageRef(src, path);
+  if (diag.mode === "unavailable") {
+    img.removeAttribute("src");
+    setEditorImageBroken(state, formatImageFallback(diag.reason!, src));
+    return;
+  }
+
+  const failReason = diag.mode === "workspace" ? "not-found" : "load-error";
+  const bindLoadHandlers = () => {
+    img.onload = () => {
+      if (state.seq === mySeq) setEditorImageBroken(state, null);
+    };
+    img.onerror = () => {
+      if (state.seq === mySeq) setEditorImageBroken(state, formatImageFallback(failReason, src));
+    };
+  };
+
   const url = resolveImageDisplaySrc(src, path);
   if (url) {
+    bindLoadHandlers();
     if (url !== img.getAttribute("src")) img.src = url;
     return;
   }
+
   img.removeAttribute("src");
   void resolveImageDisplaySrcAsync(src, path).then((resolved) => {
-    if (!resolved || !img.isConnected || imageSources.get(img) !== src) return;
+    if (!img.isConnected || state.seq !== mySeq) return;
+    if (!resolved) {
+      setEditorImageBroken(state, formatImageFallback("not-found", src));
+      return;
+    }
+    bindLoadHandlers();
     if (resolved !== img.getAttribute("src")) img.src = resolved;
   });
 }
 
 export function refreshEditorImages(root: HTMLElement, path: string | null) {
   root.querySelectorAll("img").forEach((img) => {
-    const src = imageSources.get(img);
-    if (src) displayImage(img, src, path);
+    const state = imageStates.get(img);
+    if (state?.src) displayImage(img, state.src, path);
   });
 }
 
@@ -1092,6 +1160,9 @@ export const ResizableImage = Image.extend<ImageOptions & { getDocPath?: () => s
       wrap.contentEditable = "false";
 
       const img = document.createElement("img");
+      const fallback = createImageFallbackElement();
+      imageStates.set(img, { src: "", wrap, fallback, seq: 0 });
+
       const applySrc = (n: typeof node) => {
         const rawSrc = String(n.attrs.src || "");
         const docPath = this.options.getDocPath?.() ?? null;
@@ -1100,7 +1171,6 @@ export const ResizableImage = Image.extend<ImageOptions & { getDocPath?: () => s
         if (n.attrs.width) img.style.width = `${parseInt(String(n.attrs.width), 10)}px`;
         else img.style.width = "";
       };
-      applySrc(node);
 
       const handle = document.createElement("span");
       handle.className = "img-resize-handle";
@@ -1134,7 +1204,8 @@ export const ResizableImage = Image.extend<ImageOptions & { getDocPath?: () => s
         window.addEventListener("mouseup", onUp);
       });
 
-      wrap.append(img, handle);
+      wrap.append(img, fallback, handle);
+      applySrc(node);
 
       return {
         dom: wrap,
