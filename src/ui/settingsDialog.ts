@@ -39,6 +39,8 @@ export interface SettingsDialogDeps {
   patchSettings?: (patch: Partial<AppSettings>) => void;
   onAutoSaveChange: () => void;
   onSoftLineBreaksChange?: (on: boolean) => void;
+  onEnableMdxChange?: (on: boolean) => void;
+  onOpenMdxExample?: () => void;
   onFocusModeChange?: (on: boolean) => void;
   onTypewriterModeChange?: (on: boolean) => void;
   onRestoreSessionChange: (on: boolean) => void;
@@ -101,6 +103,15 @@ export function syncSoftLineBreaksControls(on: boolean): void {
 
 export function setSoftLineBreaks(on: boolean): void {
   d().onSoftLineBreaksChange?.(on);
+}
+
+export function setEnableMdx(on: boolean): void {
+  d().onEnableMdxChange?.(on);
+}
+
+export function openMdxExample(): void {
+  closeSettingsDialog();
+  d().onOpenMdxExample?.();
 }
 
 export function handleFocusModeChange(on: boolean): void {

@@ -3,7 +3,7 @@ import { createBlueEditor } from "../createEditor";
 import { insertMdxComponent, insertMdxSource, type MdxComponentId } from "../mdxInsert";
 import { SlashMenuController } from "../slash";
 import { applyCnTypographyToEditor } from "../../services/typography";
-import { WELCOME_MD } from "../../ui/welcome";
+import { WELCOME_MD, WELCOME_MDX } from "../../ui/welcome";
 
 let cleanup: Array<() => void> = [];
 
@@ -200,9 +200,14 @@ describe("MDX 编辑器节点与组件区域", () => {
     expect(out).toContain("含 GitHub 的<Badge>test中文</Badge>正文。");
   });
 
-  it("欢迎体验文档以 mdx 模式挂载后正确渲染 L2 内置组件并保留原有元素与无损回写", () => {
+  it("欢迎体验文档保持纯 Markdown，独立 MDX 示例文档正确渲染 L2 内置组件并无损回写", () => {
+    const mdEnv = mountEditor(false);
+    mdEnv.blueEd.setMarkdown(WELCOME_MD);
+    expect(mdEnv.host.querySelector(".mdx-block")).toBeNull();
+    expect(mdEnv.host.querySelector(".mdx-inline")).toBeNull();
+
     const { blueEd, host } = mountEditor(true);
-    blueEd.setMarkdown(WELCOME_MD);
+    blueEd.setMarkdown(WELCOME_MDX);
 
     const blocks = [...host.querySelectorAll<HTMLElement>(".mdx-block")];
     expect(blocks.map((el) => el.dataset.kind)).toEqual([
@@ -214,6 +219,8 @@ describe("MDX 编辑器节点与组件区域", () => {
       "jsx-block",
       "jsx-self",
       "jsx-block",
+      "jsx-open",
+      "jsx-close",
     ]);
 
     // L2 行内组件与静态表达式解析
@@ -236,25 +243,18 @@ describe("MDX 编辑器节点与组件区域", () => {
     expect(tabPanels[0].hidden).toBe(true);
     expect(tabPanels[1].hidden).toBe(false);
 
-    // L2 Card 与 Details
+    // L2 Card、Details 与 Steps
     expect(host.querySelector(".mdx-ui-card-title")?.textContent).toBe("内置组件卡片");
     expect(host.querySelector("details.mdx-ui-details > summary")?.textContent).toBe(
       "点击展开折叠面板",
     );
-
-    // 原有公式、任务清单、表格、代码块、Callout 均正常渲染
-    expect(host.querySelector(".math-inline")).not.toBeNull();
-    expect(host.querySelector(".math-block")).not.toBeNull();
-    expect(host.querySelector('ul[data-type="taskList"]')).not.toBeNull();
-    expect(host.querySelector("table")).not.toBeNull();
-    expect(host.querySelector("pre code")).not.toBeNull();
-    expect(host.querySelector(".callout-box")).not.toBeNull();
+    expect(host.querySelector(".mdx-ui-steps-head")?.textContent).toBe("三步上手 MDX 写作");
 
     // 序列化回写完整保留关键 MDX 结构
     const saved = blueEd.getMarkdown();
-    expect(saved).toContain("tags: [Markdown, MDX, 写作]");
+    expect(saved).toContain("tags: [MDX, 组件, 示例]");
     expect(saved).toContain(
-      'import { Callout, Tabs, Tab, Card, Details, Badge, Kbd } from "./components";',
+      'import { Callout, Tabs, Tab, Card, Details, Steps, Badge, Kbd } from "./components";',
     );
     expect(saved).toContain('export const mode = "MDX L2";');
     expect(saved).toContain(
@@ -268,6 +268,8 @@ describe("MDX 编辑器节点与组件区域", () => {
     expect(saved).toContain('  <Tab title="本地写作">');
     expect(saved).toContain('<Card title="内置组件卡片"');
     expect(saved).toContain('<Details title="点击展开折叠面板">');
+    expect(saved).toContain('<Steps title="三步上手 MDX 写作">');
+    expect(saved).toContain("</Steps>");
   });
 
   it("修改顶部 export const 后正文静态表达式实时联动更新且保存仍保留原表达式", () => {

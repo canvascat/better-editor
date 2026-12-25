@@ -596,7 +596,11 @@ export function parseBuiltinRegionStyle(openTagRaw: string): BuiltinRegionStyle 
     };
   }
 
-  if (isBuiltinSteps(openTagRaw)) return { kind: "steps", title: "步骤" };
+  if (isBuiltinSteps(openTagRaw)) {
+    const props = parseJsxProps(openTagRaw);
+    const title = getStringProp(props, ["title", "label", "name"]) || "步骤";
+    return { kind: "steps", title };
+  }
 
   const details = parseBuiltinDetails(openTagRaw);
   if (details) return { kind: "details", summary: details.summary, open: details.open };

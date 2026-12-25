@@ -10,6 +10,7 @@ import {
 import * as updater from "@/services/updater";
 import { flushReactUpdate } from "@/ui/reactMount";
 import { initSkinEngine } from "@/ui/skinEngine";
+import { collectCommands, initFindAndCmd } from "@/ui/findAndCmd";
 import { initUpdateDialog } from "@/ui/updateDialog";
 import { unmountAppDialogs } from "../mountAppDialogs";
 
@@ -44,6 +45,10 @@ function setupSettings() {
   );
   const onFocusModeChange = vi.fn((on: boolean) => viewStore.setState({ focusMode: on }));
   const onTypewriterModeChange = vi.fn((on: boolean) => viewStore.setState({ typewriterMode: on }));
+  const onEnableMdxChange = vi.fn((on: boolean) =>
+    settingsStore.setState((s) => ({ settings: { ...s.settings, enableMdx: on } })),
+  );
+  const onOpenMdxExample = vi.fn();
 
   initSkinEngine({
     getSettings: () => settingsStore.getState().settings,
@@ -56,6 +61,8 @@ function setupSettings() {
     patchSettings: (patch) =>
       settingsStore.setState((s) => ({ settings: { ...s.settings, ...patch } })),
     onAutoSaveChange: vi.fn(),
+    onEnableMdxChange,
+    onOpenMdxExample,
     onFocusModeChange,
     onTypewriterModeChange,
     onRestoreSessionChange: vi.fn(),
@@ -92,6 +99,8 @@ function setupSettings() {
     applyEditorWidth,
     onFocusModeChange,
     onTypewriterModeChange,
+    onEnableMdxChange,
+    onOpenMdxExample,
   };
 }
 
@@ -527,5 +536,94 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
       resetAllBtn.click();
     });
     expect(settingsStore.getState().settings.customShortcuts).toEqual({});
+  });
+
+  it("支持在设置中开关 MDX 组件支持、搜索命中并打开独立示例文档", async () => {
+    const { onEnableMdxChange, onOpenMdxExample } = setupSettings();
+    await openSettingsDialog("writing");
+
+    const toggle = document.getElementById("set-enable-mdx") as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(onEnableMdxChange).toHaveBeenCalledWith(false);
+
+    // 搜索 "mdx" 能命中该设置项
+    const search = document.getElementById("set-search") as HTMLInputElement;
+    const setInput = (el: HTMLInputElement, value: string) => {
+      // oxlint-disable-next-line typescript/unbound-method
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    flushReactUpdate(() => {
+      setInput(search, "mdx");
+    });
+    expect(document.body.textContent).toContain("启用 MDX 组件支持");
+
+    // 清空搜索后点击「打开示例」关闭设置并触发回调
+    flushReactUpdate(() => {
+      setInput(search, "");
+    });
+    const openBtn = document.getElementById("btn-open-mdx-example") as HTMLButtonElement;
+    openBtn.click();
+    expect(hasOpenModalDialog()).toBe(false);
+    expect(onOpenMdxExample).toHaveBeenCalledOnce();
+  });
+
+  it("命令面板在 MDX 激活时展示插入命令，未激活时仅保留开关与示例命令", () => {
+    const openMdxExample = vi.fn();
+    let mdxActive = true;
+    initFindAndCmd({
+      getEditorHost: () =>
+        ({
+          editor: { state: { doc: {}, selection: { eq: () => true } } },
+          getHeadings: () => [],
+          scrollToPos: vi.fn(),
+          showFindMatch: vi.fn(),
+        }) as never,
+      isSourceMode: () => false,
+      isLargeFile: () => false,
+      isMdxActive: () => mdxActive,
+      openMdxExample,
+      getSettings: () => settingsStore.getState().settings,
+      showToast: vi.fn(),
+      toggleSidebar: vi.fn(),
+      switchSidebarPane: vi.fn(),
+      toggleSplitPane: vi.fn(),
+      toggleSourceMode: vi.fn(),
+      toggleImmersive: vi.fn(),
+      togglePeek: vi.fn(),
+      setImmersiveWing: vi.fn(),
+      resetSplitRatio: vi.fn(),
+      setFocusMode: vi.fn(),
+      isFocusMode: () => false,
+      setTypewriterMode: vi.fn(),
+      isTypewriterMode: () => false,
+      stepEditorFontSize: vi.fn(),
+      resetEditorFontSize: vi.fn(),
+      toggleEditorFullWidth: vi.fn(),
+      resetSidebarAndEditorWidths: vi.fn(),
+      runCnTypography: vi.fn(),
+      copySelectionAsMarkdown: vi.fn(async () => {}),
+      openFileByPath: vi.fn(async () => {}),
+      pickFolder: vi.fn(async () => {}),
+    });
+
+    let titles = collectCommands().map((c) => c.title);
+    expect(titles).toContain("启用 / 关闭 MDX 组件支持");
+    expect(titles).toContain("打开 MDX 示例文档");
+    expect(titles.some((t) => t.startsWith("插入 MDX 选项卡"))).toBe(true);
+
+    collectCommands()
+      .find((c) => c.title === "打开 MDX 示例文档")
+      ?.run();
+    expect(openMdxExample).toHaveBeenCalledOnce();
+
+    mdxActive = false;
+    titles = collectCommands().map((c) => c.title);
+    expect(titles).toContain("启用 / 关闭 MDX 组件支持");
+    expect(titles).toContain("打开 MDX 示例文档");
+    expect(titles.some((t) => t.startsWith("插入 MDX 选项卡"))).toBe(false);
   });
 });

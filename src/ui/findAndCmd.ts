@@ -36,6 +36,7 @@ import {
 import {
   openSettingsDialog,
   setAutoSave,
+  setEnableMdx,
   setReadingTime,
   setSoftLineBreaks,
 } from "./settingsDialog";
@@ -65,6 +66,7 @@ export interface FindCmdDeps {
   getActiveSourceInput?: () => HTMLTextAreaElement | null;
   getActiveTabId?: () => string;
   isMdxActive?: () => boolean;
+  openMdxExample?: () => void;
   isSourceMode: () => boolean;
   getEditorHost: () => {
     editor: Editor;
@@ -583,6 +585,19 @@ export function collectCommands(): CmdEntry[] {
           ? "标准 Markdown · 软换行 · 点击开启"
           : "Typora · 软换行 · 点击关闭",
       run: () => setSoftLineBreaks(d().getSettings().softLineBreaks === false),
+    },
+    {
+      title: "启用 / 关闭 MDX 组件支持",
+      sub:
+        settings.enableMdx === false
+          ? "已关闭 · 点击开启 .mdx 组件渲染与快捷插入"
+          : "已开启 · 点击关闭，按普通 Markdown 打开 .mdx",
+      run: () => setEnableMdx(d().getSettings().enableMdx === false),
+    },
+    {
+      title: "打开 MDX 示例文档",
+      sub: "在新标签页打开独立的 MDX 组件与语法示例",
+      run: () => d().openMdxExample?.(),
     },
     {
       title: "自动保存",
