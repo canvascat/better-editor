@@ -821,6 +821,21 @@ function bindStage() {
   for (const pane of [richScroll, $("split-preview")]) {
     pane.addEventListener("blue-diagram-layout", splitScroll.invalidate);
   }
+  $("split-preview").addEventListener("click", (e) => {
+    const btn = (e.target as Element | null)?.closest?.(".mdx-ui-tab-btn");
+    if (!(btn instanceof HTMLButtonElement)) return;
+    const tabs = btn.closest(".mdx-ui-tabs");
+    if (!tabs) return;
+    const nextIdx = btn.dataset.tabIndex;
+    tabs.querySelectorAll<HTMLButtonElement>(".mdx-ui-tab-btn").forEach((el) => {
+      const active = el.dataset.tabIndex === nextIdx;
+      el.classList.toggle("is-active", active);
+      el.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    tabs.querySelectorAll<HTMLElement>(".mdx-ui-tab-panel").forEach((panel) => {
+      panel.hidden = panel.dataset.tabIndex !== nextIdx;
+    });
+  });
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
     resetSplit();

@@ -490,6 +490,8 @@ export function createBlueEditor(opts: EditorHostOptions) {
       MdxBlock.configure({
         getTabId: opts.getTabId,
         getGeneration: () => documentGeneration,
+        getDocPath: opts.getDocPath,
+        getSoftLineBreaks: opts.getSoftLineBreaks,
         edits: rawHtmlEdits,
         onEditChange: opts.onChange,
       }),
