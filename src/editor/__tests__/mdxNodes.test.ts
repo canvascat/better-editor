@@ -297,4 +297,40 @@ describe("MDX 编辑器节点与组件区域", () => {
     expect(host.querySelector(".mdx-inline.is-resolved")?.textContent).toBe("新值");
     expect(blueEd.getMarkdown()).toBe('export const mode = "新值";\n\n当前模式：{mode}\n');
   });
+
+  it("MdxBlock 进入源码编辑时移除 contenteditable 并保持焦点，退出后恢复", () => {
+    const { blueEd, host } = mountEditor(true);
+    const mdx = '<Card title="标题">\n  内容\n</Card>\n';
+    blueEd.setMarkdown(mdx);
+
+    const block = host.querySelector<HTMLElement>(".mdx-block")!;
+    expect(block.getAttribute("contenteditable")).toBe("false");
+
+    // 1. 通过点击「编辑」按钮进入
+    block.querySelector<HTMLButtonElement>(".mdx-edit-btn")!.click();
+    const textarea1 = block.querySelector<HTMLTextAreaElement>("textarea.mdx-source")!;
+    expect(block.classList.contains("is-editing")).toBe(true);
+    expect(block.hasAttribute("contenteditable")).toBe(false);
+    expect(document.activeElement).toBe(textarea1);
+    expect(textarea1.selectionStart).toBe(textarea1.value.length);
+    expect(textarea1.selectionEnd).toBe(textarea1.value.length);
+
+    // 取消后恢复 contenteditable="false"
+    block.querySelector<HTMLButtonElement>(".mdx-cancel")!.click();
+    expect(block.classList.contains("is-editing")).toBe(false);
+    expect(block.getAttribute("contenteditable")).toBe("false");
+
+    // 2. 通过双击预览区进入
+    const preview = block.querySelector<HTMLElement>(".mdx-block-preview")!;
+    preview.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    const textarea2 = block.querySelector<HTMLTextAreaElement>("textarea.mdx-source")!;
+    expect(block.classList.contains("is-editing")).toBe(true);
+    expect(block.hasAttribute("contenteditable")).toBe(false);
+    expect(document.activeElement).toBe(textarea2);
+
+    // 保存后恢复 contenteditable="false"
+    block.querySelector<HTMLButtonElement>(".mdx-save")!.click();
+    expect(block.classList.contains("is-editing")).toBe(false);
+    expect(block.getAttribute("contenteditable")).toBe("false");
+  });
 });

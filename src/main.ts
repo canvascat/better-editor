@@ -3830,7 +3830,7 @@ function bindEvents(): void {
     (e) => {
       if (
         !(e.target instanceof HTMLTextAreaElement) ||
-        !e.target.matches(".raw-html-source") ||
+        !e.target.matches(".raw-html-source, .mdx-source") ||
         !(e.ctrlKey || e.metaKey) ||
         e.altKey ||
         composing ||
