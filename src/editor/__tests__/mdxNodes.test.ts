@@ -521,4 +521,22 @@ describe("MDX 编辑器节点与组件区域", () => {
     expect(css).toMatch(/\.ProseMirror\s+\.blue-mdx-callout-body\s*\{[^}]*border-radius:\s*0;/);
     expect(css).toMatch(/\.ProseMirror\s+\.blue-mdx-card-body\s*\{[^}]*border-radius:\s*0;/);
   });
+
+  it("销毁编辑器时清理失焦延迟定时器，避免环境卸载后抛出异常", () => {
+    vi.useFakeTimers();
+    try {
+      const { blueEd } = mountEditor(true);
+      const bubbleBar = document.querySelector<HTMLElement>("body > div:last-of-type")!;
+      const containsSpy = vi.spyOn(bubbleBar, "contains");
+
+      blueEd.editor.view.dom.dispatchEvent(new FocusEvent("blur"));
+      blueEd.destroy();
+      cleanup = [];
+
+      expect(() => vi.advanceTimersByTime(200)).not.toThrow();
+      expect(containsSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
