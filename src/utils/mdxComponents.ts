@@ -1,6 +1,6 @@
 // MDX L2 通用内置组件与静态属性解析层（不绑定特定框架、零第三方依赖、绝不执行任意 JS）
 
-import { findBalancedBraceEnd, findJsxTagEnd } from "./mdx";
+import { findBalancedBraceEnd, findJsxTagEnd, skipBacktickSpan } from "./mdx";
 import type { QrEccLevel } from "./qrcode";
 
 export type BuiltinCalloutTone = "note" | "tip" | "warning" | "important" | "danger";
@@ -401,6 +401,10 @@ function unwrapAtomicJsx(raw: string): {
   let i = open.end + 1;
   const len = trimmed.length;
   while (i < len) {
+    if (trimmed[i] === "`") {
+      i = skipBacktickSpan(trimmed, i);
+      continue;
+    }
     if (trimmed[i] === "{") {
       const end = findBalancedBraceEnd(trimmed, i, true);
       i = end >= 0 ? end + 1 : i + 1;

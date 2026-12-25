@@ -62,6 +62,13 @@ describe("MDX L2 静态属性与内置组件解析", () => {
       body: "注意内容",
     });
     expect(
+      parseBuiltinCallout('<Callout type="tip" title="含代码">外层 `<Callout>` 标签</Callout>'),
+    ).toEqual({
+      tone: "tip",
+      title: "含代码",
+      body: "外层 `<Callout>` 标签",
+    });
+    expect(
       parseBuiltinCard('<Card title="安全链接" href="javascript:alert(1)" />', "jsx-self"),
     ).toEqual({
       title: "安全链接",
