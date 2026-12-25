@@ -1,5 +1,12 @@
 // MDX L1 纯词法扫描、结构配对、摘要提取与安全预览工具（零第三方依赖、线性复杂度）
 
+import {
+  parseBuiltinCallout,
+  parseBuiltinCard,
+  parseBuiltinDetails,
+  parseBuiltinTabs,
+} from "./mdxComponents";
+
 export type MdxBlockKind =
   | "frontmatter"
   | "esm"
@@ -837,9 +844,27 @@ function stripJsxMarkup(input: string): string {
     .trim();
 }
 
-/** 提取 MDX 块在导出/发布/纯文本统计中的可读文字（元信息与标签返回空串） */
+/** 提取 MDX 块在导出/发布/纯文本统计中的可读文字（元信息与未知标签返回空串） */
 export function extractMdxReadableText(kind: MdxBlockKind, raw: string): string {
+  if (kind === "jsx-self") {
+    const card = parseBuiltinCard(raw, "jsx-self");
+    if (card) return [card.title, card.description].filter(Boolean).join(" — ");
+    return "";
+  }
   if (kind !== "jsx-block") return "";
+  const tabs = parseBuiltinTabs(raw);
+  if (tabs) {
+    return tabs.tabs
+      .map((t) => `${t.title}: ${stripJsxMarkup(t.body)}`.replace(/:\s*$/, ""))
+      .filter(Boolean)
+      .join(" ");
+  }
+  const card = parseBuiltinCard(raw, "jsx-block");
+  if (card) {
+    return [card.title, card.description, stripJsxMarkup(card.body ?? "")]
+      .filter(Boolean)
+      .join(" ");
+  }
   return stripJsxMarkup(raw);
 }
 
@@ -849,8 +874,69 @@ export function extractMdxInlineReadableText(kind: MdxInlineKind, raw: string): 
   return stripJsxMarkup(raw);
 }
 
-/** 生成完全转义的安全 MDX 预览 HTML（用于分屏预览，绝不插入未消毒原始 HTML） */
-export function renderMdxPreviewHtml(kind: MdxBlockKind, raw: string): string {
+/** 生成完全转义的安全 MDX 预览 HTML（支持 L2 内置组件渲染，未知组件回退 L1 摘要卡片） */
+export function renderMdxPreviewHtml(
+  kind: MdxBlockKind,
+  raw: string,
+  renderBody?: (markdownBody: string) => string,
+): string {
+  const safeBody = (md: string) =>
+    md.trim() ? (renderBody ? renderBody(md) : `<p>${escapeHtml(md)}</p>`) : "";
+
+  if (kind === "jsx-block") {
+    const tabs = parseBuiltinTabs(raw);
+    if (tabs) {
+      const buttons = tabs.tabs
+        .map((tab, idx) => {
+          const active = idx === tabs.defaultIndex;
+          return `<button type="button" class="mdx-ui-tab-btn${active ? " is-active" : ""}" role="tab" aria-selected="${active ? "true" : "false"}" data-tab-index="${idx}">${escapeHtml(tab.title)}</button>`;
+        })
+        .join("");
+      const panels = tabs.tabs
+        .map((tab, idx) => {
+          const active = idx === tabs.defaultIndex;
+          return `<div class="mdx-ui-tab-panel" role="tabpanel" data-tab-index="${idx}"${active ? "" : " hidden"}>${safeBody(tab.body)}</div>`;
+        })
+        .join("");
+      return `<div class="mdx-ui-tabs" data-component="Tabs"><div class="mdx-ui-tabs-bar" role="tablist">${buttons}</div><div class="mdx-ui-tabs-body">${panels}</div></div>`;
+    }
+
+    const callout = parseBuiltinCallout(raw);
+    if (callout && callout.body !== undefined) {
+      return `<div class="mdx-ui-callout callout-box" data-tone="${escapeHtml(callout.tone)}" data-kind="${escapeHtml(callout.tone === "danger" ? "warning" : callout.tone)}"><div class="callout-head">${escapeHtml(callout.title)}</div><div class="mdx-ui-body">${safeBody(callout.body)}</div></div>`;
+    }
+
+    const details = parseBuiltinDetails(raw);
+    if (details && details.body !== undefined) {
+      return `<details class="mdx-ui-details"${details.open ? " open" : ""}><summary>${escapeHtml(details.summary)}</summary><div class="mdx-ui-details-body">${safeBody(details.body)}</div></details>`;
+    }
+
+    const card = parseBuiltinCard(raw, "jsx-block");
+    if (card) {
+      const titleHtml = card.href
+        ? `<a class="mdx-ui-card-link" href="${escapeHtml(card.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(card.title)}</a>`
+        : escapeHtml(card.title);
+      const descHtml = card.description
+        ? `<div class="mdx-ui-card-desc">${escapeHtml(card.description)}</div>`
+        : "";
+      const bodyHtml = card.body ? `<div class="mdx-ui-body">${safeBody(card.body)}</div>` : "";
+      return `<div class="mdx-ui-card"><div class="mdx-ui-card-title">${titleHtml}</div>${descHtml}${bodyHtml}</div>`;
+    }
+  }
+
+  if (kind === "jsx-self") {
+    const card = parseBuiltinCard(raw, "jsx-self");
+    if (card) {
+      const titleHtml = card.href
+        ? `<a class="mdx-ui-card-link" href="${escapeHtml(card.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(card.title)}</a>`
+        : escapeHtml(card.title);
+      const descHtml = card.description
+        ? `<div class="mdx-ui-card-desc">${escapeHtml(card.description)}</div>`
+        : "";
+      return `<div class="mdx-ui-card"><div class="mdx-ui-card-title">${titleHtml}</div>${descHtml}</div>`;
+    }
+  }
+
   const summary = parseMdxBlockSummary(kind, raw);
   const badge = escapeHtml(summary.badge);
   const title = escapeHtml(summary.title);

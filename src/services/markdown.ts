@@ -26,6 +26,12 @@ import {
   type MdxBlockKind,
   type MdxInlineKind,
 } from "../utils/mdx";
+import {
+  collectStaticMdxVars,
+  parseBuiltinInline,
+  parseBuiltinRegionStyle,
+  resolveStaticExpression,
+} from "../utils/mdxComponents";
 import { highlightCodeBlocks } from "./codeHighlighter";
 
 // Markdown 图片保留文件 URL，只有显示时才按本地路径读取。原始 HTML 仍用原来的白名单。
@@ -1462,6 +1468,54 @@ interface CleanOptions {
   highlightCode?: boolean;
   mdx?: boolean;
   mdxMode?: "clean" | "preview";
+  mdxDepth?: number;
+}
+
+const MAX_MDX_BODY_DEPTH = 2;
+
+/** 安全渲染内置 MDX 组件面板内的 Markdown 正文（递归限深，保留公式/高亮/任务清单与消毒） */
+export function renderMdxBodyHtml(
+  markdownBody: string,
+  opts: {
+    resolveImgSrc?: (src: string) => string;
+    softLineBreaks?: boolean;
+    depth?: number;
+  } = {},
+): string {
+  const depth = opts.depth ?? 0;
+  if (!markdownBody.trim()) return "";
+  if (depth >= MAX_MDX_BODY_DEPTH) {
+    const p = document.createElement("p");
+    p.textContent = markdownBody;
+    return p.outerHTML;
+  }
+  const frag = cleanTemplate(markdownBody, {
+    resolveImgSrc: opts.resolveImgSrc,
+    renderMath: true,
+    softLineBreaks: opts.softLineBreaks,
+    upgradeTasks: true,
+    highlightCode: true,
+    mdx: true,
+    mdxMode: "preview",
+    mdxDepth: depth + 1,
+  }).content;
+  frag.querySelectorAll('[data-type="math-block"]').forEach((el) => el.classList.add("math-block"));
+  frag
+    .querySelectorAll('[data-type="math-inline"]')
+    .forEach((el) => el.classList.add("math-inline"));
+  frag.querySelectorAll("img[src]").forEach((img) => {
+    const src = img.getAttribute("src")!;
+    if (!isAllowedImage(src)) img.remove();
+    else if (opts.resolveImgSrc) {
+      img.setAttribute("data-raw-src", src);
+      const resolved = opts.resolveImgSrc(src);
+      if (resolved) img.setAttribute("src", resolved);
+      else img.removeAttribute("src");
+    }
+  });
+  const box = document.createElement("div");
+  box.append(frag);
+  return box.innerHTML;
 }
 
 /** 渲染纯净语义 HTML（供多平台发布/分屏预览/导出 HTML 共用） */
@@ -1616,7 +1670,7 @@ function decorateTaskLists(root: ParentNode): void {
   });
 }
 
-// 配对 MDX 组件区域（<Comp>\n\nMarkdown 正文\n\n</Comp>），仅在分屏预览模式下把中间内容包进带组件头的容器
+// 配对 MDX 组件区域（<Comp>\n\nMarkdown 正文\n\n</Comp>），分屏预览中对内置组件直接渲染真实外观
 function applyMdxRegions(root: ParentNode): void {
   const doc = root.ownerDocument!;
   const nodes = [...root.childNodes];
@@ -1636,32 +1690,92 @@ function applyMdxRegions(root: ParentNode): void {
     const closeEl = nodes[close] as Element;
     const parent = openEl.parentNode;
     if (!parent || closeEl.parentNode !== parent) continue;
-    const wrap = doc.createElement("div");
-    wrap.className = "mdx-preview-region";
-    wrap.setAttribute("data-component", component);
     const openEntry = entries[open];
-    if (openEntry) {
-      const summary = parseMdxBlockSummary(openEntry.kind, openEntry.raw);
+    const builtin = openEntry ? parseBuiltinRegionStyle(openEntry.raw) : null;
+    let wrap: HTMLElement;
+
+    if (builtin?.kind === "callout") {
+      wrap = doc.createElement("div");
+      wrap.className = "mdx-ui-callout callout-box";
+      wrap.setAttribute("data-tone", builtin.tone);
+      wrap.setAttribute("data-kind", builtin.tone === "danger" ? "warning" : builtin.tone);
+      wrap.setAttribute("data-component", component);
       const head = doc.createElement("div");
-      head.className = "mdx-preview-region-head";
-      const badge = doc.createElement("span");
-      badge.className = "mdx-preview-badge";
-      badge.textContent = summary.badge;
-      head.append(badge);
-      if (summary.title && summary.title !== "组件开始") {
-        const title = doc.createElement("span");
-        title.className = "mdx-preview-title";
-        title.textContent = summary.title;
-        head.append(title);
-      }
+      head.className = "callout-head";
+      head.textContent = builtin.title;
       wrap.append(head);
+    } else if (builtin?.kind === "card") {
+      wrap = doc.createElement("div");
+      wrap.className = "mdx-ui-card";
+      wrap.setAttribute("data-component", component);
+      const title = doc.createElement("div");
+      title.className = "mdx-ui-card-title";
+      if (builtin.href) {
+        const link = doc.createElement("a");
+        link.className = "mdx-ui-card-link";
+        link.href = builtin.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = builtin.title;
+        title.append(link);
+      } else {
+        title.textContent = builtin.title;
+      }
+      wrap.append(title);
+      if (builtin.description) {
+        const desc = doc.createElement("div");
+        desc.className = "mdx-ui-card-desc";
+        desc.textContent = builtin.description;
+        wrap.append(desc);
+      }
+    } else if (builtin?.kind === "steps") {
+      wrap = doc.createElement("div");
+      wrap.className = "mdx-ui-steps";
+      wrap.setAttribute("data-component", component);
+    } else if (builtin?.kind === "details") {
+      const details = doc.createElement("details");
+      details.className = "mdx-ui-details";
+      details.setAttribute("data-component", component);
+      if (builtin.open) details.open = true;
+      const summary = doc.createElement("summary");
+      summary.textContent = builtin.summary;
+      details.append(summary);
+      wrap = details;
+    } else {
+      wrap = doc.createElement("div");
+      wrap.className = "mdx-preview-region";
+      wrap.setAttribute("data-component", component);
+      if (openEntry) {
+        const summary = parseMdxBlockSummary(openEntry.kind, openEntry.raw);
+        const head = doc.createElement("div");
+        head.className = "mdx-preview-region-head";
+        const badge = doc.createElement("span");
+        badge.className = "mdx-preview-badge";
+        badge.textContent = summary.badge;
+        head.append(badge);
+        if (summary.title && summary.title !== "组件开始") {
+          const title = doc.createElement("span");
+          title.className = "mdx-preview-title";
+          title.textContent = summary.title;
+          head.append(title);
+        }
+        wrap.append(head);
+      }
     }
+
     const children: Node[] = [];
     for (let node = openEl.nextSibling; node && node !== closeEl; node = node.nextSibling) {
       children.push(node);
     }
     parent.insertBefore(wrap, openEl);
-    for (const child of children) wrap.appendChild(child);
+    if (builtin?.kind === "details") {
+      const body = doc.createElement("div");
+      body.className = "mdx-ui-details-body";
+      for (const child of children) body.appendChild(child);
+      wrap.appendChild(body);
+    } else {
+      for (const child of children) wrap.appendChild(child);
+    }
     closeEl.remove();
     openEl.remove();
   }
@@ -1677,6 +1791,16 @@ function cleanTemplate(markdown: string, opts: CleanOptions, anchors?: PreviewAn
   if (mode !== "legacy") upgradeCallouts(tpl.content, false);
   applyAlignRegions(tpl.content);
   const isMdxPreview = opts.mdx && opts.mdxMode === "preview";
+  const staticVars = isMdxPreview
+    ? collectStaticMdxVars(
+        [...tpl.content.querySelectorAll('div[data-type="mdx-block"]')].map((el) => {
+          const kind = el.getAttribute("data-kind") || "";
+          const b64 = el.getAttribute("data-raw-b64");
+          const raw = b64 ? decodeRawHtmlB64(b64) : el.getAttribute("data-raw") || "";
+          return { kind, raw };
+        }),
+      )
+    : {};
   if (isMdxPreview) applyMdxRegions(tpl.content);
   const byElement = new Map<Element, PreviewAnchor>();
   if (anchors)
@@ -1692,7 +1816,13 @@ function cleanTemplate(markdown: string, opts: CleanOptions, anchors?: PreviewAn
       const anchor = byElement.get(el);
       if (isMdxPreview) {
         const frag = tpl.ownerDocument!.createElement("template");
-        frag.innerHTML = renderMdxPreviewHtml(kind, raw);
+        frag.innerHTML = renderMdxPreviewHtml(kind, raw, (body) =>
+          renderMdxBodyHtml(body, {
+            resolveImgSrc: opts.resolveImgSrc,
+            softLineBreaks: opts.softLineBreaks,
+            depth: (opts.mdxDepth ?? 0) + 1,
+          }),
+        );
         const visible = frag.content.firstElementChild;
         if (anchor && visible) {
           anchor.element = visible;
@@ -1715,6 +1845,37 @@ function cleanTemplate(markdown: string, opts: CleanOptions, anchors?: PreviewAn
       const b64 = el.getAttribute("data-raw-b64");
       const raw = b64 ? decodeRawHtmlB64(b64) : el.getAttribute("data-raw") || "";
       if (isMdxPreview) {
+        if (kind === "jsx") {
+          const builtin = parseBuiltinInline(raw);
+          if (builtin?.kind === "badge") {
+            const span = tpl.ownerDocument!.createElement("span");
+            span.className = "mdx-ui-badge";
+            span.setAttribute("data-tone", builtin.tone);
+            span.textContent = builtin.text;
+            span.title = raw;
+            el.replaceWith(span);
+            return;
+          }
+          if (builtin?.kind === "kbd") {
+            const kbd = tpl.ownerDocument!.createElement("kbd");
+            kbd.className = "mdx-ui-kbd";
+            kbd.textContent = builtin.text;
+            kbd.title = raw;
+            el.replaceWith(kbd);
+            return;
+          }
+        } else if (kind === "expression") {
+          const resolved = resolveStaticExpression(raw, staticVars);
+          if (resolved !== null) {
+            const span = tpl.ownerDocument!.createElement("span");
+            span.className = "mdx-inline is-resolved";
+            span.setAttribute("data-kind", kind);
+            span.textContent = resolved;
+            span.title = raw;
+            el.replaceWith(span);
+            return;
+          }
+        }
         const span = tpl.ownerDocument!.createElement("span");
         span.className = "mdx-inline";
         span.setAttribute("data-kind", kind);
