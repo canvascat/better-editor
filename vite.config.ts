@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin, lazyPlugins } from "vite-plus";
 import { VitePWA } from "vite-plugin-pwa";
-import { name as APP_NAME } from "./package.json";
+import { displayName as APP_NAME, name as APP_ID } from "./package.json";
 
 function resolveBase(): string {
   const raw = (process.env.VITE_BASE || process.env.BASE_PATH || "./").trim();
@@ -13,11 +13,12 @@ function resolveBase(): string {
   return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
 }
 
-/** index.html 与 public/boot.js 无法直接 import，这里把 package.json 的 name 注入为 %APP_NAME% */
+/** index.html 与 public/boot.js 无法直接 import，这里把 package.json 的展示名和标识注入为 %APP_NAME% / %APP_ID% */
 function injectAppName(): Plugin {
   return {
     name: "inject-app-name",
-    transformIndexHtml: (html: string) => html.replaceAll("%APP_NAME%", APP_NAME),
+    transformIndexHtml: (html: string) =>
+      html.replaceAll("%APP_NAME%", APP_NAME).replaceAll("%APP_ID%", APP_ID),
   };
 }
 

@@ -179,7 +179,7 @@ describe("mdx 词法扫描与辅助工具", () => {
       '<Card title="内嵌卡片" description="说明" />',
       "",
       "<QRCode",
-      '  value="https://github.com/canvascat/editor"',
+      '  value="https://github.com/canvascat/better-editor"',
       '  title="扫码"',
       "/>",
       "",

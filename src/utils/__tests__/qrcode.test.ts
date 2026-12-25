@@ -40,7 +40,7 @@ function verifyFinderPattern(modules: Uint8Array, size: number, startX: number, 
 describe("零依赖 QR Code 编码器与 1-bit PNG 生成器", () => {
   it("符合 ISO/IEC 18004 寻像图形、定时图形与固定暗模块不变量", () => {
     for (const [text, ecc] of [
-      ["https://github.com/canvascat/editor", "M"],
+      ["https://github.com/canvascat/better-editor", "M"],
       ["A".repeat(12), "L"],
       ["你好，世界！微信公众号二维码测试", "Q"],
       ["https://example.com/" + "path/".repeat(28), "H"],
@@ -104,7 +104,7 @@ describe("零依赖 QR Code 编码器与 1-bit PNG 生成器", () => {
   });
 
   it("生成合法的 1-bit 调色板 PNG（含签名、IHDR、PLTE、CRC-32 与 Adler-32 校验）", () => {
-    const matrix = encodeQrMatrix("https://github.com/canvascat/editor", "M")!;
+    const matrix = encodeQrMatrix("https://github.com/canvascat/better-editor", "M")!;
     const png = qrMatrixToPngBytes(matrix, { targetSize: 132, color: "#111827", bg: "#ffffff" });
 
     // PNG 签名
@@ -157,9 +157,9 @@ describe("零依赖 QR Code 编码器与 1-bit PNG 生成器", () => {
     expect(readU32BE(idatData!, idatData!.length - 4)).toBe(adler32(raw));
 
     // data URL 与缓存一致性
-    const dataUrl = encodeQrDataUrl("https://github.com/canvascat/editor", { size: 132 });
+    const dataUrl = encodeQrDataUrl("https://github.com/canvascat/better-editor", { size: 132 });
     expect(dataUrl?.startsWith("data:image/png;base64,")).toBe(true);
-    expect(encodeQrPng("https://github.com/canvascat/editor", { size: 132 })).toEqual(png);
+    expect(encodeQrPng("https://github.com/canvascat/better-editor", { size: 132 })).toEqual(png);
     expect(encodeQrDataUrl("a".repeat(600))).toBeNull();
   });
 });

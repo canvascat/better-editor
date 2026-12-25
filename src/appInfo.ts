@@ -1,4 +1,5 @@
-// 产品名称统一取自 package.json 的 name 字段，界面文案与本地存储键名都由它派生
-import { name } from "../package.json";
+// 产品展示名与技术标识统一取自 package.json（displayName 用于界面文案，name 用于存储键名等标识）
+import { displayName, name } from "../package.json";
 
-export const APP_NAME: string = name;
+export const APP_NAME: string = displayName;
+export const APP_ID: string = name;

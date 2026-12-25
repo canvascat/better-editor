@@ -1,4 +1,4 @@
-# editor 持续集成与 GitHub Pages 自动部署（Chromium PWA · Vite+ + pnpm）
+# better editor 持续集成与 GitHub Pages 自动部署（Chromium PWA · Vite+ + pnpm）
 name: 持续集成与部署
 
 on:
@@ -16,7 +16,7 @@ jobs:
     name: 测试与构建
     runs-on: ubuntu-latest
     concurrency:
-      group: blue-editor-verify-${{ github.ref }}
+      group: better-editor-verify-${{ github.ref }}
       cancel-in-progress: true
     steps:
       - name: 检出代码
@@ -39,7 +39,7 @@ jobs:
 
       - name: 验证子路径部署构建
         env:
-          VITE_BASE: /editor/
+          VITE_BASE: /better-editor/
         run: vp run build
 
   build-pages:

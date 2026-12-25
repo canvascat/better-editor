@@ -1706,7 +1706,7 @@ describe("MDX L1 解析、序列化与分屏预览", () => {
 
   it("分屏预览渲染 QRCode 卡片与紧凑模式，超长内容显示友好提示", () => {
     const mdx = [
-      '<QRCode value="https://github.com/canvascat/editor" title="源码" description="扫码打开" />',
+      '<QRCode value="https://github.com/canvascat/better-editor" title="源码" description="扫码打开" />',
       "",
       '<QRCode value="https://example.com" />',
       "",
