@@ -12,7 +12,7 @@
 - **界面克制**：保持「开卷」书页感与简洁设置中心，不轻易加低频开关或下拉框，不在页面暴露内部字段名或技术黑话。
 - **Git 提交规范**：提交信息统一使用 `:<gitmoji>: <type>(<scope>): <简体中文描述>` 格式（例如 `:sparkles: feat(pwa): 支持工作区文件夹权限恢复`、`:bug: fix(editor): 修复分屏预览图片异步加载`、`:memo: docs(agents): 更新协作与提交规范`）。每完成一个独立功能，或修好一个独立问题，并通过自动化校验后，立即创建对应 Git 提交，不必再等用户另行说「请提交」。一次提交只包含一个功能或一个修复。未获用户要求不主动 `git push`。
 - **分支与 PR 流程**：新功能与修复一律从 `dev` 切出独立分支，完成后先提 PR 合并到 `dev` 进行集成验收；确认可发版后再由 `dev` 合并到 `main` 触发正式发版与静态站点部署，不直接从功能分支向 `main` 提 PR。
-- **更新日志与 Release 格式**：`CHANGELOG.md` 与 Release 的标题和正文一律写普通用户一眼能看懂的大白话，不搞抽象、不堆程序员行话或生硬缩略词（直接说“文档保存不变形”“改名后图片不裂”）；Git Tag 统一用小写 `vX.Y.Z`（如 `v1.9.0`）轻量标签，不加后缀也不带空格；GitHub Release 标题必须统一为 `editor vX.Y.Z — 一句话中文核心摘要`（中文全角破折号 `—`，左右各留一个半角空格），严禁留成光秃秃的 `vX.Y.Z`；正文先列与 `CHANGELOG.md` 一致的大白话更新条目和 `Full Changelog` 链接，再附带 `### 更新与使用方式`（说明已安装 PWA 在应用内刷新更新、离线缓存特性及静态子路径部署说明）。
+- **更新日志与 Release 格式**：版本号以 `package.json` 的 `version` 为唯一事实来源，从 `v1.0.0` 起按标准语义化版本（`MAJOR.MINOR.PATCH`）独立递增；`CHANGELOG.md` 的每个版本节标题固定写为 `## vX.Y.Z (YYYY-MM-DD) — 一句话中文核心摘要`（中文全角破折号 `—`，左右各留一个半角空格），供 `.github/scripts/extract-release-notes.mjs` 自动抽取。`CHANGELOG.md` 与 Release 的标题和正文一律写普通用户一眼能看懂的大白话，不搞抽象、不堆程序员行话或生硬缩略词（直接说“文档保存不变形”“改名后图片不裂”）；Git Tag 统一用小写 `vX.Y.Z`（如 `v1.0.0`）轻量标签，不加后缀也不带空格；GitHub Release 标题必须统一为 `editor vX.Y.Z — 一句话中文核心摘要`，严禁留成光秃秃的 `vX.Y.Z`；正文先列与 `CHANGELOG.md` 一致的大白话更新条目和 `Full Changelog` 链接，再附带 `### 更新与使用方式`（说明已安装 PWA 在应用内刷新更新、离线缓存特性及静态子路径部署说明）。
 
 ## 二、工具链与常用命令（Vite+ + pnpm）
 - 安装依赖：`pnpm install`（或 `vp install`）
@@ -40,4 +40,8 @@
    - 安装为独立 PWA 窗口，断网刷新后仍可正常打开与编辑；
    - 打开本地文件夹 → 读写/新建/重命名文件与文件夹 → 粘贴图片 → 刷新页面后一键恢复授权；
    - 公众号/知乎复制、金句卡片、`.docx` / 单文件 HTML / Markdown 副本导出与 `window.print()` PDF 导出。
-6. **发版收尾**：先将 `dev` 合并到 `main`，经用户确认后升级 `package.json` 版本号并更新 `CHANGELOG.md`，提交推送并打小写 `vX.Y.Z` 轻量标签；按上方格式更新 GitHub Release 标题与正文，并确保静态托管站点更新到最新构建产物。
+6. **发版收尾**：
+   - 日常新功能与修复先合并到 `dev` 完成集成验收；
+   - 经用户确认发版后，在 `dev`（或临时发版分支）上升级 `package.json` 的 `version`、更新 `CHANGELOG.md`，运行 `node .github/scripts/extract-release-notes.mjs vX.Y.Z` 预检 Release 标题与正文，并跑通 `pnpm test`、`pnpm build`、`VITE_BASE=/editor/ pnpm build`，按 `:bookmark: chore(release): 发布 vX.Y.Z` 提交；
+   - 将 `dev` 合并到 `main` 并推送，触发 `.github/workflows/ci.yml` 自动校验并一次性部署最新 GitHub Pages 产物；
+   - 待 `main` 校验与部署通过后，在 `main` 最新提交上打小写轻量标签并推送（`git tag vX.Y.Z && git push origin vX.Y.Z`），由 `.github/workflows/release.yml` 自动校验标签/分支/版本号并创建或更新 GitHub Release。
