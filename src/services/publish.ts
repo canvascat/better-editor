@@ -53,9 +53,17 @@ import {
   type MdxBlockKind,
   type MdxInlineKind,
 } from "../utils/mdx";
+import {
+  collectStaticMdxVars,
+  parseBuiltinCallout,
+  parseBuiltinCard,
+  parseBuiltinDetails,
+  parseBuiltinInline,
+  parseBuiltinTabs,
+  resolveStaticExpression,
+} from "../utils/mdxComponents";
 import { DARK_HLJS_STYLES, highlightCodeBlocks, LIGHT_HLJS_STYLES } from "./codeHighlighter";
 import {
-  decodeRawHtmlB64,
   isAllowedImage,
   markdownToCleanHtml,
   markdownToEditorHtml,
@@ -95,6 +103,96 @@ const PUBLISH_LAYOUT: StyleRule[] = [
   { s: '.callout-box[data-kind="tip"] > .callout-head', c: "color:#3c7361" },
   { s: '.callout-box[data-kind="warning"] > .callout-head', c: "color:#89581b" },
   { s: '.callout-box[data-kind="important"] > .callout-head', c: "color:#74568c" },
+  // MDX L2 内置组件内联样式（纯十六进制色值，兼容微信公众号/知乎/掘金）
+  {
+    s: '.mdx-ui-callout[data-tone="note"]',
+    c: "background:#f4f7fa;border:1px solid #dbe4f0;border-radius:8px;padding:12px 14px;margin:14px 0",
+  },
+  {
+    s: '.mdx-ui-callout[data-tone="tip"]',
+    c: "background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px 14px;margin:14px 0",
+  },
+  {
+    s: '.mdx-ui-callout[data-tone="warning"]',
+    c: "background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 14px;margin:14px 0",
+  },
+  {
+    s: '.mdx-ui-callout[data-tone="important"]',
+    c: "background:#faf5ff;border:1px solid #e9d5ff;border-radius:8px;padding:12px 14px;margin:14px 0",
+  },
+  {
+    s: '.mdx-ui-callout[data-tone="danger"]',
+    c: "background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:12px 14px;margin:14px 0",
+  },
+  { s: '.mdx-ui-callout[data-tone="danger"] > .callout-head', c: "color:#b91c1c" },
+  {
+    s: ".mdx-ui-card",
+    c: "margin:14px 0;padding:12px 14px;border:1px solid #e2e8f0;border-radius:8px;background:#ffffff",
+  },
+  {
+    s: ".mdx-ui-card-title",
+    c: "font-size:15px;font-weight:700;color:#1e293b;line-height:1.45",
+  },
+  {
+    s: ".mdx-ui-card-desc",
+    c: "margin-top:4px;font-size:13.5px;color:#64748b;line-height:1.65",
+  },
+  {
+    s: ".mdx-ui-steps",
+    c: "margin:14px 0;padding-left:14px;border-left:2px solid #cbd5e1",
+  },
+  {
+    s: ".mdx-ui-tabs-static",
+    c: "margin:14px 0;border:1px solid #e2e8f0;border-radius:8px;background:#ffffff;overflow:hidden",
+  },
+  { s: ".mdx-ui-tab-section", c: "border-bottom:1px solid #e2e8f0" },
+  { s: ".mdx-ui-tab-section:last-child", c: "border-bottom:0" },
+  {
+    s: ".mdx-ui-tab-section-head",
+    c: "padding:7px 14px;background:#f8fafc;border-bottom:1px solid #eef2f7;font-size:13px;font-weight:600;color:#334155",
+  },
+  { s: ".mdx-ui-tab-section-body", c: "padding:10px 14px" },
+  {
+    s: ".mdx-ui-details-static",
+    c: "margin:14px 0;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;overflow:hidden",
+  },
+  {
+    s: ".mdx-ui-details-title",
+    c: "padding:8px 14px;border-bottom:1px solid #e2e8f0;font-size:14px;font-weight:600;color:#1e293b",
+  },
+  { s: ".mdx-ui-details-body", c: "padding:10px 14px;background:#ffffff" },
+  {
+    s: ".mdx-ui-body p, .mdx-ui-tab-section-body p, .mdx-ui-details-body p",
+    c: "margin:6px 0",
+  },
+  {
+    s: ".mdx-ui-badge",
+    c: "display:inline-block;padding:1px 7px;margin:0 2px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.45;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1",
+  },
+  {
+    s: '.mdx-ui-badge[data-tone="info"]',
+    c: "background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe",
+  },
+  {
+    s: '.mdx-ui-badge[data-tone="success"]',
+    c: "background:#f0fdf4;color:#15803d;border-color:#bbf7d0",
+  },
+  {
+    s: '.mdx-ui-badge[data-tone="warning"]',
+    c: "background:#fffbeb;color:#b45309;border-color:#fde68a",
+  },
+  {
+    s: '.mdx-ui-badge[data-tone="danger"]',
+    c: "background:#fef2f2;color:#b91c1c;border-color:#fecaca",
+  },
+  {
+    s: '.mdx-ui-badge[data-tone="purple"]',
+    c: "background:#faf5ff;color:#6d28d9;border-color:#e9d5ff",
+  },
+  {
+    s: ".mdx-ui-kbd",
+    c: "display:inline-block;padding:1px 6px;margin:0 2px;border:1px solid #cbd5e1;border-bottom-width:2px;border-radius:4px;background:#f8fafc;color:#1e293b;font-family:Consolas,Menlo,monospace;font-size:12.5px;line-height:1.4",
+  },
   { s: "p,li,blockquote,a", c: TEXT_LAYOUT },
   { s: "table", c: "border-collapse:collapse;width:100%;margin:0;font-size:14px" },
   { s: "th,td", c: "box-sizing:content-box;min-width:8em;overflow-wrap:anywhere" },
@@ -217,7 +315,12 @@ export function buildPlatformHtml(
   mdx = false,
 ): { html: string; plain: string; localImgCount: number; refCount: number } {
   const host = document.createElement("div");
-  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true, softLineBreaks, mdx });
+  host.innerHTML = markdownToCleanHtml(markdown, {
+    renderMath: true,
+    softLineBreaks,
+    mdx,
+    mdxMode: mdx ? "publish" : undefined,
+  });
 
   return formatPlatformHost(host, platform, themeKey);
 }
@@ -235,7 +338,12 @@ export function buildPlatformArticle(
   mdx = false,
 ): PlatformArticle | Promise<PlatformArticle> {
   const host = document.createElement("div");
-  host.innerHTML = markdownToCleanHtml(markdown, { renderMath: true, softLineBreaks, mdx });
+  host.innerHTML = markdownToCleanHtml(markdown, {
+    renderMath: true,
+    softLineBreaks,
+    mdx,
+    mdxMode: mdx ? "publish" : undefined,
+  });
   const blocks = findMermaidBlocks(host);
   if (!blocks.length) return formatPlatformHost(host, platform, themeKey);
   return platformDiagramImages(blocks, signal).then((generated) => {
@@ -964,6 +1072,7 @@ function runsFromInline(
   images: Map<JSONContent, ImageRun | TextRun>,
   nodes?: JSONContent[],
   softLineBreaks?: boolean,
+  staticVars: Record<string, string> = {},
 ) {
   const runs: (TextRun | ImageRun | WordMath)[] = [];
   for (const n of nodes || []) {
@@ -983,7 +1092,38 @@ function runsFromInline(
     }
     if (n.type === "mdxInline") {
       const kind = (n.attrs?.kind || "jsx") as MdxInlineKind;
-      const text = extractMdxInlineReadableText(kind, String(n.attrs?.raw ?? ""));
+      const raw = String(n.attrs?.raw ?? "");
+      if (kind === "jsx") {
+        const builtin = parseBuiltinInline(raw);
+        if (builtin?.kind === "badge") {
+          runs.push(
+            new TextRun({
+              text: builtin.text,
+              bold: true,
+              font: resolveExportFonts().editorWord,
+              shading: { type: ShadingType.CLEAR, fill: "EFF6FF" },
+            }),
+          );
+          continue;
+        }
+        if (builtin?.kind === "kbd") {
+          runs.push(
+            new TextRun({
+              text: builtin.text,
+              font: resolveExportFonts().codeWord,
+              shading: { type: ShadingType.CLEAR, fill: "F1F5F9" },
+            }),
+          );
+          continue;
+        }
+      } else if (kind === "expression") {
+        const resolved = resolveStaticExpression(raw, staticVars);
+        if (resolved !== null) {
+          runs.push(new TextRun({ text: resolved, font: resolveExportFonts().editorWord }));
+          continue;
+        }
+      }
+      const text = extractMdxInlineReadableText(kind, raw);
       if (text) runs.push(new TextRun({ text, font: resolveExportFonts().editorWord }));
       continue;
     }
@@ -1059,7 +1199,24 @@ export async function exportDocxBytes(
     for (const child of node.content || []) await loadImages(child);
   }
   await loadImages(docJson);
-  const children = wordBlocks(docJson, images, diagrams, softLineBreaks);
+  const staticVars = collectStaticMdxVars(
+    (docJson.content || []).map((n: JSONContent) =>
+      n.type === "mdxBlock"
+        ? { kind: String(n.attrs?.kind ?? ""), raw: String(n.attrs?.raw ?? "") }
+        : undefined,
+    ),
+  );
+  const children = wordBlocks(
+    docJson,
+    images,
+    diagrams,
+    softLineBreaks,
+    0,
+    "",
+    wordWidth,
+    false,
+    staticVars,
+  );
   const doc = new Document({ sections: [{ children }] });
   const blob = await Packer.toBlob(doc);
   return new Uint8Array(await blob.arrayBuffer());
@@ -1116,6 +1273,7 @@ function wordBlocks(
   prefix = "",
   containerWidth = wordWidth,
   inQuote = false,
+  staticVars: Record<string, string> = {},
 ) {
   const quoteStyle = inQuote
     ? {
@@ -1136,7 +1294,7 @@ function wordBlocks(
           heading: HEADING_LEVELS[lv],
           indent,
           ...quoteStyle,
-          children: [...marker, ...runsFromInline(images, n.content, softLineBreaks)],
+          children: [...marker, ...runsFromInline(images, n.content, softLineBreaks, staticVars)],
           spacing: { before: 240, after: 120 },
         }),
       );
@@ -1147,14 +1305,139 @@ function wordBlocks(
           ...(n.type === "paragraph" ? quoteStyle : {}),
           children: [
             ...marker,
-            ...runsFromInline(images, n.type === "image" ? [n] : n.content, softLineBreaks),
+            ...runsFromInline(
+              images,
+              n.type === "image" ? [n] : n.content,
+              softLineBreaks,
+              staticVars,
+            ),
           ],
           spacing: { after: 140, line: 340 },
         }),
       );
     } else if (n.type === "mdxBlock") {
       const kind = (n.attrs?.kind || "jsx-block") as MdxBlockKind;
-      const text = extractMdxReadableText(kind, String(n.attrs?.raw ?? ""));
+      const raw = String(n.attrs?.raw ?? "");
+      const boxStyle = {
+        shading: { type: ShadingType.CLEAR, fill: "F8FAFC" },
+        border: { left: { style: BorderStyle.SINGLE, size: 14, color: "64748B" } },
+      };
+      if (kind === "jsx-block") {
+        const tabs = parseBuiltinTabs(raw);
+        if (tabs) {
+          for (const tab of tabs.tabs) {
+            children.push(
+              new Paragraph({
+                indent,
+                shading: { type: ShadingType.CLEAR, fill: "F1F5F9" },
+                children: [new TextRun({ text: tab.title, bold: true })],
+                spacing: { before: 120, after: 60 },
+              }),
+            );
+            if (tab.body.trim()) {
+              children.push(
+                new Paragraph({
+                  indent,
+                  children: [new TextRun(tab.body.trim())],
+                  spacing: { after: 120, line: 320 },
+                }),
+              );
+            }
+          }
+          continue;
+        }
+        const callout = parseBuiltinCallout(raw);
+        if (callout && callout.body !== undefined) {
+          children.push(
+            new Paragraph({
+              indent,
+              ...boxStyle,
+              children: [new TextRun({ text: callout.title, bold: true })],
+              spacing: { before: 120, after: 60 },
+            }),
+          );
+          if (callout.body.trim()) {
+            children.push(
+              new Paragraph({
+                indent,
+                ...boxStyle,
+                children: [new TextRun(callout.body.trim())],
+                spacing: { after: 120, line: 320 },
+              }),
+            );
+          }
+          continue;
+        }
+        const details = parseBuiltinDetails(raw);
+        if (details && details.body !== undefined) {
+          children.push(
+            new Paragraph({
+              indent,
+              ...boxStyle,
+              children: [new TextRun({ text: details.summary, bold: true })],
+              spacing: { before: 120, after: 60 },
+            }),
+          );
+          if (details.body.trim()) {
+            children.push(
+              new Paragraph({
+                indent,
+                ...boxStyle,
+                children: [new TextRun(details.body.trim())],
+                spacing: { after: 120, line: 320 },
+              }),
+            );
+          }
+          continue;
+        }
+        const card = parseBuiltinCard(raw, "jsx-block");
+        if (card) {
+          children.push(
+            new Paragraph({
+              indent,
+              ...boxStyle,
+              children: [new TextRun({ text: card.title, bold: true })],
+              spacing: { before: 120, after: 60 },
+            }),
+          );
+          const detail = [card.description, card.body?.trim()].filter(Boolean).join("\n");
+          if (detail) {
+            children.push(
+              new Paragraph({
+                indent,
+                ...boxStyle,
+                children: [new TextRun(detail)],
+                spacing: { after: 120, line: 320 },
+              }),
+            );
+          }
+          continue;
+        }
+      } else if (kind === "jsx-self") {
+        const card = parseBuiltinCard(raw, "jsx-self");
+        if (card) {
+          children.push(
+            new Paragraph({
+              indent,
+              ...boxStyle,
+              children: [new TextRun({ text: card.title, bold: true })],
+              spacing: { before: 120, after: card.description ? 60 : 120 },
+            }),
+          );
+          if (card.description) {
+            children.push(
+              new Paragraph({
+                indent,
+                ...boxStyle,
+                children: [new TextRun(card.description)],
+                spacing: { after: 120, line: 320 },
+              }),
+            );
+          }
+          continue;
+        }
+      }
+      const text = extractMdxReadableText(kind, raw);
       if (text) {
         children.push(
           new Paragraph({
@@ -1231,6 +1514,7 @@ function wordBlocks(
           "",
           containerWidth,
           n.type === "blockquote",
+          staticVars,
         ),
       );
     } else if (n.type === "bulletList" || n.type === "orderedList" || n.type === "taskList") {
@@ -1253,6 +1537,7 @@ function wordBlocks(
             prefix,
             containerWidth,
             inQuote,
+            staticVars,
           ),
         );
       });
@@ -1262,7 +1547,17 @@ function wordBlocks(
           new TableRow({
             children: (row.content || []).map((cell) => {
               const cellWidth = Math.floor(available / row.content!.length) - 16;
-              const blocks = wordBlocks(cell, images, diagrams, softLineBreaks, 0, "", cellWidth);
+              const blocks = wordBlocks(
+                cell,
+                images,
+                diagrams,
+                softLineBreaks,
+                0,
+                "",
+                cellWidth,
+                false,
+                staticVars,
+              );
               return new TableCell({
                 shading: rIdx === 0 ? { type: ShadingType.CLEAR, fill: "EFF6FF" } : undefined,
                 children: blocks.length ? blocks : [new Paragraph("")],
@@ -1323,6 +1618,36 @@ const lightHljsCss = `
   .hljs-built_in, .hljs-type { color: #953800; }
   .hljs-meta { color: #6f42c1; }`;
 
+const mdxExportCss = `
+  /* MDX L2 内置组件导出样式（单文件 HTML 与打印共用） */
+  .mdx-ui-callout[data-tone="note"] { background: #f4f7fa; border: 1px solid #dbe4f0; border-radius: 8px; padding: 12px 14px; margin: 14px 0; break-inside: avoid; }
+  .mdx-ui-callout[data-tone="tip"] { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 12px 14px; margin: 14px 0; break-inside: avoid; }
+  .mdx-ui-callout[data-tone="warning"] { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 12px 14px; margin: 14px 0; break-inside: avoid; }
+  .mdx-ui-callout[data-tone="important"] { background: #faf5ff; border: 1px solid #e9d5ff; border-radius: 8px; padding: 12px 14px; margin: 14px 0; break-inside: avoid; }
+  .mdx-ui-callout[data-tone="danger"] { background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px 14px; margin: 14px 0; break-inside: avoid; }
+  .mdx-ui-callout[data-tone="danger"] > .callout-head { color: #b91c1c; }
+  .mdx-ui-card { margin: 14px 0; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; break-inside: avoid; }
+  .mdx-ui-card-title { font-size: 15px; font-weight: 700; color: #1e293b; line-height: 1.45; }
+  .mdx-ui-card-link { color: #2563eb; text-decoration: none; }
+  .mdx-ui-card-desc { margin-top: 4px; font-size: 13.5px; color: #64748b; line-height: 1.65; }
+  .mdx-ui-steps { margin: 14px 0; padding-left: 14px; border-left: 2px solid #cbd5e1; }
+  .mdx-ui-tabs-static { margin: 14px 0; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; overflow: hidden; break-inside: avoid; }
+  .mdx-ui-tab-section { border-bottom: 1px solid #e2e8f0; }
+  .mdx-ui-tab-section:last-child { border-bottom: 0; }
+  .mdx-ui-tab-section-head { padding: 7px 14px; background: #f8fafc; border-bottom: 1px solid #eef2f7; font-size: 13px; font-weight: 600; color: #334155; }
+  .mdx-ui-tab-section-body { padding: 10px 14px; }
+  .mdx-ui-details-static { margin: 14px 0; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; overflow: hidden; break-inside: avoid; }
+  .mdx-ui-details-title { padding: 8px 14px; border-bottom: 1px solid #e2e8f0; font-size: 14px; font-weight: 600; color: #1e293b; }
+  .mdx-ui-details-body { padding: 10px 14px; background: #ffffff; }
+  .mdx-ui-body p, .mdx-ui-tab-section-body p, .mdx-ui-details-body p { margin: 6px 0; }
+  .mdx-ui-badge { display: inline-block; padding: 1px 7px; margin: 0 2px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.45; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+  .mdx-ui-badge[data-tone="info"] { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+  .mdx-ui-badge[data-tone="success"] { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+  .mdx-ui-badge[data-tone="warning"] { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+  .mdx-ui-badge[data-tone="danger"] { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+  .mdx-ui-badge[data-tone="purple"] { background: #faf5ff; color: #6d28d9; border-color: #e9d5ff; }
+  .mdx-ui-kbd { display: inline-block; padding: 1px 6px; margin: 0 2px; border: 1px solid #cbd5e1; border-bottom-width: 2px; border-radius: 4px; background: #f8fafc; color: #1e293b; font-family: Consolas, Menlo, monospace; font-size: 12.5px; line-height: 1.4; }`;
+
 export async function buildStandaloneHtml(
   title: string,
   markdown: string,
@@ -1338,6 +1663,7 @@ export async function buildStandaloneHtml(
     upgradeTasks: true,
     highlightCode: true,
     mdx: useMdx,
+    mdxMode: useMdx ? "publish" : undefined,
   });
   await embedDiagramSvgs(host, "html", Date.now());
   const mathStyle = host.querySelector(".katex")
@@ -1391,6 +1717,7 @@ export async function buildStandaloneHtml(
   th, td { border: 1px solid #dce2ec; padding: 8px 12px; text-align: left; }
   th { background: #f6f8fb; }
   ${taskListCss}
+  ${mdxExportCss}
   img { max-width: 100%; border-radius: 6px; }
   figure.blue-diagram { background: white; text-align: center; margin: 1em 0; max-width: 100%; overflow-x: auto; }
   figure.blue-diagram > svg { display: block; margin: auto; height: auto; }
@@ -1521,36 +1848,20 @@ export async function buildPrintHtml(
       pre.append(code);
       shell.replaceWith(pre);
     }
-    // 移除编辑态 UI 控件（代码语言下拉、复制按钮、图片拖拽缩放手柄）与 MDX 非正文元信息块
-    host
-      .querySelectorAll(
-        '.code-block-head, .img-resize-handle, .raw-html-edit-btn, .raw-html-editor, .mdx-edit-btn, .mdx-editor, .mdx-block[data-kind="frontmatter"], .mdx-block[data-kind="esm"], .mdx-block[data-kind="comment"], .mdx-block[data-kind="expression"], .mdx-block[data-kind="jsx-open"], .mdx-block[data-kind="jsx-close"]',
-      )
-      .forEach((el) => el.remove());
-    host.querySelectorAll(".mdx-block").forEach((el) => {
-      const kind = (el.getAttribute("data-kind") || "jsx-block") as MdxBlockKind;
-      const b64 = el.getAttribute("data-raw-b64");
-      const raw = b64 ? decodeRawHtmlB64(b64) : el.getAttribute("data-raw") || "";
-      const text = extractMdxReadableText(kind, raw);
-      if (text) {
-        const p = document.createElement("p");
-        p.textContent = text;
-        el.replaceWith(p);
-      } else {
-        el.remove();
-      }
-    });
-    host.querySelectorAll(".mdx-inline").forEach((el) => {
-      const kind = (el.getAttribute("data-kind") || "jsx") as MdxInlineKind;
-      const b64 = el.getAttribute("data-raw-b64");
-      const raw = b64 ? decodeRawHtmlB64(b64) : el.getAttribute("data-raw") || "";
-      const text = extractMdxInlineReadableText(kind, raw);
-      if (text) el.replaceWith(document.createTextNode(text));
-      else el.remove();
-    });
-    host
-      .querySelectorAll("[contenteditable]")
-      .forEach((el) => el.removeAttribute("contenteditable"));
+    // MDX 文档统一走 publish 管线重构，确保 Tabs 全量展开、Details 展开与内联组件样式完整
+    if (useMdx || host.querySelector(".mdx-block, .mdx-inline")) {
+      useMarkdown = true;
+    } else {
+      // 移除编辑态 UI 控件（代码语言下拉、复制按钮、图片拖拽缩放手柄）
+      host
+        .querySelectorAll(
+          ".code-block-head, .img-resize-handle, .raw-html-edit-btn, .raw-html-editor",
+        )
+        .forEach((el) => el.remove());
+      host
+        .querySelectorAll("[contenteditable]")
+        .forEach((el) => el.removeAttribute("contenteditable"));
+    }
   }
   if (useMarkdown)
     host.innerHTML = markdownToCleanHtml(markdown, {
@@ -1559,6 +1870,7 @@ export async function buildPrintHtml(
       upgradeTasks: true,
       highlightCode: true,
       mdx: useMdx,
+      mdxMode: useMdx ? "publish" : undefined,
     });
   await embedDiagramSvgs(host, "print", Date.now());
   host.querySelectorAll("table, col, th, td").forEach((el) => {
@@ -1664,6 +1976,7 @@ export async function buildPrintHtml(
   li { margin: 0.22em 0; }
   li > p { margin: 0.15em 0; }
   ${taskListCss}
+  ${mdxExportCss}
   hr { border: 0; border-top: 1px solid #d4dbe4; margin: 1.4em 0; }
   img { display: inline-block; vertical-align: middle; max-width: 100%; height: auto; border-radius: 6px; break-inside: avoid; }
   /* 编辑器装饰类对应的打印样式：居中区域、图片包装与徽章横排 */

@@ -878,11 +878,12 @@ export function extractMdxInlineReadableText(kind: MdxInlineKind, raw: string): 
   return stripJsxMarkup(raw);
 }
 
-/** 生成完全转义的安全 MDX 预览 HTML（支持 L2 内置组件渲染，未知组件回退 L1 摘要卡片） */
+/** 生成完全转义的安全 MDX 预览/发布 HTML（支持 L2 内置组件；publish 模式展开全部页签与折叠且隐藏元信息） */
 export function renderMdxPreviewHtml(
   kind: MdxBlockKind,
   raw: string,
   renderBody?: (markdownBody: string) => string,
+  mode: "preview" | "publish" = "preview",
 ): string {
   const safeBody = (md: string) =>
     md.trim() ? (renderBody ? renderBody(md) : `<p>${escapeHtml(md)}</p>`) : "";
@@ -890,6 +891,15 @@ export function renderMdxPreviewHtml(
   if (kind === "jsx-block") {
     const tabs = parseBuiltinTabs(raw);
     if (tabs) {
+      if (mode === "publish") {
+        const sections = tabs.tabs
+          .map(
+            (tab) =>
+              `<div class="mdx-ui-tab-section"><div class="mdx-ui-tab-section-head">${escapeHtml(tab.title)}</div><div class="mdx-ui-tab-section-body">${safeBody(tab.body)}</div></div>`,
+          )
+          .join("");
+        return `<div class="mdx-ui-tabs-static" data-component="Tabs">${sections}</div>`;
+      }
       const buttons = tabs.tabs
         .map((tab, idx) => {
           const active = idx === tabs.defaultIndex;
@@ -912,6 +922,9 @@ export function renderMdxPreviewHtml(
 
     const details = parseBuiltinDetails(raw);
     if (details && details.body !== undefined) {
+      if (mode === "publish") {
+        return `<div class="mdx-ui-details-static"><div class="mdx-ui-details-title">${escapeHtml(details.summary)}</div><div class="mdx-ui-details-body">${safeBody(details.body)}</div></div>`;
+      }
       return `<details class="mdx-ui-details"${details.open ? " open" : ""}><summary>${escapeHtml(details.summary)}</summary><div class="mdx-ui-details-body">${safeBody(details.body)}</div></details>`;
     }
 
@@ -939,6 +952,11 @@ export function renderMdxPreviewHtml(
         : "";
       return `<div class="mdx-ui-card"><div class="mdx-ui-card-title">${titleHtml}</div>${descHtml}</div>`;
     }
+  }
+
+  if (mode === "publish") {
+    const text = extractMdxReadableText(kind, raw);
+    return text ? `<p>${escapeHtml(text)}</p>` : "";
   }
 
   const summary = parseMdxBlockSummary(kind, raw);
