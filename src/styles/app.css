@@ -38,6 +38,8 @@ body {
 .source-editor:focus-visible,
 .raw-html-source:focus-visible,
 .mdx-source:focus-visible,
+.code-lang-search:focus-visible,
+.mdx-inline-popover-input:focus-visible,
 #cmd-input:focus-visible {
   box-shadow: none;
 }
@@ -531,6 +533,23 @@ body.is-resizing-col {
   letter-spacing: var(--body-tracking, normal);
 }
 
+/* ProseMirror 在 NodeSelection / GapCursor 下会运行时注入 .ProseMirror-hideselection * 将光标和选区设为透明，
+   必须以更高权重豁免节点视图内部的原生输入控件（MDX / HTML 源码框、代码块语言搜索框等）。 */
+.ProseMirror :is(textarea, input:not([type="checkbox"])),
+.ProseMirror.ProseMirror-hideselection :is(textarea, input:not([type="checkbox"])) {
+  caret-color: var(--ui-accent);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ProseMirror.ProseMirror-hideselection :is(textarea, input:not([type="checkbox"]))::selection {
+  background: var(--ui-selection-bg);
+}
+
+.ProseMirror.ProseMirror-hideselection :is(textarea, input:not([type="checkbox"]))::-moz-selection {
+  background: var(--ui-selection-bg);
+}
+
 :is(.ProseMirror, .split-preview) > p {
   margin-block: var(--paragraph-gap);
 }
@@ -896,9 +915,13 @@ body.is-resizing-col {
   border-radius: var(--ui-radius-xs);
   background: var(--ui-input-bg);
   color: var(--ui-text);
+  caret-color: var(--ui-accent);
   font-family: var(--font-mono);
   font-size: 11.5px;
   outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
 }
 
 .code-lang-search:focus {
@@ -1651,6 +1674,10 @@ body.is-resizing-col {
   background: var(--ui-code-bg);
 }
 
+.raw-html-editor:focus-within {
+  border-color: color-mix(in srgb, var(--ui-accent) 50%, var(--ui-border));
+}
+
 .raw-html-source {
   display: block;
   width: 100%;
@@ -1661,10 +1688,14 @@ body.is-resizing-col {
   resize: vertical;
   background: transparent;
   color: var(--ui-text);
+  caret-color: var(--ui-accent);
   font-family: var(--font-mono);
   font-size: calc(var(--editor-font-size, 15.5px) * 0.84);
   line-height: 1.62;
   tab-size: 2;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
 }
 
 .raw-html-actions {
@@ -1890,6 +1921,7 @@ body.is-resizing-col {
   border-radius: var(--ui-radius-sm);
   background: var(--ui-code-bg);
   color: var(--ui-text);
+  caret-color: var(--ui-accent);
   font-family: var(--font-mono);
   font-size: 12.5px;
   line-height: 1.5;
@@ -2507,6 +2539,7 @@ body.focus-mode.is-typing #statusbar:focus-within {
   border-radius: var(--ui-radius-xs);
   background: var(--ui-input-bg);
   color: var(--ui-text);
+  caret-color: var(--ui-accent);
   font-family: inherit;
   font-size: 12px;
   outline: none;

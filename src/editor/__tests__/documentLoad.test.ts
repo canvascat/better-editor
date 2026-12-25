@@ -456,3 +456,40 @@ it("失焦状态下切换文档会清除编辑器内残留的原生选中高亮"
     editor.view.dom.remove();
   }
 });
+
+it("CSS 豁免 ProseMirror-hideselection 对节点视图原生输入控件光标与选区的隐藏", () => {
+  const css = readFileSync("src/styles/app.css", "utf8");
+  expect(css).toContain(
+    '.ProseMirror.ProseMirror-hideselection :is(textarea, input:not([type="checkbox"]))',
+  );
+  expect(css).toContain(
+    '.ProseMirror.ProseMirror-hideselection :is(textarea, input:not([type="checkbox"]))::selection',
+  );
+});
+
+it("代码块打开语言菜单时临时移除 head 的 contenteditable 并聚焦搜索框，关闭后恢复", () => {
+  const { view } = setupCode();
+  const prevScroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    value: () => {},
+  });
+  document.body.appendChild(view.dom);
+  try {
+    const head = view.dom.querySelector<HTMLElement>(".code-block-head")!;
+    const btn = view.dom.querySelector<HTMLButtonElement>(".code-lang-btn")!;
+    const search = view.dom.querySelector<HTMLInputElement>(".code-lang-search")!;
+    expect(head.getAttribute("contenteditable")).toBe("false");
+
+    btn.click();
+    expect(head.hasAttribute("contenteditable")).toBe(false);
+    expect(document.activeElement).toBe(search);
+
+    search.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(head.getAttribute("contenteditable")).toBe("false");
+  } finally {
+    if (prevScroll) Object.defineProperty(Element.prototype, "scrollIntoView", prevScroll);
+    else Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    view.dom.remove();
+  }
+});
