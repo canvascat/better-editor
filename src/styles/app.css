@@ -331,7 +331,8 @@ html.boot-sidebar-hidden #sidebar-resizer {
 }
 
 /* ---------- 编辑主舞台与分屏 ---------- */
-#editor-stage:has(#external-change-banner:not(.hidden)) #findbar {
+#editor-stage:has(#external-change-banner:not(.hidden)) #findbar,
+#editor-stage:has(#fs-unsupported-banner) #findbar {
   top: 44px;
 }
 
@@ -3314,7 +3315,7 @@ input[type="checkbox"]:focus-visible {
     margin-left: calc(-1 * var(--rail));
     background: var(--ui-sheet);
   }
-  .immersive-mode :is(#panes, #external-change-banner) {
+  .immersive-mode :is(#panes, #external-change-banner, #fs-unsupported-banner) {
     margin-inline: calc(var(--rail) / 2);
   }
   .immersive-mode :is(.editor-sheet, #primary-pane .source-editor) {

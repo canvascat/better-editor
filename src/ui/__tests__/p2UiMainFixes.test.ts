@@ -75,6 +75,7 @@ async function boot(settings: AppSettings = {}) {
   const runtime = await import("../../services/bridge");
   const { bridge } = runtime;
   const prefs = { autoSave: false, autoCheckUpdate: false, ...settings };
+  vi.spyOn(bridge, "isFsApiSupported").mockReturnValue(true);
   vi.spyOn(bridge, "settingsGet").mockResolvedValue(prefs);
   const saveSettings = vi.spyOn(bridge, "settingsSet").mockResolvedValue(undefined);
   vi.spyOn(bridge, "checkSavedWorkspace").mockResolvedValue({ status: "none" });

@@ -21,7 +21,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
-import { wasSettingsLoadFailed } from "@/services/bridge";
+import { bridge, wasSettingsLoadFailed } from "@/services/bridge";
 import type { SettingsDialogState } from "@/store/dialogStore";
 import { useDialogStore, useSettingsStore } from "@/store/useStore";
 import { SKINS, migrateSkinId, type SkinId } from "@/styles/skins";
@@ -392,6 +392,7 @@ function SettingsDialogBody({
 }) {
   const settings = useSettingsStore((s) => s.settings);
   const update = useDialogStore((s) => s.update);
+  const fsSupported = bridge.isFsApiSupported();
   const [shortcutError, setShortcutError] = useState("");
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -420,16 +421,30 @@ function SettingsDialogBody({
   const assetErrorRef = useRef<HTMLParagraphElement | null>(null);
   const autoUpdateRef = useRef<HTMLInputElement | null>(null);
 
+  const searchableSettings = useMemo(() => {
+    if (fsSupported) return SEARCHABLE_SETTINGS;
+    return SEARCHABLE_SETTINGS.filter(
+      (item) => item.id !== "auto-save" && item.id !== "shortcut-openFolder",
+    ).map((item) =>
+      item.id === "restore-session"
+        ? {
+            ...item,
+            description: "记住关闭前打开的云端仓库与文档标签，下次启动自动回到上次位置",
+          }
+        : item,
+    );
+  }, [fsSupported]);
+
   const trimmedQuery = searchQuery.trim().toLowerCase();
   const searchResults = useMemo(() => {
     if (!trimmedQuery) return [];
-    return SEARCHABLE_SETTINGS.filter(
+    return searchableSettings.filter(
       (item) =>
         item.title.toLowerCase().includes(trimmedQuery) ||
         item.description.toLowerCase().includes(trimmedQuery) ||
         item.keywords.toLowerCase().includes(trimmedQuery),
     );
-  }, [trimmedQuery]);
+  }, [searchableSettings, trimmedQuery]);
 
   const validateAssetInput = useCallback(() => {
     const field = assetNameRef.current;
@@ -1130,24 +1145,44 @@ function SettingsDialogBody({
                   inputRef={restoreSessionRef}
                   defaultChecked={settings.restoreSession === true}
                   title="启动时恢复上次会话"
-                  description="记住关闭前打开的文件夹与文档标签，下次启动自动回到上次位置"
+                  description={
+                    fsSupported
+                      ? "记住关闭前打开的文件夹与文档标签，下次启动自动回到上次位置"
+                      : "记住关闭前打开的云端仓库与文档标签，下次启动自动回到上次位置"
+                  }
                 />
               </SettingsGroupCard>
 
               <SettingsGroupCard title="文件与图片" titleId="set-sec-files">
-                <SettingsToggle
-                  id="set-auto-save"
-                  inputRef={autoSaveRef}
-                  defaultChecked={!autoSaveDisabled && settings.autoSave !== false}
-                  disabled={autoSaveDisabled}
-                  title="自动保存"
-                  descriptionId="set-auto-save-hint"
-                  description={
-                    autoSaveDisabled
-                      ? "设置读取失败，本次已暂停自动保存"
-                      : "停笔 2 秒后自动保存，未命名文档只保留草稿"
-                  }
-                />
+                {!fsSupported && (
+                  <div
+                    id="set-fs-unsupported-notice"
+                    className="flex min-h-[52px] flex-col gap-0.5 px-4 py-3"
+                  >
+                    <span className="text-[13.5px] font-normal text-[var(--ui-text)]">
+                      本地文件夹暂不可用
+                    </span>
+                    <small className="text-[12px] leading-relaxed text-[var(--ui-muted)]">
+                      当前浏览器不支持直接读写本地文件夹，已隐藏本地文件编辑功能。如需编辑本地文件，请使用桌面端
+                      Chrome / Edge；当前仍可连接云端仓库或导出文档。
+                    </small>
+                  </div>
+                )}
+                {fsSupported && (
+                  <SettingsToggle
+                    id="set-auto-save"
+                    inputRef={autoSaveRef}
+                    defaultChecked={!autoSaveDisabled && settings.autoSave !== false}
+                    disabled={autoSaveDisabled}
+                    title="自动保存"
+                    descriptionId="set-auto-save-hint"
+                    description={
+                      autoSaveDisabled
+                        ? "设置读取失败，本次已暂停自动保存"
+                        : "停笔 2 秒后自动保存，未命名文档只保留草稿"
+                    }
+                  />
+                )}
                 <SettingsToggle
                   id="set-cloud-auto-save"
                   inputRef={cloudAutoSaveRef}
@@ -1276,7 +1311,9 @@ function SettingsDialogBody({
               )}
 
               {SHORTCUT_CATEGORIES.map((cat) => {
-                const defs = SHORTCUT_DEFS.filter((d) => d.category === cat.id);
+                const defs = SHORTCUT_DEFS.filter(
+                  (d) => d.category === cat.id && (fsSupported || d.id !== "openFolder"),
+                );
                 return (
                   <SettingsGroupCard
                     key={cat.id}
@@ -1453,7 +1490,11 @@ function SettingsDialogBody({
               <SettingsGroupCard title="本地数据与主题" titleId="set-sec-about-data">
                 <SettingsRow
                   title="本地离线存储"
-                  description="完全离线、零遥测。文档保存在授权的本地文件夹中，设置、草稿、历史版本与自定义主题保存在浏览器本地存储（IndexedDB / localStorage），不上传到任何服务器。"
+                  description={
+                    fsSupported
+                      ? "完全离线、零遥测。文档保存在授权的本地文件夹中，设置、草稿、历史版本与自定义主题保存在浏览器本地存储（IndexedDB / localStorage），不上传到任何服务器。"
+                      : "完全离线、零遥测。当前浏览器不支持直接读写本地文件夹（需桌面端 Chrome / Edge）；设置、草稿、历史版本与自定义主题保存在浏览器本地存储中，不上传到任何服务器。"
+                  }
                 >
                   <Button
                     id="btn-about-open-themes"

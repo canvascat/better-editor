@@ -5,6 +5,7 @@ import { errorCode } from "./largeFile";
 
 export interface DropDeps {
   openWorkspaceHandle: (handle: FileSystemDirectoryHandle) => Promise<void>;
+  canOpenLocalFolder?: () => boolean;
   hasWorkspace: () => boolean;
   importFiles: (files: File[]) => Promise<string[]>;
   openFileByPath: (path: string, canOpen?: () => boolean) => Promise<unknown>;
@@ -77,6 +78,7 @@ export async function initNativeFileDrop(deps: DropDeps): Promise<() => void> {
   let timer: number | undefined;
   let dragDepth = 0;
 
+  const canOpenLocalFolder = () => deps.canOpenLocalFolder?.() ?? true;
   const canOpen = () => !disposed && !internal && !document.querySelector("dialog[open]");
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types || []).includes("Files");
 
@@ -108,6 +110,11 @@ export async function initNativeFileDrop(deps: DropDeps): Promise<() => void> {
     if (!hasFiles(e) || processing || !canOpen()) return;
     e.preventDefault();
     dragDepth += 1;
+    label.textContent = canOpenLocalFolder()
+      ? "松开以打开文件夹，或导入 Markdown 文档到当前工作区"
+      : deps.hasWorkspace()
+        ? "松开以导入 Markdown 文档到当前工作区"
+        : "当前浏览器不支持本地文件夹，请先连接云端仓库后再拖入文档";
     overlay.hidden = false;
     observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ["open"] });
     window.clearTimeout(timer);
@@ -140,28 +147,44 @@ export async function initNativeFileDrop(deps: DropDeps): Promise<() => void> {
       if (!canOpen()) return;
 
       if (!dirs.length && !files.length) {
-        deps.showToast(
-          unsupportedCount
-            ? "仅支持拖入文件夹，或 Markdown / 文本文件（导入到当前工作区）"
-            : "无法读取拖入的文件或文件夹",
-        );
+        if (!canOpenLocalFolder()) {
+          deps.showToast(
+            unsupportedCount
+              ? "当前浏览器不支持本地文件夹，仅支持在已连接云端仓库后拖入 Markdown / 文本文件"
+              : "无法读取拖入的文件",
+          );
+        } else {
+          deps.showToast(
+            unsupportedCount
+              ? "仅支持拖入文件夹，或 Markdown / 文本文件（导入到当前工作区）"
+              : "无法读取拖入的文件或文件夹",
+          );
+        }
         return;
       }
 
       const notes: string[] = [];
       if (dirs.length) {
-        try {
-          await deps.openWorkspaceHandle(dirs[0]);
-          if (dirs.length > 1)
-            notes.push(`已打开第一个文件夹，其余 ${dirs.length - 1} 个文件夹未切换`);
-        } catch (err) {
-          notes.push(`未能打开拖入的文件夹：${err instanceof Error ? err.message : String(err)}`);
+        if (!canOpenLocalFolder()) {
+          notes.push("当前浏览器不支持打开本地文件夹，请使用桌面端 Chrome / Edge");
+        } else {
+          try {
+            await deps.openWorkspaceHandle(dirs[0]);
+            if (dirs.length > 1)
+              notes.push(`已打开第一个文件夹，其余 ${dirs.length - 1} 个文件夹未切换`);
+          } catch (err) {
+            notes.push(`未能打开拖入的文件夹：${err instanceof Error ? err.message : String(err)}`);
+          }
         }
       }
 
       if (files.length) {
         if (!deps.hasWorkspace()) {
-          deps.showToast("请拖入文件夹打开，或先打开工作区后再拖入文档导入");
+          deps.showToast(
+            canOpenLocalFolder()
+              ? "请拖入文件夹打开，或先打开工作区后再拖入文档导入"
+              : "当前浏览器不支持打开本地文件夹（请使用桌面端 Chrome / Edge），请先连接云端仓库后再拖入文档导入",
+          );
           return;
         }
         const batch = files.slice(0, 20);

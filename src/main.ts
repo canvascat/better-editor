@@ -1076,6 +1076,7 @@ initFileTree({
   refreshExternalBanner,
   openFileByPath,
   pickFolder: pickAndOpenFolder,
+  openCloudWorkspace: openCloudWorkspaceDialog,
   toggleSidebar,
   switchSidebarPane,
   showToast,
@@ -1944,30 +1945,48 @@ async function confirmClose(
   let discard = false;
   const edited = tab.dirty || hasPendingHtml(tab);
   if (edited || tab.missingOnDisk) {
-    const removedOnly = !edited && Boolean(tab.missingOnDisk);
-    const choice = await showConfirmDialog({
-      title: removedOnly ? "重新保存已移除的文件？" : "保存未完成的修改？",
-      message: removedOnly
-        ? `原文件「${tab.title}」已从磁盘移除，是否重新保存？`
-        : `文档「${tab.title}」还有未保存的改动，关闭前要保存吗？${tab.path ? "" : `\n${tab.content.trim().slice(0, 60)}`}`,
-      primaryText: "保存并关闭",
-      secondaryText: removedOnly ? "直接关闭" : "不保存直接关闭",
-      cancelText: "取消",
-    });
-    if (choice === "cancel" || changed()) return "cancel";
-    discard = choice === "secondary";
-    if (!discard) {
-      if (!guard.commit()) return "cancel";
-      // 保存后台标签时，保留当前标签尚待确认的表单。
-      if (!blueEd.hasPendingRawHtmlEdit()) activateTab(tab.id, { forExit: true });
-      if (
-        !(await enqueueSave(tab, "manual")) ||
-        changed() ||
-        tab.dirty ||
-        tab.missingOnDisk ||
-        hasPendingHtml(tab)
-      )
-        return "cancel";
+    if (
+      edited &&
+      !tab.missingOnDisk &&
+      !tab.path &&
+      !hasWorkspaceDir() &&
+      !bridge.isFsApiSupported()
+    ) {
+      const choice = await showConfirmDialog({
+        title: "关闭未导出的文档？",
+        message: `文档「${tab.title}」还有未保存的改动。当前浏览器不支持直接保存本地文件，如需保留请先取消并通过「发布 / 导出」导出，或连接云端仓库。\n${tab.content.trim().slice(0, 60)}`,
+        primaryText: "放弃并关闭",
+        cancelText: "取消",
+        danger: true,
+      });
+      if (choice !== "primary" || changed()) return "cancel";
+      discard = true;
+    } else {
+      const removedOnly = !edited && Boolean(tab.missingOnDisk);
+      const choice = await showConfirmDialog({
+        title: removedOnly ? "重新保存已移除的文件？" : "保存未完成的修改？",
+        message: removedOnly
+          ? `原文件「${tab.title}」已从磁盘移除，是否重新保存？`
+          : `文档「${tab.title}」还有未保存的改动，关闭前要保存吗？${tab.path ? "" : `\n${tab.content.trim().slice(0, 60)}`}`,
+        primaryText: "保存并关闭",
+        secondaryText: removedOnly ? "直接关闭" : "不保存直接关闭",
+        cancelText: "取消",
+      });
+      if (choice === "cancel" || changed()) return "cancel";
+      discard = choice === "secondary";
+      if (!discard) {
+        if (!guard.commit()) return "cancel";
+        // 保存后台标签时，保留当前标签尚待确认的表单。
+        if (!blueEd.hasPendingRawHtmlEdit()) activateTab(tab.id, { forExit: true });
+        if (
+          !(await enqueueSave(tab, "manual")) ||
+          changed() ||
+          tab.dirty ||
+          tab.missingOnDisk ||
+          hasPendingHtml(tab)
+        )
+          return "cancel";
+      }
     }
   }
   while (tab.pendingFinalSnapshot) {
@@ -2393,6 +2412,12 @@ async function pickWorkspaceSavePath(
   currentPath: string | null,
 ): Promise<string | null> {
   if (!hasWorkspaceDir()) {
+    if (!bridge.isFsApiSupported()) {
+      showToast(
+        "当前浏览器不支持直接保存本地文件，请通过「发布 / 导出」导出文档，或先连接云端仓库（编辑本地文件请使用桌面端 Chrome / Edge）",
+      );
+      return null;
+    }
     await pickAndOpenFolder();
     if (!hasWorkspaceDir()) return null;
   }
@@ -3523,7 +3548,16 @@ function closeCurrentFolder(): void {
   const hadWorkspace = hasWorkspaceDir();
   closeWorkspaceDir();
   void refreshRecentWorkspaces();
-  showToast(hadWorkspace ? "已关闭当前文件夹" : "当前未打开文件夹");
+  const fsSupported = bridge.isFsApiSupported();
+  showToast(
+    fsSupported
+      ? hadWorkspace
+        ? "已关闭当前文件夹"
+        : "当前未打开文件夹"
+      : hadWorkspace
+        ? "已关闭当前工作区"
+        : "当前未打开工作区",
+  );
 }
 
 async function pickAndOpenFolder(): Promise<void> {
@@ -4002,7 +4036,11 @@ function bindEvents(): void {
       (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === "o")
     ) {
       e.preventDefault();
-      void pickAndOpenFolder();
+      if (!bridge.isFsApiSupported()) {
+        showToast("当前浏览器不支持打开本地文件夹，如需编辑本地文件请使用桌面端 Chrome / Edge");
+      } else {
+        void pickAndOpenFolder();
+      }
     } else if (matchesActionShortcut(e, "openCloudWorkspace", cs)) {
       e.preventDefault();
       openCloudWorkspaceDialog();
@@ -4347,6 +4385,7 @@ async function bootstrap(): Promise<void> {
   if (!hasOpenModalDialog()) openPendingWorkspaceRestoreDialog();
 
   void initNativeFileDrop({
+    canOpenLocalFolder: () => bridge.isFsApiSupported(),
     openWorkspaceHandle: async (handle) => {
       const root = await bridge.openDroppedDirectoryHandle(handle);
       await openWorkspaceFolder(root, { persist: false });

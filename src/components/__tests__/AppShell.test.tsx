@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { bridge } from "@/services/bridge";
 import {
   appendTabRecord,
   dialogStore,
@@ -22,6 +23,8 @@ beforeEach(() => {
   dialogStore.reset();
   workspaceStore.reset();
   document.body.replaceChildren();
+  sessionStorage.clear();
+  vi.spyOn(bridge, "isFsApiSupported").mockReturnValue(true);
 });
 
 afterEach(() => {
@@ -29,6 +32,7 @@ afterEach(() => {
   unmountAppDialogs();
   unmountApp();
   document.body.replaceChildren();
+  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -476,5 +480,74 @@ describe("App single-root shell", () => {
 
     const viteConfig = readFileSync("vite.config.ts", "utf8");
     expect(viteConfig).toMatch(/display_override:\s*\["window-controls-overlay",\s*"standalone"\]/);
+  });
+
+  it("hides local workspace entries and renders dismissible banner when FS API is unsupported", () => {
+    vi.spyOn(bridge, "isFsApiSupported").mockReturnValue(false);
+    const onOpenCloudWorkspace = vi.fn();
+    mountApp();
+    flushReactUpdate(() => {
+      setAppShellHandlers({ onOpenCloudWorkspace });
+      setRecentWorkspaces([
+        { id: "ws-local", kind: "local", name: "local-notes", rootPath: "/local", updatedAt: 200 },
+        {
+          id: "gh:alice/notes@main",
+          kind: "github",
+          name: "alice/notes",
+          rootPath: "/notes",
+          readOnly: false,
+          subtitle: "alice/notes · main",
+          updatedAt: 100,
+        },
+      ]);
+    });
+
+    expect(document.getElementById("workspace-dir")?.textContent).toBe("未连接云端仓库");
+    const banner = document.getElementById("fs-unsupported-banner");
+    expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain("当前浏览器不支持读写本地文件夹");
+
+    // 切换菜单隐藏本地打开入口、本地历史项并展示说明提示
+    flushReactUpdate(() => {
+      document.getElementById("btn-workspace-switcher")!.click();
+    });
+    const menu = document.getElementById("workspace-switcher-menu")!;
+    expect(document.getElementById("btn-open-folder")).toBeNull();
+    expect(document.getElementById("btn-open-cloud")).not.toBeNull();
+    expect(document.getElementById("workspace-fs-unsupported-hint")).not.toBeNull();
+    expect(menu.querySelector('[data-recent-ws="ws-local"]')).toBeNull();
+    expect(menu.querySelector('[data-recent-ws="gh:alice/notes@main"]')).not.toBeNull();
+
+    // 提示条可一键打开云端弹窗
+    flushReactUpdate(() => {
+      document.getElementById("btn-fs-banner-cloud")!.click();
+    });
+    expect(onOpenCloudWorkspace).toHaveBeenCalledOnce();
+
+    // 连接云端工作区后提示条自动隐藏
+    flushReactUpdate(() => {
+      setWorkspaceRoot("/notes", {
+        id: "gh:alice/notes@main",
+        kind: "github",
+        name: "alice/notes",
+      });
+    });
+    expect(document.getElementById("fs-unsupported-banner")).toBeNull();
+
+    // 回到未打开工作区状态后点击关闭提示并写入 sessionStorage
+    flushReactUpdate(() => {
+      setWorkspaceRoot(null);
+    });
+    expect(document.getElementById("fs-unsupported-banner")).not.toBeNull();
+    flushReactUpdate(() => {
+      document.getElementById("btn-fs-banner-dismiss")!.click();
+    });
+    expect(document.getElementById("fs-unsupported-banner")).toBeNull();
+    expect(sessionStorage.length).toBeGreaterThan(0);
+  });
+
+  it("does not render FS unsupported banner when FS API is supported", () => {
+    mountApp();
+    expect(document.getElementById("fs-unsupported-banner")).toBeNull();
   });
 });

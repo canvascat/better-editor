@@ -79,12 +79,29 @@ function setupFileTree(tabs: DocTab[] = []) {
   return { onSessionChange, showToast, renderTabBar, retainWatch, releaseWatch, pauseFileChanges };
 }
 
+let origShowDirectoryPicker: unknown;
+
 beforeEach(() => {
+  origShowDirectoryPicker = (window as { showDirectoryPicker?: unknown }).showDirectoryPicker;
+  Object.defineProperty(window, "showDirectoryPicker", {
+    value: vi.fn(),
+    configurable: true,
+    writable: true,
+  });
   createSidebarDom();
   vi.restoreAllMocks();
 });
 
 afterEach(() => {
+  if (origShowDirectoryPicker === undefined) {
+    delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker;
+  } else {
+    Object.defineProperty(window, "showDirectoryPicker", {
+      value: origShowDirectoryPicker,
+      configurable: true,
+      writable: true,
+    });
+  }
   cleanup
     .splice(0)
     .reverse()
@@ -292,5 +309,89 @@ describe("关闭当前文件夹", () => {
       liveWorkspaceStore.setState({ workspaceDir: "/notes", activeWorkspaceId: "ws-notes" });
     });
     expect(document.getElementById("btn-close-folder")?.title).toBe("关闭当前文件夹");
+  });
+
+  it("不支持本地文件接口时隐藏本地打开入口与命令并给出提示", async () => {
+    vi.spyOn(bridge, "isFsApiSupported").mockReturnValue(false);
+    const openCloudWorkspace = vi.fn();
+    const { showToast } = setupFileTree([]);
+    initFileTree({
+      onSessionChange: vi.fn(),
+      pauseFileChanges: vi.fn(async () => () => {}),
+      clearTabDraft: vi.fn(),
+      getTabs: () => [],
+      getActiveTab: () => null,
+      getActiveTabId: () => "",
+      activateTabFresh: vi.fn(),
+      createTab: () => ({
+        id: "t1",
+        title: "a.md",
+        path: null,
+        content: "",
+        dirty: false,
+        eol: "LF",
+      }),
+      renderTabBar: vi.fn(),
+      refreshExternalBanner: vi.fn(),
+      openFileByPath: vi.fn(async () => {}),
+      pickFolder: vi.fn(async () => {}),
+      openCloudWorkspace,
+      toggleSidebar: vi.fn(),
+      switchSidebarPane: vi.fn(),
+      showToast,
+      showConfirmDialog: vi.fn(async () => "cancel" as const),
+      retainWatch: vi.fn(),
+      releaseWatch: vi.fn(async () => {}),
+      revealSearchHit: vi.fn(),
+    });
+
+    await refreshFileTree();
+    const tree = document.getElementById("file-tree")!;
+    expect(tree.textContent).toContain("本地文件夹暂不可用");
+    expect(tree.textContent).not.toContain("打开本地文件夹");
+    const cloudBtn = document.getElementById("btn-empty-open-cloud")!;
+    expect(cloudBtn).not.toBeNull();
+    cloudBtn.click();
+    expect(openCloudWorkspace).toHaveBeenCalledOnce();
+
+    initFindAndCmd({
+      getEditorHost: () =>
+        ({
+          editor: { state: { doc: {}, selection: { eq: () => true } } },
+          getHeadings: () => [],
+          scrollToPos: vi.fn(),
+          showFindMatch: vi.fn(),
+        }) as never,
+      isSourceMode: () => false,
+      isLargeFile: () => false,
+      getSettings: () => ({}),
+      showToast,
+      toggleSidebar: vi.fn(),
+      switchSidebarPane: vi.fn(),
+      toggleSplitPane: vi.fn(),
+      toggleSourceMode: vi.fn(),
+      toggleImmersive: vi.fn(),
+      togglePeek: vi.fn(),
+      setImmersiveWing: vi.fn(),
+      resetSplitRatio: vi.fn(),
+      setFocusMode: vi.fn(),
+      isFocusMode: () => false,
+      setTypewriterMode: vi.fn(),
+      isTypewriterMode: () => false,
+      stepEditorFontSize: vi.fn(),
+      resetEditorFontSize: vi.fn(),
+      toggleEditorFullWidth: vi.fn(),
+      resetSidebarAndEditorWidths: vi.fn(),
+      runCnTypography: vi.fn(),
+      copySelectionAsMarkdown: vi.fn(async () => {}),
+      openFileByPath: vi.fn(async () => {}),
+      pickFolder: vi.fn(async () => {}),
+    });
+
+    const titles = collectCommands().map((entry) => entry.title);
+    expect(titles).not.toContain("打开本地文件夹");
+    expect(titles).not.toContain("自动保存");
+    expect(titles).toContain("关闭当前工作区");
+    expect(titles).toContain("搜索当前工作区");
   });
 });

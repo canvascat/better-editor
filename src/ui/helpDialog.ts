@@ -1,6 +1,7 @@
 // F1 帮助速查：分组数据与弹窗入口（UI 由 src/components/HelpDialog.tsx 承载）
 
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
+import { bridge } from "../services/bridge";
 import { setHelpDialogOpen } from "../store/dialogStore";
 import { type IconName } from "../utils/icons";
 import { flushReactUpdate } from "./reactMount";
@@ -379,7 +380,27 @@ const HELP_GROUPS: Record<HelpGroup, HelpCard[]> = {
 };
 
 export function getHelpGroups(): Record<HelpGroup, HelpCard[]> {
-  return HELP_GROUPS;
+  if (bridge.isFsApiSupported()) return HELP_GROUPS;
+  return {
+    write: HELP_GROUPS.write.map((card) =>
+      card.name === "图片粘贴与缩放"
+        ? {
+            ...card,
+            desc: "直接 Ctrl+V 粘贴截图可嵌入正文或存入已连接的云端仓库；点中图片拖动右下角手柄即可缩放宽度。",
+          }
+        : card,
+    ),
+    focus: HELP_GROUPS.focus.map((card) =>
+      card.name === "侧栏 / 大纲"
+        ? {
+            ...card,
+            desc: "左侧文件树浏览与管理云端笔记，大纲页按标题快速跳转到文档任意位置。",
+          }
+        : card,
+    ),
+    publish: HELP_GROUPS.publish,
+    efficiency: HELP_GROUPS.efficiency,
+  };
 }
 
 export function openHelpDialog(): void {

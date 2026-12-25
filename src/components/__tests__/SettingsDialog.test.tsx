@@ -110,6 +110,7 @@ beforeEach(() => {
   viewStore.reset();
   setCachedAppVersion("");
   document.documentElement.dataset.skin = "porcelain";
+  vi.spyOn(bridge, "isFsApiSupported").mockReturnValue(true);
   vi.stubGlobal("matchMedia", () =>
     Object.assign(new EventTarget(), {
       matches: false,
@@ -625,5 +626,32 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     expect(titles).toContain("启用 / 关闭 MDX 组件支持");
     expect(titles).toContain("打开 MDX 示例文档");
     expect(titles.some((t) => t.startsWith("插入 MDX 选项卡"))).toBe(false);
+  });
+
+  it("不支持本地文件接口时隐藏本地自动保存与打开文件夹快捷键，并提示且保留云端自动保存", async () => {
+    setupSettings();
+    vi.spyOn(bridge, "isFsApiSupported").mockReturnValue(false);
+    await openSettingsDialog("writing");
+
+    expect(document.getElementById("set-auto-save")).toBeNull();
+    expect(document.getElementById("set-fs-unsupported-notice")).not.toBeNull();
+    expect(document.getElementById("set-cloud-auto-save")).not.toBeNull();
+
+    // 切换到快捷键页签，不应显示打开本地文件夹快捷键
+    flushReactUpdate(() => {
+      document.querySelector<HTMLButtonElement>('.settab[data-tab="shortcuts"]')?.click();
+    });
+    expect(document.getElementById("set-shortcut-openFolder")).toBeNull();
+
+    // 搜索「自动保存」不应命中本地 auto-save，应命中 cloud-auto-save
+    const search = document.getElementById("set-search") as HTMLInputElement;
+    // oxlint-disable-next-line typescript/unbound-method
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    flushReactUpdate(() => {
+      setter?.call(search, "自动保存");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(document.querySelector('[data-search-result="auto-save"]')).toBeNull();
+    expect(document.querySelector('[data-search-result="cloud-auto-save"]')).not.toBeNull();
   });
 });

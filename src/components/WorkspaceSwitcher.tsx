@@ -3,7 +3,7 @@ import { Check, ChevronsUpDown, Cloud, FolderOpen, History, X } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { isMac, type RecentWorkspaceItem } from "@/services/bridge";
+import { bridge, isMac, type RecentWorkspaceItem } from "@/services/bridge";
 import { useWorkspaceStore } from "@/store/useStore";
 import { basename } from "@/ui/paths";
 import { useAppShellHandlers } from "./appShellHandlers";
@@ -31,14 +31,20 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
     onRefreshRecentWorkspaces,
   } = useAppShellHandlers();
 
+  const fsSupported = bridge.isFsApiSupported();
   const currentName = workspaceDir
     ? workspaceName || basename(workspaceDir) || workspaceDir
-    : "未打开文件夹";
+    : fsSupported
+      ? "未打开文件夹"
+      : "未连接云端仓库";
   const openShortcut = isMac() ? "⌘O" : "Ctrl+O";
   const isCloudCurrent = Boolean(workspaceDir && workspaceKind && workspaceKind !== "local");
 
   const items = useMemo<SwitcherItem[]>(() => {
-    const mapped: SwitcherItem[] = recentWorkspaces.map((item) => {
+    const visibleRecents = fsSupported
+      ? recentWorkspaces
+      : recentWorkspaces.filter((item) => item.kind !== "local");
+    const mapped: SwitcherItem[] = visibleRecents.map((item) => {
       const isCurrent = Boolean(
         workspaceDir &&
         (activeWorkspaceId ? item.id === activeWorkspaceId : item.rootPath === workspaceDir),
@@ -62,6 +68,7 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
   }, [
     activeWorkspaceId,
     currentName,
+    fsSupported,
     recentWorkspaces,
     workspaceDir,
     workspaceKind,
@@ -87,7 +94,9 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
               ? workspaceSubtitle
                 ? `${currentName}（${workspaceSubtitle}）`
                 : currentName
-              : "打开或切换本地文件夹 / 云端仓库 (Ctrl+O / Alt+O)"
+              : fsSupported
+                ? "打开或切换本地文件夹 / 云端仓库 (Ctrl+O / Alt+O)"
+                : "连接或切换云端仓库"
           }
         >
           {isCloudCurrent && workspaceKind && (
@@ -209,23 +218,25 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
         />
 
         <div className="flex flex-col gap-0.5 pt-0.5">
-          <Button
-            id="btn-open-folder"
-            variant="ghost"
-            className="w-full justify-start text-left"
-            aria-label="打开本地文件夹"
-            title="打开本地文件夹 (Ctrl+O / Alt+O)"
-            onClick={() => {
-              setOpen(false);
-              onPickFolder();
-            }}
-          >
-            <FolderOpen className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <span className="min-w-0 flex-1">打开文件夹…</span>
-            <Kbd variant="plain" className="shrink-0">
-              {openShortcut}
-            </Kbd>
-          </Button>
+          {fsSupported && (
+            <Button
+              id="btn-open-folder"
+              variant="ghost"
+              className="w-full justify-start text-left"
+              aria-label="打开本地文件夹"
+              title="打开本地文件夹 (Ctrl+O / Alt+O)"
+              onClick={() => {
+                setOpen(false);
+                onPickFolder();
+              }}
+            >
+              <FolderOpen className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span className="min-w-0 flex-1">打开文件夹…</span>
+              <Kbd variant="plain" className="shrink-0">
+                {openShortcut}
+              </Kbd>
+            </Button>
+          )}
 
           <Button
             id="btn-open-cloud"
@@ -247,8 +258,8 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
               id="btn-close-folder"
               variant="ghost"
               className="w-full justify-start text-left"
-              aria-label="关闭当前文件夹"
-              title="关闭当前文件夹"
+              aria-label={fsSupported ? "关闭当前文件夹" : "关闭当前工作区"}
+              title={fsSupported ? "关闭当前文件夹" : "关闭当前工作区"}
               onClick={() => {
                 setOpen(false);
                 onCloseFolder();
@@ -257,6 +268,15 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
               <X className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <span className="min-w-0 flex-1">关闭工作区</span>
             </Button>
+          )}
+
+          {!fsSupported && (
+            <div
+              id="workspace-fs-unsupported-hint"
+              className="mt-1 rounded-lg bg-[color-mix(in_srgb,var(--ui-text)_4%,transparent)] px-2.5 py-2 text-[11.5px] leading-relaxed text-[var(--ui-muted)]"
+            >
+              当前浏览器不支持读写本地文件夹，如需编辑本地文件，请使用桌面端 Chrome / Edge。
+            </div>
           )}
         </div>
       </PopoverContent>
