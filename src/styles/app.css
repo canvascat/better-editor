@@ -2229,28 +2229,120 @@ body.is-resizing-col {
 
 /* Steps 步骤引导区 */
 .mdx-ui-steps-head {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--ui-text2);
+  letter-spacing: 0.01em;
+  color: var(--ui-heading, var(--ui-text));
+  line-height: 1.5;
 }
 
-.mdx-ui-steps,
-.ProseMirror .blue-mdx-steps-body {
-  padding-left: 16px;
-  border-left: 2px solid color-mix(in srgb, var(--ui-accent) 30%, var(--ui-border));
+.mdx-ui-steps {
+  margin: 1.1em 0;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-panel);
+}
+
+.mdx-ui-steps > .mdx-ui-steps-head {
+  margin-bottom: 10px;
 }
 
 .ProseMirror .blue-mdx-steps-open {
-  margin: 1em 0 0 !important;
-  padding-left: 16px;
-  border-left: 2px solid color-mix(in srgb, var(--ui-accent) 30%, var(--ui-border));
+  margin: 1.1em 0 0 !important;
+  padding: 12px 16px 6px;
+  border: 1px solid var(--ui-border);
+  border-bottom: 0;
+  border-radius: var(--ui-radius-md) var(--ui-radius-md) 0 0;
+  background: var(--ui-panel);
+}
+
+.ProseMirror .blue-mdx-steps-body {
+  margin: 0 !important;
+  padding: 4px 16px;
+  border-left: 1px solid var(--ui-border);
+  border-right: 1px solid var(--ui-border);
+  border-radius: 0;
+  background: var(--ui-panel);
 }
 
 .ProseMirror .blue-mdx-steps-close {
-  margin: 0 0 1em !important;
-  padding-left: 16px;
-  border-left: 2px solid color-mix(in srgb, var(--ui-accent) 30%, var(--ui-border));
+  margin: 0 0 1.1em !important;
+  padding: 0 16px 8px;
+  border: 1px solid var(--ui-border);
+  border-top: 0;
+  border-radius: 0 0 var(--ui-radius-md) var(--ui-radius-md);
+  background: var(--ui-panel);
+}
+
+.ProseMirror ol.blue-mdx-steps-body,
+.mdx-ui-steps > ol {
+  list-style: none;
+  counter-reset: mdx-step;
+}
+
+.ProseMirror ol.blue-mdx-steps-body {
+  padding: 6px 16px 8px;
+}
+
+.mdx-ui-steps > ol {
+  margin: 0;
+  padding: 2px 0 0;
+}
+
+.ProseMirror ol.blue-mdx-steps-body > li,
+.mdx-ui-steps > ol > li {
+  position: relative;
+  counter-increment: mdx-step;
+  margin: 0;
+  padding: 0 0 12px 32px;
+}
+
+.ProseMirror ol.blue-mdx-steps-body > li:last-child,
+.mdx-ui-steps > ol > li:last-child {
+  padding-bottom: 0;
+}
+
+.ProseMirror ol.blue-mdx-steps-body > li::before,
+.mdx-ui-steps > ol > li::before {
+  content: counter(mdx-step);
+  position: absolute;
+  left: 0;
+  top: 0.16em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-accent) 12%, var(--ui-sheet));
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 32%, var(--ui-border));
+  color: var(--ui-accent);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ProseMirror ol.blue-mdx-steps-body > li:not(:last-child)::after,
+.mdx-ui-steps > ol > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 10.5px;
+  top: calc(0.16em + 24px);
+  bottom: 2px;
+  width: 1px;
+  background: color-mix(in srgb, var(--ui-accent) 26%, var(--ui-border));
+}
+
+.ProseMirror ol.blue-mdx-steps-body > li > p,
+.mdx-ui-steps > ol > li > p {
+  margin: 0;
+}
+
+.ProseMirror ol.blue-mdx-steps-body > li > p + p,
+.mdx-ui-steps > ol > li > p + p {
+  margin-top: 0.4em;
 }
 
 /* Details / Accordion 折叠面板 */

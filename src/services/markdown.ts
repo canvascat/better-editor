@@ -1741,6 +1741,12 @@ function applyMdxRegions(root: ParentNode, mode: "preview" | "publish"): void {
       wrap = doc.createElement("div");
       wrap.className = "mdx-ui-steps";
       wrap.setAttribute("data-component", component);
+      if (builtin.title) {
+        const head = doc.createElement("div");
+        head.className = "mdx-ui-steps-head";
+        head.textContent = builtin.title;
+        wrap.append(head);
+      }
     } else if (builtin?.kind === "details") {
       if (mode === "publish") {
         wrap = doc.createElement("div");
