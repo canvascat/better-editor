@@ -550,6 +550,7 @@ describe("主控 handleOpenLink 本地文档与锚点", () => {
       "ResizeObserver",
       class {
         observe() {}
+        unobserve() {}
         disconnect() {}
       },
     );

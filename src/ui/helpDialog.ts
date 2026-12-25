@@ -74,8 +74,23 @@ const HELP_GROUPS: Record<HelpGroup, HelpCard[]> = {
     {
       icon: "plus",
       name: "斜杠插入块",
-      desc: "在任意空行敲 / 弹出菜单，可插入标题、表格、代码块、公式、提示框等丰富内容。",
+      desc: "在任意空行敲 / 弹出菜单，可插入标题、表格、代码块、公式、流程图、提示框与组件等丰富内容。",
       kbd: "/",
+    },
+    {
+      icon: "layout",
+      name: "Mermaid 图表与公式",
+      desc: "支持流程图、时序图、甘特图、思维导图等图表与数学公式实时渲染；点击图表可放大预览并单独导出 SVG / PNG。",
+    },
+    {
+      icon: "card",
+      name: "MDX 交互组件",
+      desc: "在「设置 → 写作与文件」开启后，可直接读写 .mdx 并插入提示框、卡片、步骤条、标签页、折叠面板与二维码。",
+      try: () => {
+        closeHelpDialog();
+        void d().openSettingsDialog("writing");
+      },
+      tryLabel: "去设置",
     },
     {
       icon: "h3",
@@ -266,13 +281,18 @@ const HELP_GROUPS: Record<HelpGroup, HelpCard[]> = {
     {
       icon: "settings",
       name: "设置中心",
-      desc: "一个地方管理皮肤、跟随系统深浅色、字号行距、自定义 CSS 主题与更新偏好，随时按 Ctrl+, 打开。",
+      desc: "一个地方管理皮肤、跟随系统深浅色、字体选择、字号行距、快捷键自定义、自定义 CSS 主题与更新偏好，随时按 Ctrl+, 打开。",
       kbd: "Ctrl+,",
       try: () => {
         closeHelpDialog();
         void d().openSettingsDialog();
       },
       tryLabel: "打开",
+    },
+    {
+      icon: "file",
+      name: "云端笔记仓库",
+      desc: "在左上角工作区菜单连接 GitHub、Gitee 与 WebDAV，支持只读浏览与按间隔自动保存，并可快速切换最近工作区。",
     },
     {
       icon: "code",

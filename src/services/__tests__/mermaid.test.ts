@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { WELCOME_MD } from "../../ui/welcome";
 import { isMermaidLanguage, mountMermaid, renderMermaid } from "../mermaid";
 import { findMermaidBlocks } from "../mermaidDom";
 import { loadEngine, renderDiagram, type RenderRequest } from "../mermaid.worker";
@@ -45,6 +46,17 @@ it.each([
     frame: { svg: expect.stringMatching(/[\u4e00-\u9fff]/) },
   });
   if (result.ok) expect(result.frame.svg).toContain('data-mermaid-version="13.0.0"');
+});
+it("欢迎体验文档中的流程图可以正常渲染", async () => {
+  const blocks = [...WELCOME_MD.matchAll(/```mermaid\s*\n([\s\S]*?)```/g)];
+  expect(blocks.length).toBeGreaterThanOrEqual(1);
+  for (const [, source] of blocks) {
+    const result = await draw(source);
+    expect(result).toMatchObject({
+      ok: true,
+      frame: { svg: expect.stringMatching(/[\u4e00-\u9fff]/) },
+    });
+  }
 });
 it("保留中文和尖括号的字面含义，忽略危险链接", async () => {
   const result = await draw(

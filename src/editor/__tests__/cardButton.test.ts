@@ -219,6 +219,7 @@ describe('旧内核 closedby="any" 兜底关闭', () => {
       "ResizeObserver",
       class {
         observe() {}
+        unobserve() {}
         disconnect() {}
       },
     );

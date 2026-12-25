@@ -59,6 +59,7 @@ describe("启动首帧缓存同步", () => {
       "ResizeObserver",
       class {
         observe() {}
+        unobserve() {}
         disconnect() {}
       },
     );
