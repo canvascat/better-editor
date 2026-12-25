@@ -2,9 +2,9 @@
 
 ## 一、项目核心底线
 - **体积克制**：离线预缓存资源长期控制在约 2 MB 左右，能用现有依赖或 Web 标准 API 解决的，不随意新增运行时第三方依赖；依赖统一使用 `pnpm` 管理（`vite` 与 `vite-plus` 通过 `pnpm-workspace.yaml` 的 `catalog:` 和 `overrides` 锁定）。
-- **Chromium 桌面端纯工作区模式**：
-  - 仅支持桌面端 Chromium（Chrome / Edge）的 File System Access API，以**打开本地文件夹**为唯一本地入口，不再支持单文件打开（无 `file_handlers`）；
-  - 所有文件读写与相对图片解析必须严格限制在当前授权的工作区目录内，禁止越界访问；
+- **Chromium 桌面端工作区与单文件模式**：
+  - 仅支持桌面端 Chromium（Chrome / Edge）的 File System Access API，以**打开本地文件夹**为主要工作区入口；同时支持通过 PWA `file_handlers`（`.md` / `.markdown` / `.mdown` / `.mdx`，不含 `.txt`）及无工作区拖放打开单文件编辑与原地保存（无工作区单文件时自动收起侧边栏并切至「大纲」页签，不覆盖持久化设置）；
+  - 所有文件读写与相对图片解析必须严格限制在当前授权的工作区目录内，禁止越界访问；单文件模式下无法引用的相对图片或加载失败图片统一显示占位提示卡片，绝不改写 Markdown 源码；
   - 本地图片通过 `blob:` URL 异步加载与缓存，绝不把 `blob:` 地址写回 Markdown 源码；
   - 为易被浏览器抢占的快捷键保留备选组合（`Alt+O` / `Alt+N` / `Alt+W` / `Alt+Shift+T`）；PDF 导出统一走 `window.print()`。
 - **任意子路径部署与离线缓存**：PWA 基于 `vite-plugin-pwa`（Workbox），构建默认使用 `./` 相对路径，并支持通过 `VITE_BASE`（或 `BASE_PATH`）配置任意部署子路径；涉及资源路径、Manifest、SW 注册或分块配置改动时，必须同时验证默认 `./` 与子路径两种构建。

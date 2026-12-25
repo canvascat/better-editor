@@ -2,6 +2,7 @@
 
 import * as giteeFs from "./giteeFs";
 import * as githubFs from "./githubFs";
+import * as standaloneFiles from "./standaloneFiles";
 import * as storage from "./pwaStorage";
 import * as webdavFs from "./webdavFs";
 import * as webFs from "./webFs";
@@ -255,9 +256,17 @@ export async function removeRecentWorkspace(id: string): Promise<void> {
 }
 
 // ---------- 文件与目录方法统一委托 ----------
+export {
+  isStandaloneFilePath,
+  registerStandaloneFileHandle,
+  unregisterStandaloneFile,
+} from "./standaloneFiles";
+
 export const listDir = (dir: string) => activeProvider.listDir(dir);
 export const readTextFile = (path: string, opts?: { smallOnly?: boolean }) =>
-  activeProvider.readTextFile(path, opts);
+  standaloneFiles.isStandaloneFilePath(path)
+    ? standaloneFiles.readTextFile(path, opts)
+    : activeProvider.readTextFile(path, opts);
 export const writeTextFile = (
   path: string,
   content: string,
@@ -268,7 +277,10 @@ export const writeTextFile = (
     allowCreate?: boolean;
     createOnly?: boolean;
   } = {},
-) => activeProvider.writeTextFile(path, content, eol, opts);
+) =>
+  standaloneFiles.isStandaloneFilePath(path)
+    ? standaloneFiles.writeTextFile(path, content, eol, opts)
+    : activeProvider.writeTextFile(path, content, eol, opts);
 export const createFile = (dir: string, name: string) => activeProvider.createFile(dir, name);
 export const createDir = (dir: string, name: string) => activeProvider.createDir(dir, name);
 export const renameItem = (from: string, newName: string) =>
@@ -281,28 +293,51 @@ export const saveAsset = (
   fileName: string,
   bytes: Uint8Array,
   opts?: { assetDirMode?: "per-doc" | "shared"; assetDirName?: string },
-) => activeProvider.saveAsset(docPath, fileName, bytes, opts);
+) =>
+  standaloneFiles.isStandaloneFilePath(docPath)
+    ? Promise.reject(new Error("单文件模式无法保存本地图片，请打开所在文件夹后再插图"))
+    : activeProvider.saveAsset(docPath, fileName, bytes, opts);
 export const getCachedImageBlobUrl = (path: string) => activeProvider.getCachedImageBlobUrl(path);
 export const getImageBlobUrl = (path: string) => activeProvider.getImageBlobUrl(path);
 export const readImageBase64 = (path: string) => activeProvider.readImageBase64(path);
 export const importFilesToWorkspace = (files: File[], targetDir?: string) =>
   activeProvider.importFilesToWorkspace(files, targetDir);
-export const watchFile = (path: string) => activeProvider.watchFile(path);
-export const unwatchFile = (path: string) => activeProvider.unwatchFile(path);
+export const watchFile = (path: string) =>
+  standaloneFiles.isStandaloneFilePath(path)
+    ? standaloneFiles.watchFile(path)
+    : activeProvider.watchFile(path);
+export const unwatchFile = (path: string) =>
+  standaloneFiles.isStandaloneFilePath(path)
+    ? standaloneFiles.unwatchFile(path)
+    : activeProvider.unwatchFile(path);
 export const onExternalFileChanged = (cb: (ev: ProviderExternalChangeEvent) => void) => {
-  const unsubs = Object.values(providers).map((p) => p.onExternalFileChanged(cb));
+  const unsubs = [
+    ...Object.values(providers).map((p) => p.onExternalFileChanged(cb)),
+    standaloneFiles.onExternalFileChanged(cb),
+  ];
   return () => {
     for (const unsub of unsubs) unsub();
   };
 };
-export const checkWatchedFiles = () => activeProvider.checkWatchedFiles();
-export const historyList = (docPath: string) => activeProvider.historyList(docPath);
+export const checkWatchedFiles = async () => {
+  await Promise.all([activeProvider.checkWatchedFiles(), standaloneFiles.checkWatchedFiles()]);
+};
+export const historyList = (docPath: string) =>
+  standaloneFiles.isStandaloneFilePath(docPath)
+    ? Promise.resolve([])
+    : activeProvider.historyList(docPath);
 export const historyRead = (docPath: string, ts: number) => activeProvider.historyRead(docPath, ts);
 export const historySnap = (docPath: string, content: string, kind?: "doc" | "backup") =>
-  activeProvider.historySnap(docPath, content, kind);
-export const historyClear = (docPath: string) => activeProvider.historyClear(docPath);
+  standaloneFiles.isStandaloneFilePath(docPath)
+    ? Promise.resolve("unchanged" as const)
+    : activeProvider.historySnap(docPath, content, kind);
+export const historyClear = (docPath: string) =>
+  standaloneFiles.isStandaloneFilePath(docPath)
+    ? Promise.resolve()
+    : activeProvider.historyClear(docPath);
 
 export function _resetWorkspaceManagerForTests(): void {
   activeProvider = providers.local;
   pendingKind = null;
+  standaloneFiles._resetStandaloneFilesForTests();
 }

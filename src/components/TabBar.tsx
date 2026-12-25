@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { APP_NAME } from "@/appInfo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { isStandaloneFilePath } from "@/services/standaloneFiles";
 import { useTabsStore } from "@/store";
 
 export interface TabBarProps {
@@ -57,7 +58,7 @@ export function TabBar({ onActivate, onClose, containerEl }: TabBarProps) {
             )}
             role="tab"
             aria-selected={isActive}
-            title={tab.path || tab.title}
+            title={tab.path && !isStandaloneFilePath(tab.path) ? tab.path : tab.title}
             onClick={() => onActivate(tab.id)}
             onAuxClick={(e) => {
               if (e.button === 1) onClose(tab.id);

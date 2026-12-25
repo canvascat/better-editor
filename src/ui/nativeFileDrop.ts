@@ -1,10 +1,16 @@
-// Chromium PWA 拖放处理：支持直接拖入本地文件夹打开，或将 Markdown 文档导入复制进当前工作区
+// Chromium PWA 拖放处理：支持直接拖入本地文件夹打开、无工作区直接打开单文件，或将 Markdown 文档导入复制进当前工作区
 
 import { DOC_EXT_RE } from "../utils/docExt";
 import { errorCode } from "./largeFile";
 
+export interface DroppedFileEntry {
+  file: File;
+  handle: FileSystemFileHandle | null;
+}
+
 export interface DropDeps {
   openWorkspaceHandle: (handle: FileSystemDirectoryHandle) => Promise<void>;
+  openStandaloneFiles?: (entries: DroppedFileEntry[]) => Promise<void>;
   canOpenLocalFolder?: () => boolean;
   hasWorkspace: () => boolean;
   importFiles: (files: File[]) => Promise<string[]>;
@@ -15,7 +21,7 @@ export interface DropDeps {
 
 export interface DroppedEntries {
   dirs: FileSystemDirectoryHandle[];
-  files: File[];
+  files: DroppedFileEntry[];
   unsupportedCount: number;
 }
 
@@ -23,7 +29,7 @@ export async function extractDroppedEntries(
   dataTransfer: DataTransfer | null,
 ): Promise<DroppedEntries> {
   const dirs: FileSystemDirectoryHandle[] = [];
-  const files: File[] = [];
+  const files: DroppedFileEntry[] = [];
   let unsupportedCount = 0;
   if (!dataTransfer) return { dirs, files, unsupportedCount };
 
@@ -44,12 +50,14 @@ export async function extractDroppedEntries(
       if (handle?.kind === "directory") {
         dirs.push(handle as FileSystemDirectoryHandle);
       } else if (handle?.kind === "file") {
-        const file = await (handle as FileSystemFileHandle).getFile().catch(() => null);
-        if (file && DOC_EXT_RE.test(file.name)) files.push(file);
+        const fileHandle = handle as FileSystemFileHandle;
+        const file = await fileHandle.getFile().catch(() => null);
+        if (file && DOC_EXT_RE.test(file.name)) files.push({ file, handle: fileHandle });
         else unsupportedCount++;
       } else {
         const fallback = items[i]?.getAsFile?.() ?? null;
-        if (fallback && DOC_EXT_RE.test(fallback.name)) files.push(fallback);
+        if (fallback && DOC_EXT_RE.test(fallback.name))
+          files.push({ file: fallback, handle: null });
         else if (items[i]?.kind === "file") unsupportedCount++;
       }
     }
@@ -57,7 +65,7 @@ export async function extractDroppedEntries(
   }
 
   for (const file of Array.from(dataTransfer.files || [])) {
-    if (DOC_EXT_RE.test(file.name)) files.push(file);
+    if (DOC_EXT_RE.test(file.name)) files.push({ file, handle: null });
     else unsupportedCount++;
   }
   return { dirs, files, unsupportedCount };
@@ -111,10 +119,12 @@ export async function initNativeFileDrop(deps: DropDeps): Promise<() => void> {
     e.preventDefault();
     dragDepth += 1;
     label.textContent = canOpenLocalFolder()
-      ? "松开以打开文件夹，或导入 Markdown 文档到当前工作区"
+      ? deps.hasWorkspace()
+        ? "松开以打开文件夹，或导入 Markdown 文档到当前工作区"
+        : "松开以打开文件夹或文档"
       : deps.hasWorkspace()
         ? "松开以导入 Markdown 文档到当前工作区"
-        : "当前浏览器不支持本地文件夹，请先连接云端仓库后再拖入文档";
+        : "松开以打开 Markdown 文档";
     overlay.hidden = false;
     observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ["open"] });
     window.clearTimeout(timer);
@@ -179,30 +189,36 @@ export async function initNativeFileDrop(deps: DropDeps): Promise<() => void> {
       }
 
       if (files.length) {
-        if (!deps.hasWorkspace()) {
-          deps.showToast(
-            canOpenLocalFolder()
-              ? "请拖入文件夹打开，或先打开工作区后再拖入文档导入"
-              : "当前浏览器不支持打开本地文件夹（请使用桌面端 Chrome / Edge），请先连接云端仓库后再拖入文档导入",
-          );
-          return;
-        }
         const batch = files.slice(0, 20);
-        const imported = await deps.importFiles(batch);
-        await deps.refreshFileTree(imported[0]);
-        let large = 0;
-        for (const path of imported) {
-          if (!canOpen()) return;
-          try {
-            await deps.openFileByPath(path, canOpen);
-          } catch (err) {
-            if (errorCode(err) === "TOO_LARGE") large++;
-            else throw err;
+        if (!deps.hasWorkspace()) {
+          if (deps.openStandaloneFiles) {
+            await deps.openStandaloneFiles(batch);
+            if (files.length > 20) notes.push("单次最多打开 20 个文档，其余已跳过");
+          } else {
+            deps.showToast(
+              canOpenLocalFolder()
+                ? "请拖入文件夹打开，或先打开工作区后再拖入文档导入"
+                : "当前浏览器不支持打开本地文件夹（请使用桌面端 Chrome / Edge），请先连接云端仓库后再拖入文档导入",
+            );
+            return;
           }
+        } else {
+          const imported = await deps.importFiles(batch.map((f) => f.file));
+          await deps.refreshFileTree(imported[0]);
+          let large = 0;
+          for (const path of imported) {
+            if (!canOpen()) return;
+            try {
+              await deps.openFileByPath(path, canOpen);
+            } catch (err) {
+              if (errorCode(err) === "TOO_LARGE") large++;
+              else throw err;
+            }
+          }
+          if (imported.length) notes.push(`已导入 ${imported.length} 个文档到当前工作区`);
+          if (large) notes.push(`已跳过 ${large} 个超过 10 MB 的文件`);
+          if (files.length > 20) notes.push("单次最多导入 20 个文档，其余已跳过");
         }
-        if (imported.length) notes.push(`已导入 ${imported.length} 个文档到当前工作区`);
-        if (large) notes.push(`已跳过 ${large} 个超过 10 MB 的文件`);
-        if (files.length > 20) notes.push("单次最多导入 20 个文档，其余已跳过");
       }
 
       if (unsupportedCount) notes.push(`已跳过 ${unsupportedCount} 个不支持的项目`);

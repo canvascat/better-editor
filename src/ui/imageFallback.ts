@@ -1,6 +1,7 @@
 // 图片路径诊断与无法加载占位提示（供富文本编辑器、分屏预览、MDX 面板共用）
 
 import { bridge, resolveImageDisplaySrcAsync } from "../services/bridge";
+import { isStandaloneFilePath } from "../services/standaloneFiles";
 import { resolveLocalPath } from "./paths";
 
 export type ImageUnavailableReason =
@@ -22,13 +23,8 @@ export interface ImageRefDiagnosis {
   reason?: Exclude<ImageUnavailableReason, "not-found" | "load-error">;
 }
 
-const STANDALONE_PATH_RE = /^\/__single__\/[^/]+\/.+/;
-
 /** 判断路径是否为单文件模式生成的虚拟路径 */
-export function isStandalonePath(path: string | null | undefined): boolean {
-  if (!path) return false;
-  return STANDALONE_PATH_RE.test(path.replace(/\\/g, "/"));
-}
+export const isStandalonePath = isStandaloneFilePath;
 
 /** 诊断图片地址在当前文档与工作区上下文中的可解析状态 */
 export function diagnoseImageRef(rawSrc: string, docPath: string | null): ImageRefDiagnosis {

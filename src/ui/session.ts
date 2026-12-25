@@ -1,3 +1,4 @@
+import { isStandaloneFilePath } from "../services/standaloneFiles";
 import { DOC_EXT_RE } from "../utils/docExt";
 import { errorCode } from "./largeFile";
 import { isSamePath, normalizeLegacyDriveRoot } from "./paths";
@@ -26,7 +27,7 @@ export function normalizeSession(raw: unknown): LastSession {
     typeof input.workspaceDir === "string" ? normalizeLegacyDriveRoot(input.workspaceDir) : null;
   const files: string[] = [];
   for (const path of Array.isArray(input.files) ? input.files : []) {
-    if (!absolute(path) || !DOC_EXT_RE.test(path)) continue;
+    if (!absolute(path) || !DOC_EXT_RE.test(path) || isStandaloneFilePath(path)) continue;
     if (!files.some((file) => isSamePath(file, path))) files.push(path);
     if (files.length === SESSION_MAX_FILES) break;
   }

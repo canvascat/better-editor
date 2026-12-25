@@ -246,8 +246,10 @@ export const isWindows = (): boolean =>
 /** 同步返回可用于 <img> 的地址：外链/data/blob 原样返回，工作区内图片返回已缓存 blob URL */
 export function resolveImageDisplaySrc(src: string, docPath: string | null): string {
   if (/^(?:https?:|data:|blob:)/i.test(src)) return src;
+  if (workspaceManager.isStandaloneFilePath(docPath)) return "";
   const path = resolveLocalPath(docPath, src);
   if (path) {
+    if (workspaceManager.isStandaloneFilePath(path)) return "";
     const ws = workspaceManager.getActiveWorkspace();
     if (!ws || !path.startsWith(ws.rootPath + "/")) return "";
     return workspaceManager.getCachedImageBlobUrl(path);
@@ -261,8 +263,10 @@ export async function resolveImageDisplaySrcAsync(
   docPath: string | null,
 ): Promise<string> {
   if (/^(?:https?:|data:|blob:)/i.test(src)) return src;
+  if (workspaceManager.isStandaloneFilePath(docPath)) return "";
   const path = resolveLocalPath(docPath, src);
   if (!path) return /^file:\/\//i.test(src) ? "" : src;
+  if (workspaceManager.isStandaloneFilePath(path)) return "";
   const ws = workspaceManager.getActiveWorkspace();
   if (!ws || !path.startsWith(ws.rootPath + "/")) return "";
   return workspaceManager.getImageBlobUrl(path);
@@ -272,8 +276,9 @@ export const fileUrlToPath = fileUrlToLocalPath;
 
 export function resolveLocalFilePath(src: string, docPath: string | null): string | null {
   if (/^(?:https?:|data:|blob:)/i.test(src)) return null;
+  if (workspaceManager.isStandaloneFilePath(docPath)) return null;
   const resolved = resolveLocalPath(docPath, src);
-  if (!resolved) return null;
+  if (!resolved || workspaceManager.isStandaloneFilePath(resolved)) return null;
   const ws = workspaceManager.getActiveWorkspace();
   if (!ws) return resolved;
   return resolved.startsWith(ws.rootPath + "/") ? resolved : null;
@@ -289,6 +294,11 @@ function rgbToHex([r, g, b]: [number, number, number]): string {
 
 export const bridge = {
   isFsApiSupported: (): boolean => webFs.isFsApiSupported(),
+  isStandaloneFilePath: (path: string | null | undefined): boolean =>
+    workspaceManager.isStandaloneFilePath(path),
+  registerStandaloneFileHandle: (handle: FileSystemFileHandle) =>
+    workspaceManager.registerStandaloneFileHandle(handle),
+  unregisterStandaloneFile: (path: string): void => workspaceManager.unregisterStandaloneFile(path),
 
   checkSavedWorkspace: () => workspaceManager.checkSavedWorkspace(),
   resumeSavedWorkspace: () => workspaceManager.resumeSavedWorkspace(),

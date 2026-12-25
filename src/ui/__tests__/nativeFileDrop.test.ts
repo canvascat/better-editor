@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { initNativeFileDrop, type DropDeps } from "../nativeFileDrop";
 
 const openWorkspaceHandle = vi.fn(async (_h: FileSystemDirectoryHandle) => {});
+const openStandaloneFiles = vi.fn(
+  async (_entries: Array<{ file: File; handle: FileSystemFileHandle | null }>) => {},
+);
 const hasWorkspace = vi.fn(() => true);
 const importFiles = vi.fn(async (files: File[]) => files.map((f) => `/MyNotes/${f.name}`));
 const openFileByPath = vi.fn(async (_p: string): Promise<unknown> => ({}));
@@ -44,6 +47,7 @@ beforeEach(async () => {
   hasWorkspace.mockReturnValue(true);
   const deps: DropDeps = {
     openWorkspaceHandle,
+    openStandaloneFiles,
     hasWorkspace,
     importFiles,
     openFileByPath,
@@ -109,8 +113,41 @@ describe("PWA 拖放处理", () => {
     expect(openFileByPath).toHaveBeenCalledWith("/MyNotes/note.md", expect.any(Function));
   });
 
-  it("未打开工作区时拖入单文件会提示先打开文件夹", async () => {
+  it("未打开工作区时拖入单文件直接调用 openStandaloneFiles 并传递文件与句柄", async () => {
     hasWorkspace.mockReturnValue(false);
+    const mdFile = new File(["# hello"], "note.md", { type: "text/markdown" });
+    const fileHandle = {
+      kind: "file",
+      name: "note.md",
+      getFile: async () => mdFile,
+    } as unknown as FileSystemFileHandle;
+    window.dispatchEvent(
+      makeDropEvent(
+        "drop",
+        makeFileTransfer([
+          {
+            kind: "file",
+            getAsFileSystemHandle: async () => fileHandle,
+          },
+        ]),
+      ),
+    );
+    await vi.runAllTimersAsync();
+    expect(importFiles).not.toHaveBeenCalled();
+    expect(openStandaloneFiles).toHaveBeenCalledWith([{ file: mdFile, handle: fileHandle }]);
+  });
+
+  it("未提供 openStandaloneFiles 回调时，未打开工作区拖入单文件会提示先打开文件夹", async () => {
+    destroy();
+    hasWorkspace.mockReturnValue(false);
+    destroy = await initNativeFileDrop({
+      openWorkspaceHandle,
+      hasWorkspace,
+      importFiles,
+      openFileByPath,
+      refreshFileTree,
+      showToast,
+    });
     const mdFile = new File(["# hello"], "note.md", { type: "text/markdown" });
     window.dispatchEvent(makeDropEvent("drop", makeFileTransfer([], [mdFile])));
     await vi.runAllTimersAsync();
