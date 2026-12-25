@@ -5,9 +5,10 @@ import { closeHistory } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import { resolveImageDisplaySrc, resolveImageDisplaySrcAsync } from "../services/bridge";
+import { resolveImageDisplaySrc } from "../services/bridge";
 import { decodeRawHtmlB64, encodeRawHtml, renderMdxBodyHtml } from "../services/markdown";
 import { styleAsButton } from "../ui/domButton";
+import { hydratePreviewImages } from "../ui/imageFallback";
 import {
   pairMdxRegions,
   parseMdxBlockSummary,
@@ -252,15 +253,7 @@ function renderSummaryCard(preview: HTMLElement, kind: MdxBlockKind, raw: string
 }
 
 function hydratePanelImages(container: HTMLElement, docPath: string | null) {
-  if (!docPath) return;
-  container.querySelectorAll<HTMLImageElement>("img[data-raw-src]").forEach((img) => {
-    if (img.getAttribute("src")) return;
-    const raw = img.dataset.rawSrc || "";
-    if (!raw || /^(?:https?:|data:|blob:)/i.test(raw)) return;
-    void resolveImageDisplaySrcAsync(raw, docPath).then((resolved) => {
-      if (resolved && img.isConnected && container.contains(img)) img.src = resolved;
-    });
-  });
+  hydratePreviewImages(container, docPath);
 }
 
 function buildBodyContainer(

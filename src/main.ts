@@ -34,7 +34,6 @@ import {
   isMac,
   isWindows,
   resolveImageDisplaySrc,
-  resolveImageDisplaySrcAsync,
   wasSettingsLoadFailed,
   type SaveMode,
   type ReadFileResp,
@@ -162,7 +161,10 @@ import {
   initUpdateDialog,
   openUpdateDialog,
 } from "./ui/updateDialog";
-import { initNativeFileDrop } from "./ui/nativeFileDrop";
+import { initNativeFileDrop, type DroppedFileEntry } from "./ui/nativeFileDrop";
+import { hydratePreviewImages } from "./ui/imageFallback";
+import { initLaunchQueue } from "./ui/launchQueue";
+import { decodeBytes } from "./services/webFs";
 import { presentToast } from "./ui/projectShare";
 import { basename, dirname, isSamePath, resolveLocalPath } from "./ui/paths";
 import type { DocTab as BaseTab } from "./ui/types";
@@ -263,11 +265,14 @@ const sessionSaver = createSessionSaver(async (session) => {
 function onSessionChange(): void {
   const { bootReady, isSessionOwner, settings } = settingsStore.getState();
   if (!bootReady || !isSessionOwner || settings.restoreSession !== true) return;
+  const activePath = getActiveTab()?.path;
   sessionSaver.schedule(
     normalizeSession({
       workspaceDir: getWorkspaceDir(),
-      files: getTabs().map((tab) => tab.path),
-      activePath: getActiveTab()?.path,
+      files: getTabs()
+        .map((tab) => tab.path)
+        .filter((p) => !bridge.isStandaloneFilePath(p)),
+      activePath: bridge.isStandaloneFilePath(activePath) ? null : activePath,
     }),
   );
 }
@@ -2011,6 +2016,12 @@ async function confirmClose(
   return discard ? "discard" : "saved";
 }
 
+function releaseStandaloneIfUnused(path: string | null): void {
+  if (path && bridge.isStandaloneFilePath(path) && !getTabs().some((t) => t.path === path)) {
+    bridge.unregisterStandaloneFile(path);
+  }
+}
+
 function removeTab(tab: DocTab) {
   const id = tab.id;
   const wasActive = getActiveTabId() === id;
@@ -2019,6 +2030,7 @@ function removeTab(tab: DocTab) {
   releaseTab(tab);
   clearTabDraft(tab);
   void releaseWatch(tab.path);
+  releaseStandaloneIfUnused(tab.path);
   // 原活动页已移除，下一目标页真正挂载前先隔离编辑器，避免输入落入无归属的旧内容
   if (wasActive) isolateEditorDuringSwitch();
   const remaining = getTabs();
@@ -2040,6 +2052,7 @@ function dropPendingTab(tab: DocTab) {
   if (!removeTabById(tab.id)) return;
   releaseTab(tab);
   void releaseWatch(tab.path);
+  releaseStandaloneIfUnused(tab.path);
   renderTabBar();
 }
 async function openFileByPath(
@@ -2117,9 +2130,19 @@ function stopAuto(tab: DocTab) {
   tab.autoTimer = undefined;
 }
 
+function isTabReadOnly(tab: DocTab): boolean {
+  return !bridge.isStandaloneFilePath(tab.path) && bridge.isWorkspaceReadOnly();
+}
+
+function isTabCloud(tab: DocTab): boolean {
+  return (
+    !bridge.isStandaloneFilePath(tab.path) && isCloudWorkspaceKind(bridge.getActiveWorkspaceKind())
+  );
+}
+
 function canAutoSave(tab: DocTab) {
-  if (bridge.isWorkspaceReadOnly()) return false;
-  const isCloud = isCloudWorkspaceKind(bridge.getActiveWorkspaceKind());
+  if (isTabReadOnly(tab)) return false;
+  const isCloud = isTabCloud(tab);
   const autoSaveEnabled = isCloud
     ? getSettings().cloudAutoSave === true
     : getSettings().autoSave !== false;
@@ -2143,8 +2166,9 @@ function canAutoSave(tab: DocTab) {
   );
 }
 
-function getAutoSaveDelayMs(): number {
-  if (isCloudWorkspaceKind(bridge.getActiveWorkspaceKind())) {
+function getAutoSaveDelayMs(tab?: DocTab): number {
+  const isCloud = tab ? isTabCloud(tab) : isCloudWorkspaceKind(bridge.getActiveWorkspaceKind());
+  if (isCloud) {
     const sec = getSettings().cloudAutoSaveIntervalSec ?? 60;
     return Math.min(600, Math.max(15, sec)) * 1000;
   }
@@ -2162,7 +2186,7 @@ function scheduleAuto(tab: DocTab) {
   stopAuto(tab);
   const { isClosingWindow, closingTab } = tabsStore.getState();
   if (!isClosingWindow && closingTab !== tab && canAutoSave(tab)) {
-    tab.autoTimer = window.setTimeout(() => triggerAuto(tab), getAutoSaveDelayMs());
+    tab.autoTimer = window.setTimeout(() => triggerAuto(tab), getAutoSaveDelayMs(tab));
   }
 }
 
@@ -2453,7 +2477,7 @@ async function pickWorkspaceSavePath(
 }
 
 async function saveTab(tab: DocTab, trigger: SaveTrigger): Promise<boolean> {
-  if (bridge.isWorkspaceReadOnly()) {
+  if (isTabReadOnly(tab)) {
     showToast("当前工作区为只读模式，无法保存到云端（可通过「发布 / 导出」导出副本）");
     return false;
   }
@@ -2917,6 +2941,10 @@ async function handleOpenLink(href: string): Promise<void> {
     const tab = getActiveTab();
     if (!tab?.path) {
       showToast("当前文档还没保存，无法打开相对路径链接");
+      return;
+    }
+    if (bridge.isStandaloneFilePath(tab.path)) {
+      showToast("单文件模式无法打开相对路径链接，请打开所在文件夹");
       return;
     }
     target = resolveLocalPath(tab.path, rawPath);
@@ -3406,17 +3434,12 @@ function syncSplitPane(markdown?: string): void {
     splitDiagrams = next;
     prev.replaceChildren(rendered.fragment);
     next.start();
-    // 为未缓存的工作区相对图片异步回填 blob URL
-    if (path) {
-      prev.querySelectorAll<HTMLImageElement>("img[data-raw-src]").forEach((img) => {
-        if (img.getAttribute("src")) return;
-        const raw = img.dataset.rawSrc || "";
-        if (!raw || /^(?:https?:|data:|blob:)/i.test(raw)) return;
-        void resolveImageDisplaySrcAsync(raw, path).then((resolved) => {
-          if (resolved && img.isConnected && prev.contains(img)) img.src = resolved;
-        });
-      });
-    }
+    // 为预览区图片绑定异步加载与失败占位提示
+    hydratePreviewImages(
+      prev,
+      path,
+      () => splitDiagrams === next && usesSplit() && usesSource() && getActiveTabId() === tabId,
+    );
   }
   if (getSettings().splitSyncScroll === false) return;
   const lines = showPreview
@@ -4253,15 +4276,22 @@ async function recoverDrafts(): Promise<void> {
   let last: DocTab | undefined;
   for (const draft of drafts) {
     if (tabsStore.getState().isClosingWindow || isComposing()) break;
-    const existing = getTabs().find((t) => isSamePath(t.path, draft.path));
+    const isStandaloneDraft = bridge.isStandaloneFilePath(draft.path);
+    const existing = isStandaloneDraft
+      ? undefined
+      : getTabs().find((t) => isSamePath(t.path, draft.path));
     const large = isLargeDocument(draft.content);
-    // 同一文件有多份草稿或已开始编辑时，把额外的版本单独打开。
+    // 同一文件有多份草稿或已开始编辑时，把额外的版本单独打开；单文件临时路径不可复用。
     const tab =
       existing && !large && !existing.largeFileMode && !existing.dirty && !existing.saveQueue
         ? existing
         : appendTab({
-            path: existing ? null : draft.path,
-            title: existing ? `${existing.title}（草稿副本）` : basename(draft.path),
+            path: existing || isStandaloneDraft ? null : draft.path,
+            title: existing
+              ? `${existing.title}（草稿副本）`
+              : isStandaloneDraft
+                ? `${basename(draft.path)}（草稿恢复）`
+                : basename(draft.path),
           });
     cache.delete(tab.id);
     tab.largeFileMode = large;
@@ -4287,8 +4317,131 @@ async function recoverDrafts(): Promise<void> {
   }
 }
 
+function isPristineWelcomeTab(tab: DocTab | null | undefined): boolean {
+  return (
+    !!tab && !tab.path && !tab.dirty && tab.title === WELCOME_MD_TITLE && tab.content === WELCOME_MD
+  );
+}
+
+function applySingleFileSidebarLayout(): void {
+  if (hasWorkspaceDir()) return;
+  switchSidebarPane("outline", { persist: false, autoFocus: false });
+  toggleSidebar(false, false);
+}
+
+function dropPristineWelcomeIfReplaced(welcomeTab: DocTab | null): void {
+  if (!welcomeTab || !isPristineWelcomeTab(welcomeTab) || !getTabs().includes(welcomeTab)) return;
+  if (getTabs().length <= 1 || getActiveTab() === welcomeTab) return;
+  if (!removeTabById(welcomeTab.id)) return;
+  releaseTab(welcomeTab);
+  renderTabBar();
+}
+
+async function openStandaloneFileHandles(handles: FileSystemFileHandle[]): Promise<boolean> {
+  if (!handles.length) return false;
+  const welcomeTab =
+    getTabs().length === 1 && isPristineWelcomeTab(getTabs()[0]) ? getTabs()[0] : null;
+  const supported = handles.filter((h) => DOC_EXT_RE.test(h.name));
+  const unsupportedCount = handles.length - supported.length;
+  const batch = supported.slice(0, 20);
+  let openedCount = 0;
+  let openedStandalone = false;
+  let largeCount = 0;
+  const errors: string[] = [];
+
+  for (const handle of batch) {
+    try {
+      const { path, standalone } = await bridge.registerStandaloneFileHandle(handle);
+      const tab = await openFileByPath(path, () => !tabsStore.getState().isClosingWindow);
+      if (tab) {
+        openedCount++;
+        if (standalone) openedStandalone = true;
+      }
+    } catch (err) {
+      if (errorCode(err) === "TOO_LARGE") largeCount++;
+      else errors.push(errorText(err));
+    }
+  }
+
+  if (openedCount > 0) {
+    dropPristineWelcomeIfReplaced(welcomeTab);
+    if (openedStandalone) applySingleFileSidebarLayout();
+  }
+
+  const notes: string[] = [];
+  if (unsupportedCount) notes.push(`已跳过 ${unsupportedCount} 个不支持的文件`);
+  if (largeCount) notes.push(`已跳过 ${largeCount} 个超过 10 MB 的文件`);
+  if (supported.length > 20) notes.push("单次最多打开 20 个文档，其余已跳过");
+  if (!openedCount && errors.length) notes.push(`打开失败：${errors[0]}`);
+  else if (!openedCount && !largeCount && unsupportedCount) {
+    notes.splice(0, notes.length, "仅支持打开 Markdown / 文本文件");
+  }
+  if (notes.length) showToast(notes.join("；"));
+  return openedCount > 0;
+}
+
+async function openDroppedStandaloneFiles(entries: DroppedFileEntry[]): Promise<void> {
+  if (!entries.length) return;
+  const welcomeTab =
+    getTabs().length === 1 && isPristineWelcomeTab(getTabs()[0]) ? getTabs()[0] : null;
+  const handleEntries = bridge.isFsApiSupported() ? entries.filter((e) => e.handle) : [];
+  const fileOnlyEntries = bridge.isFsApiSupported() ? entries.filter((e) => !e.handle) : entries;
+
+  let openedCount = 0;
+  let openedStandalone = false;
+  let largeCount = 0;
+  let importedReadOnly = 0;
+
+  for (const entry of handleEntries) {
+    try {
+      const { path, standalone } = await bridge.registerStandaloneFileHandle(entry.handle!);
+      const tab = await openFileByPath(path, () => !tabsStore.getState().isClosingWindow);
+      if (tab) {
+        openedCount++;
+        if (standalone) openedStandalone = true;
+      }
+    } catch (err) {
+      if (errorCode(err) === "TOO_LARGE") largeCount++;
+      else showToast(`打开失败：${errorText(err)}`);
+    }
+  }
+
+  for (const entry of fileOnlyEntries) {
+    if (entry.file.size > MAX_FILE_BYTES) {
+      largeCount++;
+      continue;
+    }
+    try {
+      const bytes = new Uint8Array(await entry.file.arrayBuffer());
+      const { text } = decodeBytes(bytes);
+      const eol: "LF" | "CRLF" = text.includes("\r\n") ? "CRLF" : "LF";
+      const content = text.replace(/\r\n/g, "\n");
+      createTab({ title: entry.file.name, content, eol });
+      openedCount++;
+      openedStandalone = true;
+      importedReadOnly++;
+    } catch (err) {
+      showToast(`读取失败：${errorText(err)}`);
+    }
+  }
+
+  if (openedCount > 0) {
+    dropPristineWelcomeIfReplaced(welcomeTab);
+    if (openedStandalone) applySingleFileSidebarLayout();
+  }
+
+  const notes: string[] = [];
+  if (importedReadOnly) notes.push("已只读导入打开，修改后可通过发布/导出保存");
+  if (largeCount) notes.push(`已跳过 ${largeCount} 个超过 10 MB 的文件`);
+  if (notes.length) showToast(notes.join("；"));
+}
+
 async function bootstrap(): Promise<void> {
   sessionSaver.pause();
+  const launchQueue = initLaunchQueue(async (handles) => {
+    await openStandaloneFileHandles(handles);
+  });
+  window.addEventListener("pagehide", () => launchQueue.dispose(), { once: true });
   applyPlatformClasses();
   setAppShellHandlers({
     onActivateTab: (id) => activateTab(id),
@@ -4377,12 +4530,13 @@ async function bootstrap(): Promise<void> {
     if (!document.hidden) void bridge.checkWatchedFiles();
   });
   await restoreStartup();
+  const openedFromLaunch = await launchQueue.markReady();
   // 真实状态已应用：刷新首帧防闪缓存并撤下启动标记，再做布局同步。
   syncBootCache();
   clearBootClasses();
   refreshLayout();
   await recoverDrafts().catch((err) => showToast(`处理未保存草稿失败：${err}`));
-  if (!hasOpenModalDialog()) openPendingWorkspaceRestoreDialog();
+  if (!openedFromLaunch && !hasOpenModalDialog()) openPendingWorkspaceRestoreDialog();
 
   void initNativeFileDrop({
     canOpenLocalFolder: () => bridge.isFsApiSupported(),
@@ -4390,6 +4544,7 @@ async function bootstrap(): Promise<void> {
       const root = await bridge.openDroppedDirectoryHandle(handle);
       await openWorkspaceFolder(root, { persist: false });
     },
+    openStandaloneFiles: openDroppedStandaloneFiles,
     hasWorkspace: hasWorkspaceDir,
     importFiles: (files) => {
       if (bridge.isWorkspaceReadOnly()) {

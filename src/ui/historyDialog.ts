@@ -3,6 +3,7 @@
 import DiffMatchPatch from "diff-match-patch";
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { bridge } from "../services/bridge";
+import { isStandaloneFilePath } from "../services/standaloneFiles";
 import { closeHistoryDialog, dialogStore, setHistoryDialogState } from "../store/dialogStore";
 import { errorText, LARGE_FILE_BYTES, MAX_FILE_BYTES, utf8Bytes } from "./largeFile";
 import { styleAsButton } from "./domButton";
@@ -212,6 +213,10 @@ export async function openHistoryDialog(): Promise<void> {
   invalidateHistoryDialog();
   if (!tab?.path) {
     deps.showToast("未命名文档暂无版本时光机（保存后自动开始记录）");
+    return;
+  }
+  if (isStandaloneFilePath(tab.path)) {
+    deps.showToast("单文件模式暂不支持版本时光机，打开所在文件夹即可使用");
     return;
   }
   const s: Session = {

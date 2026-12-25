@@ -74,6 +74,18 @@ export default defineConfig({
         background_color: "#fbfdff",
         theme_color: "#fbfdff",
         lang: "zh-CN",
+        file_handlers: [
+          {
+            action: "./",
+            accept: {
+              "text/markdown": [".md", ".markdown", ".mdown"],
+              "text/mdx": [".mdx"],
+            },
+          },
+        ],
+        launch_handler: {
+          client_mode: ["focus-existing", "auto"],
+        },
         icons: [
           {
             src: "icons/icon-192.png",

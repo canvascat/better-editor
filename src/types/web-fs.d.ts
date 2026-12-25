@@ -14,6 +14,7 @@ interface FileSystemHandle {
 
 interface FileSystemDirectoryHandle {
   entries(): AsyncIterableIterator<[string, FileSystemHandle]>;
+  resolve?(possibleDescendant: FileSystemHandle): Promise<string[] | null>;
 }
 
 interface FileSystemFileHandle {
@@ -77,10 +78,22 @@ declare var FileSystemObserver: {
   ): FileSystemObserver;
 };
 
+interface LaunchParams {
+  readonly targetURL?: string | null;
+  readonly files: ReadonlyArray<FileSystemHandle>;
+}
+
+type LaunchConsumer = (launchParams: LaunchParams) => unknown;
+
+interface LaunchQueue {
+  setConsumer(consumer: LaunchConsumer): void;
+}
+
 interface Window {
   showDirectoryPicker?(options?: DirectoryPickerOptions): Promise<FileSystemDirectoryHandle>;
   showSaveFilePicker?(options?: SaveFilePickerOptions): Promise<FileSystemFileHandle>;
   FileSystemObserver?: typeof FileSystemObserver;
+  readonly launchQueue?: LaunchQueue;
 }
 
 interface DataTransferItem {
