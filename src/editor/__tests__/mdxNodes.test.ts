@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createBlueEditor } from "../createEditor";
+import { insertMdxComponent, insertMdxSource, type MdxComponentId } from "../mdxInsert";
+import { SlashMenuController } from "../slash";
 import { applyCnTypographyToEditor } from "../../services/typography";
 import { WELCOME_MD } from "../../ui/welcome";
 
@@ -332,5 +334,165 @@ describe("MDX 编辑器节点与组件区域", () => {
     block.querySelector<HTMLButtonElement>(".mdx-save")!.click();
     expect(block.classList.contains("is-editing")).toBe(false);
     expect(block.getAttribute("contenteditable")).toBe("false");
+  });
+
+  it("insertMdxComponent 支持插入全部块级与行内组件，并支持包裹选中文字及禁止表格内插入块级组件", () => {
+    const { blueEd, host } = mountEditor(true);
+    const { editor } = blueEd;
+    vi.spyOn(editor.view, "coordsAtPos").mockReturnValue({
+      top: 100,
+      bottom: 120,
+      left: 100,
+      right: 120,
+    });
+
+    const blockCases: Array<[MdxComponentId, string]> = [
+      ["callout", '<Callout type="tip" title="提示">'],
+      ["tabs", "<Tabs>"],
+      ["card", '<Card title="卡片标题" description="在这里填写卡片简介说明。" />'],
+      ["details", '<Details title="点击展开详情">'],
+      ["steps", '<Steps title="操作步骤">'],
+    ];
+    const prevGetRect = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({
+        x: 100,
+        y: 100,
+        top: 100,
+        left: 100,
+        right: 140,
+        bottom: 120,
+        width: 40,
+        height: 20,
+        toJSON: () => ({}),
+      }),
+    });
+    try {
+      for (const [id, expected] of blockCases) {
+        blueEd.setMarkdown("\n");
+        expect(insertMdxComponent(editor, id)).toBe(true);
+        expect(blueEd.getMarkdown()).toContain(expected);
+      }
+
+      // mdx-block 插入后自动进入源码编辑态
+      blueEd.setMarkdown("\n");
+      expect(insertMdxComponent(editor, "mdx-block")).toBe(true);
+      const editingBlock = host.querySelector<HTMLElement>(".mdx-block.is-editing");
+      expect(editingBlock).not.toBeNull();
+      expect(
+        editingBlock?.querySelector<HTMLTextAreaElement>("textarea.mdx-source")?.value,
+      ).toContain("<Component>");
+      editingBlock?.querySelector<HTMLButtonElement>(".mdx-cancel")?.click();
+
+      // 行内组件：空选区插默认值
+      blueEd.setMarkdown("前缀 \n");
+      editor.commands.setTextSelection(4);
+      expect(insertMdxComponent(editor, "badge")).toBe(true);
+      expect(blueEd.getMarkdown()).toContain('<Badge type="info">标签</Badge>');
+
+      // 行内组件：选中单行文字直接包裹
+      blueEd.setMarkdown("按下 Ctrl+S 保存。\n");
+      editor.commands.setTextSelection({ from: 4, to: 10 });
+      expect(insertMdxComponent(editor, "kbd")).toBe(true);
+      expect(blueEd.getMarkdown()).toContain("<Kbd>Ctrl+S</Kbd>");
+
+      blueEd.setMarkdown("版本 version 发布。\n");
+      editor.commands.setTextSelection({ from: 4, to: 11 });
+      expect(insertMdxComponent(editor, "expr")).toBe(true);
+      expect(blueEd.getMarkdown()).toContain("{version}");
+
+      // 表格单元格内禁止插入块级组件，但允许行内组件
+      blueEd.setMarkdown("| A | B |\n| --- | --- |\n| 1 | 2 |\n");
+      const cellPos = (() => {
+        let found = -1;
+        editor.state.doc.descendants((node, pos) => {
+          if (node.type.name === "paragraph" && node.textContent === "1") {
+            found = pos + 1;
+            return false;
+          }
+        });
+        return found;
+      })();
+      expect(cellPos).toBeGreaterThan(0);
+      editor.commands.setTextSelection(cellPos);
+      const onToast = vi.fn();
+      expect(insertMdxComponent(editor, "tabs", undefined, { onToast })).toBe(false);
+      expect(onToast).toHaveBeenCalledWith("表格单元格里不能插入块级组件，请先移出表格");
+      expect(insertMdxComponent(editor, "badge")).toBe(true);
+      expect(blueEd.getMarkdown()).toContain('<Badge type="info">标签</Badge>');
+
+      // 源码模式插入工具支持包裹选区和补齐空行
+      const ta = document.createElement("textarea");
+      ta.value = "hello world";
+      insertMdxSource(ta, "badge", 6, 11);
+      expect(ta.value).toBe('hello <Badge type="info">world</Badge>');
+      ta.value = "正文";
+      insertMdxSource(ta, "card", 2, 2);
+      expect(ta.value).toBe(
+        '正文\n\n<Card title="卡片标题" description="在这里填写卡片简介说明。" />',
+      );
+    } finally {
+      if (prevGetRect) Object.defineProperty(Range.prototype, "getBoundingClientRect", prevGetRect);
+      else Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+    }
+  });
+
+  it("斜杠菜单仅在 mdx 模式下展示 MDX 组件项，并支持 /tabs /callout /badge 快速插入", () => {
+    const mdEnv = mountEditor(false);
+    const mdMenu = document.createElement("div");
+    const mdSlash = new SlashMenuController(mdMenu, mdEnv.blueEd.editor, () => false);
+    mdEnv.blueEd.setMarkdown("/mdx");
+    mdEnv.blueEd.editor.commands.setTextSelection(mdEnv.blueEd.editor.state.doc.content.size - 1);
+    mdSlash.update();
+    expect(mdSlash.isOpen()).toBe(false);
+
+    const mdxEnv = mountEditor(true);
+    vi.spyOn(mdxEnv.blueEd.editor.view, "coordsAtPos").mockReturnValue({
+      top: 100,
+      bottom: 120,
+      left: 100,
+      right: 120,
+    });
+    const mdxMenu = document.createElement("div");
+    document.body.append(mdxMenu);
+    const mdxSlash = new SlashMenuController(mdxMenu, mdxEnv.blueEd.editor, () => true);
+
+    const pickByQuery = (query: string, arrowDown = 0) => {
+      mdxEnv.blueEd.setMarkdown(query);
+      mdxEnv.blueEd.editor.commands.setTextSelection(
+        mdxEnv.blueEd.editor.state.doc.content.size - 1,
+      );
+      mdxSlash.update();
+      expect(mdxSlash.isOpen()).toBe(true);
+      for (let i = 0; i < arrowDown; i++) {
+        mdxSlash.handleKeyDown(
+          new KeyboardEvent("keydown", { key: "ArrowDown", cancelable: true }),
+        );
+      }
+      mdxSlash.handleKeyDown(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+    };
+
+    const prevScroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      configurable: true,
+      value: () => {},
+    });
+    try {
+      pickByQuery("/tabs");
+      expect(mdxEnv.blueEd.getMarkdown()).toContain("<Tabs>");
+      expect(mdxEnv.blueEd.getMarkdown()).toContain('  <Tab title="标签一">');
+
+      pickByQuery("/callout", 1);
+      expect(mdxEnv.blueEd.getMarkdown()).toContain('<Callout type="tip" title="提示">');
+      expect(mdxEnv.blueEd.getMarkdown()).toContain("</Callout>");
+
+      pickByQuery("/badge");
+      expect(mdxEnv.blueEd.getMarkdown()).toContain('<Badge type="info">标签</Badge>');
+    } finally {
+      if (prevScroll) Object.defineProperty(Element.prototype, "scrollIntoView", prevScroll);
+      else Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+      mdxMenu.remove();
+    }
   });
 });

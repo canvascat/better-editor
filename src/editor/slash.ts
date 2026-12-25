@@ -1,6 +1,7 @@
 // 斜杠块命令菜单（/）：支持中文、英文、拼音快速检索与全键盘导航
 
 import type { Editor } from "@tiptap/core";
+import { insertMdxComponent, MDX_COMPONENT_ITEMS, type MdxComponentId } from "./mdxInsert";
 import { insertMermaid } from "./mermaidInsert";
 import { iconSvg, type IconName } from "../utils/icons";
 
@@ -11,6 +12,7 @@ interface SlashItem {
   desc: string;
   kbd: string;
   keywords: string;
+  mdxId?: MdxComponentId;
   run: (editor: Editor) => void;
 }
 
@@ -160,6 +162,19 @@ const SLASH_ITEMS: SlashItem[] = [
   },
 ];
 
+const MDX_SLASH_ITEMS: SlashItem[] = MDX_COMPONENT_ITEMS.map((item) => ({
+  id: `mdx-${item.id}`,
+  icon: item.icon,
+  title: item.title,
+  desc: item.desc,
+  kbd: item.kbd,
+  keywords: item.keywords,
+  mdxId: item.id,
+  run: (ed) => {
+    insertMdxComponent(ed, item.id);
+  },
+}));
+
 function escapeHtml(raw: string): string {
   return raw.replace(
     /[<>&"]/g,
@@ -170,15 +185,24 @@ function escapeHtml(raw: string): string {
 export class SlashMenuController {
   private el: HTMLElement;
   private editor: Editor;
+  private isMdx?: () => boolean;
+  private onToast?: (msg: string) => void;
   private active = false;
   private range: { from: number; to: number } | null = null;
   private filtered: SlashItem[] = SLASH_ITEMS;
   private selected = 0;
   private renderedKey = "";
 
-  constructor(menuEl: HTMLElement, editor: Editor) {
+  constructor(
+    menuEl: HTMLElement,
+    editor: Editor,
+    isMdx?: () => boolean,
+    onToast?: (msg: string) => void,
+  ) {
     this.el = menuEl;
     this.editor = editor;
+    this.isMdx = isMdx;
+    this.onToast = onToast;
   }
 
   public isOpen(): boolean {
@@ -216,11 +240,12 @@ export class SlashMenuController {
     const from = selection.from - slashLen;
     const to = selection.from;
 
+    const pool = this.isMdx?.() ? [...SLASH_ITEMS, ...MDX_SLASH_ITEMS] : SLASH_ITEMS;
     const list = query
-      ? SLASH_ITEMS.filter(
+      ? pool.filter(
           (i) => i.title.toLowerCase().includes(query) || i.keywords.toLowerCase().includes(query),
         )
-      : SLASH_ITEMS;
+      : pool;
 
     if (!list.length) {
       this.close();
@@ -295,6 +320,10 @@ export class SlashMenuController {
     this.close();
     if (item.id === "mermaid") {
       insertMermaid(this.editor, { from, to });
+      return;
+    }
+    if (item.mdxId) {
+      insertMdxComponent(this.editor, item.mdxId, { from, to }, { onToast: this.onToast });
       return;
     }
     this.editor.chain().focus().deleteRange({ from, to }).run();

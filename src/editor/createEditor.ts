@@ -784,7 +784,12 @@ export function createBlueEditor(opts: EditorHostOptions) {
     }),
   );
 
-  slashCtrl = new SlashMenuController(opts.slashMenuEl, editor);
+  slashCtrl = new SlashMenuController(
+    opts.slashMenuEl,
+    editor,
+    () => opts.isMdx?.() ?? isMdxPath(opts.getDocPath()),
+    opts.onToast,
+  );
   tableCtrl = new TableToolbarController(opts.tableBarEl, editor);
   bubbleCtrl = new BubbleToolbarController(opts.bubbleBarEl, editor, {
     onCard: opts.onOpenCard,

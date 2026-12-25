@@ -1037,6 +1037,7 @@ initFileTree({
 initFindAndCmd({
   getActiveSourceInput: currentSource,
   getActiveTabId,
+  isMdxActive: () => isTabMdx(),
   toggleImmersive,
   togglePeek,
   setImmersiveWing,

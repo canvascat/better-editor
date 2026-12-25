@@ -2,6 +2,12 @@
 
 import type { Editor } from "@tiptap/core";
 import MarkdownIt from "markdown-it";
+import {
+  insertMdxComponent,
+  insertMdxSource,
+  MDX_COMPONENT_ITEMS,
+  type MdxComponentId,
+} from "../editor/mdxInsert";
 import { insertMermaid, MERMAID_EXAMPLE } from "../editor/mermaidInsert";
 import { LARGE_FILE_BYTES, utf8Bytes } from "./largeFile";
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
@@ -58,6 +64,7 @@ export interface FindCmdDeps {
   revision?: () => number | undefined;
   getActiveSourceInput?: () => HTMLTextAreaElement | null;
   getActiveTabId?: () => string;
+  isMdxActive?: () => boolean;
   isSourceMode: () => boolean;
   getEditorHost: () => {
     editor: Editor;
@@ -446,6 +453,36 @@ function captureInsertion() {
 }
 let insertAtOpening: () => void = () => {};
 
+function captureMdxInsertion(): (id: MdxComponentId) => void {
+  const tab = d().getActiveTabId?.();
+  const src = activeSource();
+  const value = src?.value,
+    start = src?.selectionStart ?? 0,
+    end = src?.selectionEnd ?? 0;
+  const { editor } = d().getEditorHost();
+  const { doc, selection } = editor.state;
+  return (id) => {
+    if (
+      tab !== d().getActiveTabId?.() ||
+      src !== activeSource() ||
+      (src
+        ? value !== src.value
+        : editor !== d().getEditorHost().editor ||
+          doc !== editor.state.doc ||
+          !selection.eq(editor.state.selection))
+    ) {
+      d().showToast("正文已变化，请重新选择插入位置");
+      return;
+    }
+    if (src) {
+      if (!src.disabled && !src.readOnly) insertMdxSource(src, id, start, end);
+    } else {
+      insertMdxComponent(editor, id, undefined, { onToast: (msg) => d().showToast(msg) });
+    }
+  };
+}
+let insertMdxAtOpening: (id: MdxComponentId) => void = () => {};
+
 // ---------- Ctrl+K 万能命令面板 ----------
 export interface CmdEntry {
   title: string;
@@ -566,6 +603,16 @@ export function collectCommands(): CmdEntry[] {
       sub: "图表 · flowchart",
       run: insertAtOpening,
     },
+    ...(d().isMdxActive?.()
+      ? MDX_COMPONENT_ITEMS.map(
+          (item) =>
+            ({
+              title: `插入 ${item.title} (${item.kbd})`,
+              sub: item.desc,
+              run: () => insertMdxAtOpening(item.id),
+            }) satisfies CmdEntry,
+        )
+      : []),
     {
       title: "中文排版一键修正",
       sub: "自动加空格/全角标点，支持 Ctrl+Z 撤回",
@@ -792,6 +839,9 @@ export function collectCommands(): CmdEntry[] {
 
 export function openCmdPalette(initialQuery = ""): void {
   insertAtOpening = large() ? () => d().showToast("大文件已暂停插入图表") : captureInsertion();
+  insertMdxAtOpening = large()
+    ? () => d().showToast("大文件已暂停插入组件")
+    : captureMdxInsertion();
   closeSkinPopover();
   closeTreeContextMenu();
   ensureAppDialogsMounted();
