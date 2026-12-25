@@ -7,6 +7,9 @@ import { isDocumentPath } from "../utils/docExt";
 import type { DirEntryItem, HistorySnapMeta, SearchHit, WorkspaceKind } from "./bridge";
 import { countDocumentWords } from "./typography";
 
+export const PUBLISH_TARGETS = ["wechat", "zhihu", "juejin", "card", "export"] as const;
+export type WebMcpPublishTarget = (typeof PUBLISH_TARGETS)[number];
+
 export const MDX_COMPONENT_IDS: readonly MdxComponentId[] = [
   "callout",
   "tabs",
@@ -120,6 +123,14 @@ export interface WebMcpDeps {
   insertMdxComponent: (component: MdxComponentId) => { mode: "rich" | "source" };
   formatCnTypography: () => { count: number };
   replaceDocumentContent: (markdown: string) => { mode: "rich" | "source" };
+  // 阶段 3：工作区文档操作与发布预览联动
+  openWorkspaceDocument: (path: string) => Promise<WebMcpTabSummary | null>;
+  createWorkspaceDocument: (
+    fullPath: string,
+    content: string,
+  ) => Promise<{ path: string; title: string }>;
+  saveActiveDocument: () => Promise<boolean>;
+  openPublishPreview: (target: WebMcpPublishTarget, seedText?: string) => void;
 }
 
 export interface WebMcpController {
@@ -783,6 +794,172 @@ function buildTools(deps: WebMcpDeps): ModelContextTool[] {
           const result = deps.replaceDocumentContent(markdown);
           return { applied: true, mode: result.mode };
         }),
+    },
+    {
+      name: "open_workspace_document",
+      description: "打开当前工作区内指定的文档到标签栏。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "工作区内的文档路径（支持相对或绝对路径）" },
+        },
+        required: ["path"],
+      },
+      annotations: { readOnlyHint: false },
+      execute: (input) =>
+        runExclusiveWrite(async () => {
+          if (deps.isComposing()) {
+            throw new Error("当前正在使用输入法组字，请完成后再打开文档");
+          }
+          if (deps.hasOpenModalDialog()) {
+            throw new Error("当前有打开的弹窗，请先关闭后再打开文档");
+          }
+          const ws = deps.getWorkspaceStatus();
+          const resolved = resolveWorkspaceScopedPath(
+            ws.workspaceDir,
+            readRequiredString(input, "path"),
+          );
+          if (!isDocumentPath(resolved)) {
+            throw new Error("仅支持打开受支持的文档格式（.md / .mdx / .markdown / .mdown / .txt）");
+          }
+          const tab = await deps.openWorkspaceDocument(resolved);
+          if (!tab) {
+            throw new Error("未能打开目标文档（可能不存在或被取消）");
+          }
+          return { opened: true, tab };
+        }),
+    },
+    {
+      name: "create_workspace_document",
+      description: "在当前可写工作区内新建文档并填入初稿（强制要求用户确认）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "工作区内的新文档路径（如 notes/draft.md）" },
+          content: { type: "string", description: "初始 Markdown 正文（可选）" },
+        },
+        required: ["path"],
+      },
+      annotations: { readOnlyHint: false },
+      execute: (input, client) =>
+        runExclusiveWrite(async () => {
+          if (deps.isComposing()) {
+            throw new Error("当前正在使用输入法组字，请完成后再新建文档");
+          }
+          if (deps.hasOpenModalDialog()) {
+            throw new Error("当前有打开的弹窗，请先关闭后再新建文档");
+          }
+          const ws = deps.getWorkspaceStatus();
+          if (!ws.hasWorkspace || !ws.workspaceDir) {
+            throw new Error("当前尚未打开工作区");
+          }
+          if (ws.readOnly) {
+            throw new Error("当前工作区为只读模式，无法新建文档");
+          }
+          const resolved = resolveWorkspaceScopedPath(
+            ws.workspaceDir,
+            readRequiredString(input, "path"),
+          );
+          if (!isDocumentPath(resolved)) {
+            throw new Error("仅支持创建受支持的文档格式（.md / .mdx / .markdown / .mdown / .txt）");
+          }
+          const content = readOptionalString(input, "content") ?? "";
+          assertSafeMarkdown(content);
+
+          const confirmed = await confirmWithUser(client, deps, {
+            title: "确认新建工作区文档",
+            message: `外部 AI 助手请求在当前工作区新建文档：\n${resolved}\n\n确认后将创建文件并打开编辑。`,
+            primaryText: "确认创建",
+            cancelText: "取消",
+          });
+          if (!confirmed) {
+            return { created: false, cancelled: true };
+          }
+          const created = await deps.createWorkspaceDocument(resolved, content);
+          return { created: true, path: created.path, title: created.title };
+        }),
+    },
+    {
+      name: "save_active_document",
+      description:
+        "保存当前活动文档到工作区（强制要求用户确认，严格遵守只读模式与 SHA-1 防覆盖检查）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          reason: { type: "string", description: "向用户展示的保存原因说明（可选）" },
+        },
+      },
+      annotations: { readOnlyHint: false },
+      execute: (input, client) =>
+        runExclusiveWrite(async () => {
+          if (deps.isComposing()) {
+            throw new Error("当前正在使用输入法组字，请完成后再保存文档");
+          }
+          if (deps.hasOpenModalDialog()) {
+            throw new Error("当前有打开的弹窗，请先关闭后再保存文档");
+          }
+          const active = deps.getActiveDocument();
+          if (!active) {
+            throw new Error("当前没有打开的活动文档");
+          }
+          const ws = deps.getWorkspaceStatus();
+          if (
+            ws.readOnly &&
+            active.path &&
+            ws.workspaceDir &&
+            isPathInside(active.path, ws.workspaceDir)
+          ) {
+            throw new Error("当前工作区为只读模式，无法保存修改");
+          }
+          const reason = readOptionalString(input, "reason")?.trim();
+          const kindLabel =
+            ws.workspaceKind === "local" ? "本地文件夹" : ws.workspaceKind ? "云端仓库" : "本地";
+          const targetDesc = active.path ?? `未命名文件「${active.title}」（将弹窗选择位置）`;
+          const reasonLine = reason ? `\n\n说明：${reason}` : "";
+          const confirmed = await confirmWithUser(client, deps, {
+            title: "确认保存当前文档",
+            message: `外部 AI 助手请求保存当前文档到${kindLabel}：\n${targetDesc}${reasonLine}`,
+            primaryText: "确认保存",
+            cancelText: "取消",
+          });
+          if (!confirmed) {
+            return { saved: false, cancelled: true, path: active.path };
+          }
+          const saved = await deps.saveActiveDocument();
+          return { saved, path: active.path };
+        }),
+    },
+    {
+      name: "open_publish_preview",
+      description:
+        "打开应用内「发布 / 导出」预览弹窗并切换到目标分页（仅预览供用户确认，不静默操作剪贴板或下载）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          target: {
+            type: "string",
+            enum: [...PUBLISH_TARGETS],
+            description: "目标视图：wechat / zhihu / juejin / card / export（默认 wechat）",
+          },
+          seedText: { type: "string", description: "金句卡片预设文案（仅 target=card 时可选）" },
+        },
+      },
+      annotations: { readOnlyHint: false },
+      execute: (input) => {
+        const active = deps.getActiveDocument();
+        if (!active) throw new Error("当前没有打开的活动文档");
+        if (active.largeFileMode) {
+          throw new Error("大文件暂不支持整篇导出或发布预览，请先拆分文档");
+        }
+        const rawTarget = readOptionalString(input, "target") ?? "wechat";
+        if (!PUBLISH_TARGETS.includes(rawTarget as WebMcpPublishTarget)) {
+          throw new Error(`不支持的发布目标：${rawTarget}`);
+        }
+        const target = rawTarget as WebMcpPublishTarget;
+        const seedText = readOptionalString(input, "seedText");
+        deps.openPublishPreview(target, seedText);
+        return { opened: true, target };
+      },
     },
   ];
 }

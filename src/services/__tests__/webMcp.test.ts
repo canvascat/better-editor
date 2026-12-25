@@ -114,6 +114,20 @@ function createFakeDeps(overrides: Partial<WebMcpDeps> = {}): WebMcpDeps {
     insertMdxComponent: vi.fn(() => ({ mode: "rich" as const })),
     formatCnTypography: vi.fn(() => ({ count: 3 })),
     replaceDocumentContent: vi.fn(() => ({ mode: "rich" as const })),
+    openWorkspaceDocument: vi.fn(async (path: string) => ({
+      id: "tab-open",
+      title: path.split("/").pop() || "doc.md",
+      path,
+      dirty: false,
+      largeFileMode: false,
+      viewMode: "rich" as const,
+    })),
+    createWorkspaceDocument: vi.fn(async (fullPath: string) => ({
+      path: fullPath,
+      title: fullPath.split("/").pop() || "new.md",
+    })),
+    saveActiveDocument: vi.fn(async () => true),
+    openPublishPreview: vi.fn(),
     ...overrides,
   };
 }
@@ -175,13 +189,13 @@ describe("webMcp stage 1", () => {
     const fake = createFakeModelContext();
     const ctrl = createWebMcpController(createFakeDeps(), { modelContext: fake.mc });
     expect(ctrl.supported).toBe(true);
-    expect(ctrl.toolNames).toHaveLength(15);
-    expect(fake.signals.length).toBe(15);
+    expect(ctrl.toolNames).toHaveLength(19);
+    expect(fake.signals.length).toBe(19);
     expect(fake.signals.every((s) => !s.aborted)).toBe(true);
 
     ctrl.destroy();
     expect(fake.signals.every((s) => s.aborted)).toBe(true);
-    expect(fake.unregisterTool).toHaveBeenCalledTimes(15);
+    expect(fake.unregisterTool).toHaveBeenCalledTimes(19);
     expect(fake.tools.size).toBe(0);
   });
 
@@ -189,7 +203,7 @@ describe("webMcp stage 1", () => {
     const fake = createFakeModelContext({ rejectSecondArg: true });
     const ctrl = createWebMcpController(createFakeDeps(), { modelContext: fake.mc });
     expect(ctrl.supported).toBe(true);
-    expect(ctrl.toolNames).toHaveLength(15);
+    expect(ctrl.toolNames).toHaveLength(19);
     ctrl.destroy();
   });
 
@@ -474,5 +488,165 @@ describe("webMcp stage 2", () => {
     expect(accepted.data).toEqual({ applied: true, mode: "rich" });
     expect(order).toEqual(["backup", "replace"]);
     expect(fake.tools.get("replace_document_content")?.annotations?.destructiveHint).toBe(true);
+  });
+});
+
+describe("webMcp stage 3", () => {
+  it("open_workspace_document 校验沙箱路径与扩展名", async () => {
+    const deps = createFakeDeps();
+    const fake = createFakeModelContext();
+    createWebMcpController(deps, { modelContext: fake.mc });
+
+    const ok = await invokeTool(fake.tools, "open_workspace_document", { path: "docs/a.md" });
+    expect(ok.isError).toBe(false);
+    expect(ok.data.opened).toBe(true);
+    expect(deps.openWorkspaceDocument).toHaveBeenCalledWith("/vault/docs/a.md");
+
+    const badPath = await invokeTool(fake.tools, "open_workspace_document", { path: "../x.md" });
+    expect(badPath.isError).toBe(true);
+    expect(badPath.data.error).toContain("超出当前工作区范围");
+
+    const badExt = await invokeTool(fake.tools, "open_workspace_document", { path: "a.png" });
+    expect(badExt.isError).toBe(true);
+    expect(badExt.data.error).toContain("文档格式");
+  });
+
+  it("create_workspace_document 拦截只读工作区、非法扩展名与 blob:，并要求用户确认", async () => {
+    const roFake = createFakeModelContext();
+    createWebMcpController(
+      createFakeDeps({
+        getWorkspaceStatus: () => ({
+          hasWorkspace: true,
+          workspaceDir: "/vault",
+          workspaceName: "vault",
+          workspaceKind: "github",
+          readOnly: true,
+          activeTabId: "tab-1",
+          tabs: [],
+        }),
+      }),
+      { modelContext: roFake.mc },
+    );
+    expect(
+      (await invokeTool(roFake.tools, "create_workspace_document", { path: "new.md" })).data.error,
+    ).toContain("只读");
+
+    const deps = createFakeDeps({
+      confirmDialog: vi.fn().mockResolvedValueOnce("cancel").mockResolvedValueOnce("primary"),
+    });
+    const fake = createFakeModelContext();
+    createWebMcpController(deps, { modelContext: fake.mc });
+
+    expect(
+      (await invokeTool(fake.tools, "create_workspace_document", { path: "a.exe" })).data.error,
+    ).toContain("文档格式");
+    expect(
+      (
+        await invokeTool(fake.tools, "create_workspace_document", {
+          path: "a.md",
+          content: "![x](blob:https://example.com/1)",
+        })
+      ).data.error,
+    ).toContain("blob:");
+
+    const cancelled = await invokeTool(fake.tools, "create_workspace_document", {
+      path: "notes/draft.md",
+      content: "# 初稿",
+    });
+    expect(cancelled.data).toEqual({ created: false, cancelled: true });
+    expect(deps.createWorkspaceDocument).not.toHaveBeenCalled();
+
+    const created = await invokeTool(fake.tools, "create_workspace_document", {
+      path: "notes/draft.md",
+      content: "# 初稿",
+    });
+    expect(created.data).toEqual({
+      created: true,
+      path: "/vault/notes/draft.md",
+      title: "draft.md",
+    });
+    expect(deps.createWorkspaceDocument).toHaveBeenCalledWith("/vault/notes/draft.md", "# 初稿");
+  });
+
+  it("save_active_document 拦截只读工作区并支持取消/确认保存", async () => {
+    const roFake = createFakeModelContext();
+    createWebMcpController(
+      createFakeDeps({
+        getWorkspaceStatus: () => ({
+          hasWorkspace: true,
+          workspaceDir: "/vault",
+          workspaceName: "vault",
+          workspaceKind: "webdav",
+          readOnly: true,
+          activeTabId: "tab-1",
+          tabs: [],
+        }),
+      }),
+      { modelContext: roFake.mc },
+    );
+    expect((await invokeTool(roFake.tools, "save_active_document")).data.error).toContain("只读");
+
+    const deps = createFakeDeps({
+      confirmDialog: vi.fn().mockResolvedValueOnce("cancel").mockResolvedValueOnce("primary"),
+      saveActiveDocument: vi.fn(async () => true),
+    });
+    const fake = createFakeModelContext();
+    createWebMcpController(deps, { modelContext: fake.mc });
+
+    const cancelled = await invokeTool(fake.tools, "save_active_document", { reason: "保存修改" });
+    expect(cancelled.data).toEqual({
+      saved: false,
+      cancelled: true,
+      path: "/vault/guide.md",
+    });
+    expect(deps.saveActiveDocument).not.toHaveBeenCalled();
+
+    const saved = await invokeTool(fake.tools, "save_active_document");
+    expect(saved.data).toEqual({ saved: true, path: "/vault/guide.md" });
+    expect(deps.saveActiveDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it("open_publish_preview 校验 target 与大文件限制", async () => {
+    const deps = createFakeDeps();
+    const fake = createFakeModelContext();
+    createWebMcpController(deps, { modelContext: fake.mc });
+
+    expect(
+      (await invokeTool(fake.tools, "open_publish_preview", { target: "zhihu" })).data,
+    ).toEqual({ opened: true, target: "zhihu" });
+    expect(deps.openPublishPreview).toHaveBeenCalledWith("zhihu", undefined);
+
+    expect(
+      (
+        await invokeTool(fake.tools, "open_publish_preview", {
+          target: "card",
+          seedText: "金句内容",
+        })
+      ).data,
+    ).toEqual({ opened: true, target: "card" });
+    expect(deps.openPublishPreview).toHaveBeenCalledWith("card", "金句内容");
+
+    expect(
+      (await invokeTool(fake.tools, "open_publish_preview", { target: "invalid" })).data.error,
+    ).toContain("不支持的发布目标");
+
+    const largeFake = createFakeModelContext();
+    createWebMcpController(
+      createFakeDeps({
+        getActiveDocument: () => ({
+          id: "tab-1",
+          title: "huge.md",
+          path: "/vault/huge.md",
+          dirty: false,
+          largeFileMode: true,
+          viewMode: "source",
+          content: "huge",
+        }),
+      }),
+      { modelContext: largeFake.mc },
+    );
+    expect((await invokeTool(largeFake.tools, "open_publish_preview")).data.error).toContain(
+      "大文件",
+    );
   });
 });
