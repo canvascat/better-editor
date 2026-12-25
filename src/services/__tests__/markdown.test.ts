@@ -1547,8 +1547,9 @@ describe("MDX L1 解析、序列化与分屏预览", () => {
     expect(fragment.querySelector(".mdx-preview-card")?.getAttribute("data-kind")).toBe(
       "frontmatter",
     );
-    const region = fragment.querySelector(".mdx-preview-region");
+    const region = fragment.querySelector(".mdx-ui-callout");
     expect(region?.getAttribute("data-component")).toBe("Callout");
+    expect(region?.getAttribute("data-tone")).toBe("tip");
     expect(region?.textContent).toContain("组件内正文");
     expect(fragment.querySelector("Evil")).toBeNull();
     expect(fragment.querySelector("[onclick]")).toBeNull();
@@ -1581,5 +1582,72 @@ describe("MDX L1 解析、序列化与分屏预览", () => {
     expect(clean).not.toContain("{hidden}");
     expect(clean).toContain("子标题");
     expect(clean).toContain("含 新版 和  的正文。");
+  });
+
+  it("renderSplitPreview 在 mdx 模式下渲染 L2 内置组件与静态表达式，未知组件回退 L1 卡片", () => {
+    const mdx = [
+      "---",
+      "title: L2 预览",
+      "---",
+      "",
+      'export const mode = "MDX L2";',
+      "",
+      '状态 <Badge type="success">在线</Badge>，快捷键 <Kbd>Ctrl + K</Kbd>，模式 {mode}，标题 {frontmatter.title}。',
+      "",
+      '<Callout type="tip" title="提示标题">',
+      "",
+      "提示框内正文",
+      "",
+      "</Callout>",
+      "",
+      "<Tabs>",
+      '  <Tab title="页签一">',
+      "    面板一 **粗体**",
+      "  </Tab>",
+      '  <Tab title="页签二">',
+      "    面板二",
+      "  </Tab>",
+      "</Tabs>",
+      "",
+      '<Card title="功能卡片" description="卡片描述" href="javascript:alert(1)" />',
+      "",
+      '<Details title="点击展开">',
+      "  隐藏内容",
+      "</Details>",
+      "",
+      "<CustomWidget />",
+    ].join("\n");
+
+    const { fragment } = renderSplitPreview(mdx, undefined, true, true);
+    expect(fragment.querySelector('.mdx-ui-badge[data-tone="success"]')?.textContent).toBe("在线");
+    expect(fragment.querySelector("kbd.mdx-ui-kbd")?.textContent).toBe("Ctrl + K");
+    const resolved = [...fragment.querySelectorAll(".mdx-inline.is-resolved")].map(
+      (el) => el.textContent,
+    );
+    expect(resolved).toEqual(["MDX L2", "L2 预览"]);
+
+    const callout = fragment.querySelector('.mdx-ui-callout[data-tone="tip"]');
+    expect(callout?.querySelector(".callout-head")?.textContent).toBe("提示标题");
+    expect(callout?.textContent).toContain("提示框内正文");
+
+    const tabs = fragment.querySelector(".mdx-ui-tabs");
+    expect(tabs?.querySelectorAll(".mdx-ui-tab-btn")).toHaveLength(2);
+    expect(tabs?.querySelectorAll(".mdx-ui-tab-panel")[0].textContent).toContain("面板一");
+    expect(tabs?.querySelectorAll(".mdx-ui-tab-panel")[1].hasAttribute("hidden")).toBe(true);
+
+    const card = fragment.querySelector(".mdx-ui-card");
+    expect(card?.querySelector(".mdx-ui-card-title")?.textContent).toBe("功能卡片");
+    expect(card?.querySelector(".mdx-ui-card-desc")?.textContent).toBe("卡片描述");
+    expect(card?.querySelector("a")).toBeNull();
+
+    const details = fragment.querySelector("details.mdx-ui-details");
+    expect(details?.querySelector("summary")?.textContent).toBe("点击展开");
+    expect(details?.textContent).toContain("隐藏内容");
+
+    // 未知组件回退 L1 卡片
+    const unknown = [...fragment.querySelectorAll(".mdx-preview-card")].find((el) =>
+      el.textContent?.includes("CustomWidget"),
+    );
+    expect(unknown).toBeTruthy();
   });
 });
