@@ -4,8 +4,11 @@ import {
   parseBuiltinCallout,
   parseBuiltinCard,
   parseBuiltinDetails,
+  parseBuiltinQrCode,
   parseBuiltinTabs,
+  type BuiltinQrCodeInfo,
 } from "./mdxComponents";
+import { encodeQrDataUrl } from "./qrcode";
 
 export type MdxBlockKind =
   | "frontmatter"
@@ -851,11 +854,15 @@ function stripJsxMarkup(input: string): string {
 /** 提取 MDX 块在导出/发布/纯文本统计中的可读文字（元信息与未知标签返回空串） */
 export function extractMdxReadableText(kind: MdxBlockKind, raw: string): string {
   if (kind === "jsx-self") {
+    const qr = parseBuiltinQrCode(raw, "jsx-self");
+    if (qr) return [qr.title, qr.description, qr.value].filter(Boolean).join(" — ");
     const card = parseBuiltinCard(raw, "jsx-self");
     if (card) return [card.title, card.description].filter(Boolean).join(" — ");
     return "";
   }
   if (kind !== "jsx-block") return "";
+  const qr = parseBuiltinQrCode(raw, "jsx-block");
+  if (qr) return [qr.title, qr.description, qr.value].filter(Boolean).join(" — ");
   const tabs = parseBuiltinTabs(raw);
   if (tabs) {
     return tabs.tabs
@@ -876,6 +883,34 @@ export function extractMdxReadableText(kind: MdxBlockKind, raw: string): string 
 export function extractMdxInlineReadableText(kind: MdxInlineKind, raw: string): string {
   if (kind !== "jsx") return "";
   return stripJsxMarkup(raw);
+}
+
+function renderQrCodeHtml(qr: BuiltinQrCodeInfo): string {
+  const dataUrl = encodeQrDataUrl(qr.value, {
+    size: qr.size,
+    color: qr.color,
+    bg: qr.bg,
+    ecc: qr.ecc,
+  });
+  const isCard = Boolean(qr.title || qr.description);
+  const alt = escapeHtml(qr.title || "二维码");
+  const mediaHtml = dataUrl
+    ? `<div class="mdx-ui-qrcode-media"><img class="mdx-ui-qrcode-img" src="${dataUrl}" width="${qr.size}" height="${qr.size}" alt="${alt}" /></div>`
+    : `<div class="mdx-ui-qrcode-error">二维码内容过长，请精简链接或文本</div>`;
+
+  if (!isCard) {
+    return `<div class="mdx-ui-qrcode is-compact" data-component="QRCode">${mediaHtml}</div>`;
+  }
+  const titleHtml = qr.title
+    ? `<div class="mdx-ui-qrcode-title">${escapeHtml(qr.title)}</div>`
+    : "";
+  const descHtml = qr.description
+    ? `<div class="mdx-ui-qrcode-desc">${escapeHtml(qr.description)}</div>`
+    : "";
+  const urlHtml = /^https?:\/\//i.test(qr.value)
+    ? `<div class="mdx-ui-qrcode-url">${escapeHtml(qr.value)}</div>`
+    : "";
+  return `<div class="mdx-ui-qrcode is-card" data-component="QRCode"><div class="mdx-ui-qrcode-meta">${titleHtml}${descHtml}${urlHtml}</div>${mediaHtml}</div>`;
 }
 
 /** 生成完全转义的安全 MDX 预览/发布 HTML（支持 L2 内置组件；publish 模式展开全部页签与折叠且隐藏元信息） */
@@ -928,6 +963,9 @@ export function renderMdxPreviewHtml(
       return `<details class="mdx-ui-details"${details.open ? " open" : ""}><summary>${escapeHtml(details.summary)}</summary><div class="mdx-ui-details-body">${safeBody(details.body)}</div></details>`;
     }
 
+    const qr = parseBuiltinQrCode(raw, "jsx-block");
+    if (qr) return renderQrCodeHtml(qr);
+
     const card = parseBuiltinCard(raw, "jsx-block");
     if (card) {
       const titleHtml = card.href
@@ -942,6 +980,9 @@ export function renderMdxPreviewHtml(
   }
 
   if (kind === "jsx-self") {
+    const qr = parseBuiltinQrCode(raw, "jsx-self");
+    if (qr) return renderQrCodeHtml(qr);
+
     const card = parseBuiltinCard(raw, "jsx-self");
     if (card) {
       const titleHtml = card.href

@@ -1703,4 +1703,28 @@ describe("MDX L1 解析、序列化与分屏预览", () => {
     expect(steps?.querySelector(".mdx-ui-steps-head")?.textContent).toBe("部署步骤");
     expect(steps?.querySelectorAll("ol > li").length).toBe(2);
   });
+
+  it("分屏预览渲染 QRCode 卡片与紧凑模式，超长内容显示友好提示", () => {
+    const mdx = [
+      '<QRCode value="https://github.com/canvascat/editor" title="源码" description="扫码打开" />',
+      "",
+      '<QRCode value="https://example.com" />',
+      "",
+      `<QRCode value="${"a".repeat(600)}" />`,
+    ].join("\n");
+    const { fragment } = renderSplitPreview(mdx, undefined, true, true);
+    const cards = fragment.querySelectorAll(".mdx-ui-qrcode");
+    expect(cards).toHaveLength(3);
+    expect(cards[0].classList.contains("is-card")).toBe(true);
+    expect(cards[0].querySelector(".mdx-ui-qrcode-title")?.textContent).toBe("源码");
+    expect(
+      cards[0]
+        .querySelector("img.mdx-ui-qrcode-img")
+        ?.getAttribute("src")
+        ?.startsWith("data:image/png;base64,"),
+    ).toBe(true);
+    expect(cards[1].classList.contains("is-compact")).toBe(true);
+    expect(cards[1].querySelector("img.mdx-ui-qrcode-img")).not.toBeNull();
+    expect(cards[2].querySelector(".mdx-ui-qrcode-error")?.textContent).toContain("过长");
+  });
 });

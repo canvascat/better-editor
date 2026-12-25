@@ -221,6 +221,7 @@ describe("MDX 编辑器节点与组件区域", () => {
       "jsx-block",
       "jsx-open",
       "jsx-close",
+      "jsx-self",
     ]);
 
     // L2 行内组件与静态表达式解析
@@ -243,12 +244,21 @@ describe("MDX 编辑器节点与组件区域", () => {
     expect(tabPanels[0].hidden).toBe(true);
     expect(tabPanels[1].hidden).toBe(false);
 
-    // L2 Card、Details 与 Steps
+    // L2 Card、Details、Steps 与 QRCode
     expect(host.querySelector(".mdx-ui-card-title")?.textContent).toBe("内置组件卡片");
     expect(host.querySelector("details.mdx-ui-details > summary")?.textContent).toBe(
       "点击展开折叠面板",
     );
     expect(host.querySelector(".mdx-ui-steps-head")?.textContent).toBe("三步上手 MDX 写作");
+    expect(host.querySelector(".mdx-ui-qrcode.is-card .mdx-ui-qrcode-title")?.textContent).toBe(
+      "扫码查看项目源码",
+    );
+    expect(
+      host
+        .querySelector<HTMLImageElement>(".mdx-ui-qrcode-img")
+        ?.getAttribute("src")
+        ?.startsWith("data:image/png;base64,"),
+    ).toBe(true);
 
     // 序列化回写完整保留关键 MDX 结构
     const saved = blueEd.getMarkdown();
@@ -270,6 +280,8 @@ describe("MDX 编辑器节点与组件区域", () => {
     expect(saved).toContain('<Details title="点击展开折叠面板">');
     expect(saved).toContain('<Steps title="三步上手 MDX 写作">');
     expect(saved).toContain("</Steps>");
+    expect(saved).toContain("<QRCode");
+    expect(saved).toContain('title="扫码查看项目源码"');
   });
 
   it("修改顶部 export const 后正文静态表达式实时联动更新且保存仍保留原表达式", () => {
@@ -354,6 +366,7 @@ describe("MDX 编辑器节点与组件区域", () => {
       ["card", '<Card title="卡片标题" description="在这里填写卡片简介说明。" />'],
       ["details", '<Details title="点击展开详情">'],
       ["steps", '<Steps title="操作步骤">'],
+      ["qrcode", "<QRCode"],
     ];
     const prevGetRect = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
     Object.defineProperty(Range.prototype, "getBoundingClientRect", {
@@ -491,6 +504,10 @@ describe("MDX 编辑器节点与组件区域", () => {
 
       pickByQuery("/badge");
       expect(mdxEnv.blueEd.getMarkdown()).toContain('<Badge type="info">标签</Badge>');
+
+      pickByQuery("/qrcode");
+      expect(mdxEnv.blueEd.getMarkdown()).toContain("<QRCode");
+      expect(mdxEnv.host.querySelector(".mdx-ui-qrcode-img")).not.toBeNull();
     } finally {
       if (prevScroll) Object.defineProperty(Element.prototype, "scrollIntoView", prevScroll);
       else Reflect.deleteProperty(Element.prototype, "scrollIntoView");
