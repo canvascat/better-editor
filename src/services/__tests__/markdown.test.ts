@@ -1650,4 +1650,48 @@ describe("MDX L1 解析、序列化与分屏预览", () => {
     );
     expect(unknown).toBeTruthy();
   });
+
+  it("markdownToCleanHtml 在 mdxMode: 'publish' 下展开 Tabs 与 Details 并解析静态表达式", () => {
+    const mdx = [
+      "---",
+      "title: 发布标题",
+      "---",
+      "",
+      'export const mode = "发布态";',
+      "",
+      '含 <Badge type="info">标签</Badge>、<Kbd>Cmd+K</Kbd>、{mode} 与 {/* 备注 */}。',
+      "",
+      "<Tabs>",
+      '  <Tab title="A">面板A</Tab>',
+      '  <Tab title="B">面板B</Tab>',
+      "</Tabs>",
+      "",
+      '<Details title="折叠">',
+      "  内容",
+      "</Details>",
+      "",
+      "<UnknownWrap>",
+      "",
+      "包裹正文",
+      "",
+      "</UnknownWrap>",
+    ].join("\n");
+
+    const html = markdownToCleanHtml(mdx, { mdx: true, mdxMode: "publish" });
+    expect(html).not.toContain("发布标题");
+    expect(html).not.toContain("export const");
+    expect(html).not.toContain("备注");
+    expect(html).not.toContain("<UnknownWrap");
+    expect(html).not.toContain("mdx-preview-region");
+    expect(html).toContain('class="mdx-ui-badge"');
+    expect(html).toContain('class="mdx-ui-kbd"');
+    expect(html).toContain("发布态");
+    expect(html).not.toContain("is-resolved");
+    expect(html).toContain('class="mdx-ui-tabs-static"');
+    expect(html).toContain("面板A");
+    expect(html).toContain("面板B");
+    expect(html).not.toContain(" hidden");
+    expect(html).toContain('class="mdx-ui-details-static"');
+    expect(html).toContain("包裹正文");
+  });
 });

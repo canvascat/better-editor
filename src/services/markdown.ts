@@ -1467,7 +1467,7 @@ interface CleanOptions {
   upgradeTasks?: boolean;
   highlightCode?: boolean;
   mdx?: boolean;
-  mdxMode?: "clean" | "preview";
+  mdxMode?: "clean" | "preview" | "publish";
   mdxDepth?: number;
 }
 
@@ -1480,6 +1480,7 @@ export function renderMdxBodyHtml(
     resolveImgSrc?: (src: string) => string;
     softLineBreaks?: boolean;
     depth?: number;
+    mode?: "preview" | "publish";
   } = {},
 ): string {
   const depth = opts.depth ?? 0;
@@ -1496,7 +1497,7 @@ export function renderMdxBodyHtml(
     upgradeTasks: true,
     highlightCode: true,
     mdx: true,
-    mdxMode: "preview",
+    mdxMode: opts.mode ?? "preview",
     mdxDepth: depth + 1,
   }).content;
   frag.querySelectorAll('[data-type="math-block"]').forEach((el) => el.classList.add("math-block"));
@@ -1670,8 +1671,8 @@ function decorateTaskLists(root: ParentNode): void {
   });
 }
 
-// 配对 MDX 组件区域（<Comp>\n\nMarkdown 正文\n\n</Comp>），分屏预览中对内置组件直接渲染真实外观
-function applyMdxRegions(root: ParentNode): void {
+// 配对 MDX 组件区域（<Comp>\n\nMarkdown 正文\n\n</Comp>），预览与发布模式下为内置组件渲染结构容器
+function applyMdxRegions(root: ParentNode, mode: "preview" | "publish"): void {
   const doc = root.ownerDocument!;
   const nodes = [...root.childNodes];
   const entries: Array<{ kind: MdxBlockKind; raw: string } | undefined> = nodes.map((node) => {
@@ -1692,6 +1693,14 @@ function applyMdxRegions(root: ParentNode): void {
     if (!parent || closeEl.parentNode !== parent) continue;
     const openEntry = entries[open];
     const builtin = openEntry ? parseBuiltinRegionStyle(openEntry.raw) : null;
+
+    if (!builtin && mode === "publish") {
+      // 未内置的包裹型组件在发布模式下直接去除标签，保留内部所有 Markdown 正文
+      closeEl.remove();
+      openEl.remove();
+      continue;
+    }
+
     let wrap: HTMLElement;
 
     if (builtin?.kind === "callout") {
@@ -1733,14 +1742,24 @@ function applyMdxRegions(root: ParentNode): void {
       wrap.className = "mdx-ui-steps";
       wrap.setAttribute("data-component", component);
     } else if (builtin?.kind === "details") {
-      const details = doc.createElement("details");
-      details.className = "mdx-ui-details";
-      details.setAttribute("data-component", component);
-      if (builtin.open) details.open = true;
-      const summary = doc.createElement("summary");
-      summary.textContent = builtin.summary;
-      details.append(summary);
-      wrap = details;
+      if (mode === "publish") {
+        wrap = doc.createElement("div");
+        wrap.className = "mdx-ui-details-static";
+        wrap.setAttribute("data-component", component);
+        const summary = doc.createElement("div");
+        summary.className = "mdx-ui-details-title";
+        summary.textContent = builtin.summary;
+        wrap.append(summary);
+      } else {
+        const details = doc.createElement("details");
+        details.className = "mdx-ui-details";
+        details.setAttribute("data-component", component);
+        if (builtin.open) details.open = true;
+        const summary = doc.createElement("summary");
+        summary.textContent = builtin.summary;
+        details.append(summary);
+        wrap = details;
+      }
     } else {
       wrap = doc.createElement("div");
       wrap.className = "mdx-preview-region";
@@ -1790,8 +1809,9 @@ function cleanTemplate(markdown: string, opts: CleanOptions, anchors?: PreviewAn
   if (opts.upgradeTasks) decorateTaskLists(tpl.content);
   if (mode !== "legacy") upgradeCallouts(tpl.content, false);
   applyAlignRegions(tpl.content);
-  const isMdxPreview = opts.mdx && opts.mdxMode === "preview";
-  const staticVars = isMdxPreview
+  const mdxRenderMode =
+    opts.mdx && (opts.mdxMode === "preview" || opts.mdxMode === "publish") ? opts.mdxMode : null;
+  const staticVars = mdxRenderMode
     ? collectStaticMdxVars(
         [...tpl.content.querySelectorAll('div[data-type="mdx-block"]')].map((el) => {
           const kind = el.getAttribute("data-kind") || "";
@@ -1801,7 +1821,7 @@ function cleanTemplate(markdown: string, opts: CleanOptions, anchors?: PreviewAn
         }),
       )
     : {};
-  if (isMdxPreview) applyMdxRegions(tpl.content);
+  if (mdxRenderMode) applyMdxRegions(tpl.content, mdxRenderMode);
   const byElement = new Map<Element, PreviewAnchor>();
   if (anchors)
     for (const anchor of takeAnchors(tpl.content)) {
@@ -1814,15 +1834,25 @@ function cleanTemplate(markdown: string, opts: CleanOptions, anchors?: PreviewAn
       const b64 = el.getAttribute("data-raw-b64");
       const raw = b64 ? decodeRawHtmlB64(b64) : el.getAttribute("data-raw") || "";
       const anchor = byElement.get(el);
-      if (isMdxPreview) {
-        const frag = tpl.ownerDocument!.createElement("template");
-        frag.innerHTML = renderMdxPreviewHtml(kind, raw, (body) =>
-          renderMdxBodyHtml(body, {
-            resolveImgSrc: opts.resolveImgSrc,
-            softLineBreaks: opts.softLineBreaks,
-            depth: (opts.mdxDepth ?? 0) + 1,
-          }),
+      if (mdxRenderMode) {
+        const rendered = renderMdxPreviewHtml(
+          kind,
+          raw,
+          (body) =>
+            renderMdxBodyHtml(body, {
+              resolveImgSrc: opts.resolveImgSrc,
+              softLineBreaks: opts.softLineBreaks,
+              depth: (opts.mdxDepth ?? 0) + 1,
+              mode: mdxRenderMode,
+            }),
+          mdxRenderMode,
         );
+        if (!rendered) {
+          el.remove();
+          return;
+        }
+        const frag = tpl.ownerDocument!.createElement("template");
+        frag.innerHTML = rendered;
         const visible = frag.content.firstElementChild;
         if (anchor && visible) {
           anchor.element = visible;
@@ -1844,7 +1874,7 @@ function cleanTemplate(markdown: string, opts: CleanOptions, anchors?: PreviewAn
       const kind = (el.getAttribute("data-kind") || "jsx") as MdxInlineKind;
       const b64 = el.getAttribute("data-raw-b64");
       const raw = b64 ? decodeRawHtmlB64(b64) : el.getAttribute("data-raw") || "";
-      if (isMdxPreview) {
+      if (mdxRenderMode) {
         if (kind === "jsx") {
           const builtin = parseBuiltinInline(raw);
           if (builtin?.kind === "badge") {
@@ -1852,7 +1882,7 @@ function cleanTemplate(markdown: string, opts: CleanOptions, anchors?: PreviewAn
             span.className = "mdx-ui-badge";
             span.setAttribute("data-tone", builtin.tone);
             span.textContent = builtin.text;
-            span.title = raw;
+            if (mdxRenderMode === "preview") span.title = raw;
             el.replaceWith(span);
             return;
           }
@@ -1860,21 +1890,31 @@ function cleanTemplate(markdown: string, opts: CleanOptions, anchors?: PreviewAn
             const kbd = tpl.ownerDocument!.createElement("kbd");
             kbd.className = "mdx-ui-kbd";
             kbd.textContent = builtin.text;
-            kbd.title = raw;
+            if (mdxRenderMode === "preview") kbd.title = raw;
             el.replaceWith(kbd);
             return;
           }
         } else if (kind === "expression") {
           const resolved = resolveStaticExpression(raw, staticVars);
           if (resolved !== null) {
-            const span = tpl.ownerDocument!.createElement("span");
-            span.className = "mdx-inline is-resolved";
-            span.setAttribute("data-kind", kind);
-            span.textContent = resolved;
-            span.title = raw;
-            el.replaceWith(span);
+            if (mdxRenderMode === "publish") {
+              el.replaceWith(tpl.ownerDocument!.createTextNode(resolved));
+            } else {
+              const span = tpl.ownerDocument!.createElement("span");
+              span.className = "mdx-inline is-resolved";
+              span.setAttribute("data-kind", kind);
+              span.textContent = resolved;
+              span.title = raw;
+              el.replaceWith(span);
+            }
             return;
           }
+        }
+        if (mdxRenderMode === "publish") {
+          const text = extractMdxInlineReadableText(kind, raw);
+          if (text) el.replaceWith(tpl.ownerDocument!.createTextNode(text));
+          else el.remove();
+          return;
         }
         const span = tpl.ownerDocument!.createElement("span");
         span.className = "mdx-inline";

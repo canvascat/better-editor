@@ -726,28 +726,82 @@ describe("MDX 一稿多发、Word、HTML 与打印导出降级", () => {
     expect(plain).toContain("独立组件正文");
   });
 
-  it("L2 内置组件（Card/Tabs/Badge/Kbd/Details）导出时干净提取可读正文", () => {
+  it("L2 内置组件在一稿多发、HTML、打印与 Word 中保留视觉样式与完整内容", async () => {
     const l2Mdx = [
-      '<Badge type="info">新</Badge> 快捷键 <Kbd>Ctrl+K</Kbd>',
+      "---",
+      "title: 隐藏元信息",
+      "---",
+      "",
+      'export const mode = "MDX L2";',
+      "",
+      '当前模式：{mode}，<Badge type="success">新</Badge> 快捷键 <Kbd>Ctrl+K</Kbd>',
+      "",
+      '<Callout type="tip" title="提示">',
+      "",
+      "提示框正文",
+      "",
+      "</Callout>",
       "",
       "<Tabs>",
       '  <Tab title="甲">面板甲内容</Tab>',
       '  <Tab title="乙">面板乙内容</Tab>',
       "</Tabs>",
       "",
-      '<Card title="文档卡片" description="卡片简介" />',
+      '<Card title="文档卡片" description="卡片简介" href="https://example.com/doc" />',
       "",
       '<Details title="详情">隐藏说明</Details>',
     ].join("\n");
-    const { html } = buildPlatformHtml(l2Mdx, "wechat", "blue", undefined, true);
-    expect(html).not.toContain("<Tabs");
-    expect(html).not.toContain("<Card");
-    expect(html).not.toContain("<Details");
-    expect(html).toContain("新");
-    expect(html).toContain("Ctrl+K");
-    expect(html).toContain("面板甲内容");
-    expect(html).toContain("面板乙内容");
-    expect(html).toContain("文档卡片 — 卡片简介");
-    expect(html).toContain("隐藏说明");
+
+    // 1. 公众号 / 知乎 / 掘金内联样式（不含 var / color-mix，微信外链转脚注）
+    for (const platform of ["wechat", "zhihu", "juejin"] as const) {
+      const { html, refCount } = buildPlatformHtml(l2Mdx, platform, "blue", undefined, true);
+      expect(html).not.toContain("隐藏元信息");
+      expect(html).not.toContain("export const");
+      expect(html).not.toContain("<Tabs");
+      expect(html).not.toContain("<Card");
+      expect(html).not.toContain("<Details");
+      expect(html).not.toContain("var(");
+      expect(html).not.toContain("color-mix(");
+      expect(html).toContain("MDX L2");
+      expect(html).toContain("提示框正文");
+      expect(html).toContain("面板甲内容");
+      expect(html).toContain("面板乙内容");
+      expect(html).toContain("文档卡片");
+      expect(html).toContain("卡片简介");
+      expect(html).toContain("隐藏说明");
+      expect(html).toContain("border-radius: 999px"); // Badge 内联样式
+      expect(html).toContain("border-width: 1px 1px 2px"); // Kbd 内联样式
+      if (platform === "wechat") {
+        expect(refCount).toBe(1);
+        expect(html).toContain("https://example.com/doc");
+      }
+    }
+
+    // 2. 单文件 HTML 与打印 HTML（含全部页签与组件 CSS）
+    const standalone = await buildStandaloneHtml("l2.mdx", l2Mdx, "/docs/l2.mdx");
+    const printHtml = await buildPrintHtml("l2.mdx", l2Mdx, "/docs/l2.mdx");
+    for (const page of [standalone, printHtml]) {
+      const doc = new DOMParser().parseFromString(page, "text/html");
+      expect(doc.head.querySelector("style")?.textContent).toContain(".mdx-ui-tabs-static");
+      expect(doc.querySelectorAll(".mdx-ui-tab-section")).toHaveLength(2);
+      expect(doc.querySelector(".mdx-ui-badge")?.textContent).toBe("新");
+      expect(doc.querySelector(".mdx-ui-kbd")?.textContent).toBe("Ctrl+K");
+      expect(doc.querySelector(".mdx-ui-details-static")?.textContent).toContain("隐藏说明");
+      expect(doc.body.textContent).toContain("MDX L2");
+      expect(doc.body.textContent).not.toContain("隐藏元信息");
+    }
+
+    // 3. Word (.docx) 保留静态表达式、Tabs 全部页签、Card、Badge、Kbd、Details
+    const xml = strFromU8(
+      unzipSync(await exportDocxBytes(l2Mdx, "/docs/l2.mdx"))["word/document.xml"],
+    );
+    expect(xml).not.toContain("隐藏元信息");
+    expect(xml).toContain("MDX L2");
+    expect(xml).toContain("面板甲内容");
+    expect(xml).toContain("面板乙内容");
+    expect(xml).toContain("文档卡片");
+    expect(xml).toContain("卡片简介");
+    expect(xml).toContain("隐藏说明");
+    expect(xml).toContain("Ctrl+K");
   });
 });
