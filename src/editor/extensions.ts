@@ -708,7 +708,7 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
 
       const head = document.createElement("div");
       head.className = "code-block-head";
-      head.contentEditable = "false";
+      head.setAttribute("contenteditable", "false");
 
       // 自绘可搜索代码语言弹出菜单（结构严格匹配 .code-lang-wrap -> .code-lang-btn + .code-lang-menu）
       const langWrap = document.createElement("div");
@@ -724,6 +724,7 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
       langBtn.setAttribute("aria-haspopup", "listbox");
       langBtn.setAttribute("aria-expanded", "false");
       langBtn.setAttribute("aria-label", "选择代码语言");
+      langBtn.setAttribute("contenteditable", "false");
 
       const langLabel = document.createElement("span");
       const langChevron = document.createElement("span");
@@ -768,6 +769,7 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
         menuOpen = false;
         langMenu.classList.add("hidden");
         langBtn.setAttribute("aria-expanded", "false");
+        head.setAttribute("contenteditable", "false");
         document.removeEventListener("mousedown", onDocMouseDown);
         if (activeCodeLangClose === closeCurrent) {
           activeCodeLangClose = null;
@@ -829,6 +831,7 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
           opt.style.flexShrink = "0";
           opt.setAttribute("role", "option");
           opt.setAttribute("aria-selected", String(l === curLang));
+          opt.setAttribute("contenteditable", "false");
           opt.textContent = languageName(l);
           opt.addEventListener("mousedown", (e) => {
             e.preventDefault();
@@ -855,6 +858,7 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
         renderOptions("");
         langMenu.classList.remove("hidden");
         langBtn.setAttribute("aria-expanded", "true");
+        head.removeAttribute("contenteditable");
         document.addEventListener("mousedown", onDocMouseDown);
         searchInput.focus();
         langMenu
@@ -874,6 +878,8 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
         else openMenu();
       });
 
+      searchInput.addEventListener("mousedown", (e) => e.stopPropagation());
+      searchInput.addEventListener("click", (e) => e.stopPropagation());
       searchInput.addEventListener("input", () => {
         renderOptions(searchInput.value);
       });
@@ -912,6 +918,7 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
         className: "code-copy-btn",
       });
       copyBtn.setAttribute("aria-label", "复制代码");
+      copyBtn.setAttribute("contenteditable", "false");
       copyBtn.title = "复制代码";
       // 纯图标：成功/失败瞬时切换图标，文字保留在 title 与 aria 上。
       const setCopyState = (state: "idle" | "ok" | "err") => {
@@ -1441,7 +1448,7 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
       const dom = document.createElement("div");
       dom.className = "raw-html-block";
       dom.dataset.type = "raw-html-block";
-      dom.contentEditable = "false";
+      dom.setAttribute("contenteditable", "false");
 
       const preview = document.createElement("div");
       preview.className = "raw-html-block-preview";
@@ -1495,6 +1502,7 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
         textarea.spellcheck = false;
         textarea.setAttribute("aria-label", "HTML 源码");
         textarea.value = String(original.attrs.raw || "");
+        textarea.rows = Math.min(18, Math.max(4, textarea.value.split("\n").length));
         const initial = textarea.value;
 
         // 每次打开都用新控件，旧按钮和延迟到达的输入事件不能操作下一次编辑。
@@ -1510,6 +1518,7 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
           textarea.value = "";
           editWrap.replaceChildren();
           dom.classList.remove("is-editing");
+          dom.setAttribute("contenteditable", "false");
           editWrap.hidden = true;
           preview.hidden = false;
           editBtn.hidden = false;
@@ -1544,6 +1553,8 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
           cancel();
           if (changed) nodeOptions.onEditChange?.();
         };
+        textarea.addEventListener("mousedown", (e) => e.stopPropagation());
+        textarea.addEventListener("click", (e) => e.stopPropagation());
         textarea.addEventListener("input", () => {
           if (isCurrent()) nodeOptions.onEditChange?.();
         });
@@ -1557,6 +1568,7 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
         });
         const actions = document.createElement("div");
         actions.className = "raw-html-actions";
+        actions.setAttribute("contenteditable", "false");
         for (const [name, label, action] of [
           ["save", "完成", commit],
           ["cancel", "取消", discard],
@@ -1574,10 +1586,18 @@ export const RawHtmlBlock = Node.create<RawHtmlBlockOptions>({
         }
         editWrap.append(textarea, actions);
         dom.classList.add("is-editing");
+        dom.removeAttribute("contenteditable");
         editWrap.hidden = false;
         preview.hidden = true;
         editBtn.hidden = true;
         textarea.focus();
+        const len = textarea.value.length;
+        textarea.setSelectionRange(len, len);
+        requestAnimationFrame(() => {
+          if (active === edit && !destroyed && document.activeElement !== textarea) {
+            textarea.focus();
+          }
+        });
       };
 
       editBtn.addEventListener("mousedown", (e) => e.preventDefault());

@@ -855,3 +855,35 @@ it("回到正文撤销再重做，第二次 HTML 输入能恢复，主控不会�
     vi.unstubAllGlobals();
   }
 });
+
+it("RawHtmlBlock 进入源码编辑时移除 contenteditable 并保持焦点与末尾光标，退出后恢复", () => {
+  const { view } = setup("<div>\n  hello\n</div>\n");
+  document.body.appendChild(view.dom);
+  try {
+    const block = view.dom.querySelector<HTMLElement>(".raw-html-block")!;
+    expect(block.getAttribute("contenteditable")).toBe("false");
+
+    // 点击编辑按钮进入源码编辑
+    block.querySelector<HTMLButtonElement>(".raw-html-edit-btn")!.click();
+    const textarea1 = block.querySelector<HTMLTextAreaElement>("textarea.raw-html-source")!;
+    expect(block.classList.contains("is-editing")).toBe(true);
+    expect(block.hasAttribute("contenteditable")).toBe(false);
+    expect(document.activeElement).toBe(textarea1);
+    expect(textarea1.selectionStart).toBe(textarea1.value.length);
+    expect(textarea1.selectionEnd).toBe(textarea1.value.length);
+
+    // 取消后恢复 contenteditable="false"
+    block.querySelector<HTMLButtonElement>(".raw-html-cancel")!.click();
+    expect(block.classList.contains("is-editing")).toBe(false);
+    expect(block.getAttribute("contenteditable")).toBe("false");
+
+    // 再次进入并保存后恢复 contenteditable="false"
+    block.querySelector<HTMLButtonElement>(".raw-html-edit-btn")!.click();
+    expect(block.hasAttribute("contenteditable")).toBe(false);
+    block.querySelector<HTMLButtonElement>(".raw-html-save")!.click();
+    expect(block.classList.contains("is-editing")).toBe(false);
+    expect(block.getAttribute("contenteditable")).toBe("false");
+  } finally {
+    view.dom.remove();
+  }
+});
