@@ -725,4 +725,29 @@ describe("MDX 一稿多发、Word、HTML 与打印导出降级", () => {
     expect(plain).toContain("组件内标题");
     expect(plain).toContain("独立组件正文");
   });
+
+  it("L2 内置组件（Card/Tabs/Badge/Kbd/Details）导出时干净提取可读正文", () => {
+    const l2Mdx = [
+      '<Badge type="info">新</Badge> 快捷键 <Kbd>Ctrl+K</Kbd>',
+      "",
+      "<Tabs>",
+      '  <Tab title="甲">面板甲内容</Tab>',
+      '  <Tab title="乙">面板乙内容</Tab>',
+      "</Tabs>",
+      "",
+      '<Card title="文档卡片" description="卡片简介" />',
+      "",
+      '<Details title="详情">隐藏说明</Details>',
+    ].join("\n");
+    const { html } = buildPlatformHtml(l2Mdx, "wechat", "blue", undefined, true);
+    expect(html).not.toContain("<Tabs");
+    expect(html).not.toContain("<Card");
+    expect(html).not.toContain("<Details");
+    expect(html).toContain("新");
+    expect(html).toContain("Ctrl+K");
+    expect(html).toContain("面板甲内容");
+    expect(html).toContain("面板乙内容");
+    expect(html).toContain("文档卡片 — 卡片简介");
+    expect(html).toContain("隐藏说明");
+  });
 });

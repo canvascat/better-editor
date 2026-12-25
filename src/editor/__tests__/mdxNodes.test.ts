@@ -86,13 +86,15 @@ describe("MDX 编辑器节点与组件区域", () => {
       "jsx-open",
       "jsx-close",
     ]);
-    // 配对组件中间的段落应获得 .blue-mdx-region 装饰
-    const regionPara = host.querySelector("p.blue-mdx-region");
+    // 配对组件中间的段落应获得 .blue-mdx-callout-body 装饰
+    const regionPara = host.querySelector("p.blue-mdx-callout-body");
     expect(regionPara?.textContent).toBe("内部正文");
+    expect(regionPara?.getAttribute("data-tone")).toBe("tip");
 
-    // 确认行内胶囊已渲染
+    // 确认行内胶囊已渲染（<Badge> 渲染为徽章，{year} 无静态声明保持胶囊）
     const inlines = [...host.querySelectorAll<HTMLElement>(".mdx-inline")];
     expect(inlines.map((el) => el.dataset.kind)).toEqual(["jsx", "expression"]);
+    expect(inlines[0].classList.contains("mdx-ui-badge")).toBe(true);
 
     // 修改组件内正文并序列化回 Markdown
     const paraPos = (() => {
@@ -196,7 +198,7 @@ describe("MDX 编辑器节点与组件区域", () => {
     expect(out).toContain("含 GitHub 的<Badge>test中文</Badge>正文。");
   });
 
-  it("欢迎体验文档以 mdx 模式挂载后正确渲染 MDX 示例并保留原有元素与无损回写", () => {
+  it("欢迎体验文档以 mdx 模式挂载后正确渲染 L2 内置组件并保留原有元素与无损回写", () => {
     const { blueEd, host } = mountEditor(true);
     blueEd.setMarkdown(WELCOME_MD);
 
@@ -208,11 +210,35 @@ describe("MDX 编辑器节点与组件区域", () => {
       "jsx-open",
       "jsx-close",
       "jsx-block",
+      "jsx-self",
+      "jsx-block",
     ]);
 
-    const inlines = [...host.querySelectorAll<HTMLElement>(".mdx-inline")];
-    expect(inlines.map((el) => el.dataset.kind)).toEqual(["jsx", "expression"]);
-    expect(host.querySelector("p.blue-mdx-region")?.textContent).toContain("加粗文字");
+    // L2 行内组件与静态表达式解析
+    expect(host.querySelector('.mdx-ui-badge[data-tone="success"]')?.textContent).toBe("MDX");
+    expect(host.querySelector(".mdx-ui-kbd")?.textContent).toBe("Ctrl + K");
+    expect(host.querySelector(".mdx-inline.is-resolved")?.textContent).toBe("MDX L2");
+
+    // L2 包裹型 Callout 提示框
+    const calloutPara = host.querySelector("p.blue-mdx-callout-body");
+    expect(calloutPara?.textContent).toContain("加粗文字");
+    expect(calloutPara?.getAttribute("data-tone")).toBe("tip");
+
+    // L2 Tabs 可真实点击切换且不改动文档源码
+    const tabBtns = [...host.querySelectorAll<HTMLButtonElement>(".mdx-ui-tab-btn")];
+    const tabPanels = [...host.querySelectorAll<HTMLElement>(".mdx-ui-tab-panel")];
+    expect(tabBtns).toHaveLength(3);
+    expect(tabPanels[0].hidden).toBe(false);
+    expect(tabPanels[1].hidden).toBe(true);
+    tabBtns[1].click();
+    expect(tabPanels[0].hidden).toBe(true);
+    expect(tabPanels[1].hidden).toBe(false);
+
+    // L2 Card 与 Details
+    expect(host.querySelector(".mdx-ui-card-title")?.textContent).toBe("内置组件卡片");
+    expect(host.querySelector("details.mdx-ui-details > summary")?.textContent).toBe(
+      "点击展开折叠面板",
+    );
 
     // 原有公式、任务清单、表格、代码块、Callout 均正常渲染
     expect(host.querySelector(".math-inline")).not.toBeNull();
@@ -225,16 +251,50 @@ describe("MDX 编辑器节点与组件区域", () => {
     // 序列化回写完整保留关键 MDX 结构
     const saved = blueEd.getMarkdown();
     expect(saved).toContain("tags: [Markdown, MDX, 写作]");
-    expect(saved).toContain('import { Callout, Tabs } from "./components";');
-    expect(saved).toContain('export const mode = "MDX L1";');
+    expect(saved).toContain(
+      'import { Callout, Tabs, Tab, Card, Details, Badge, Kbd } from "./components";',
+    );
+    expect(saved).toContain('export const mode = "MDX L2";');
     expect(saved).toContain(
       "{/* 这条注释只在写作时可见，一稿多发、导出 Word 和打印时会自动隐藏 */}",
     );
-    expect(saved).toContain("<Badge>MDX</Badge>");
+    expect(saved).toContain('<Badge type="success">MDX</Badge>');
+    expect(saved).toContain("<Kbd>Ctrl + K</Kbd>");
     expect(saved).toContain("{mode}");
     expect(saved).toContain('<Callout type="tip" title="组件内照常所见即所得">');
     expect(saved).toContain("</Callout>");
     expect(saved).toContain('  <Tab title="本地写作">');
-    expect(saved).toContain("    双击这张卡片即可查看并编辑完整 JSX 源码。");
+    expect(saved).toContain('<Card title="内置组件卡片"');
+    expect(saved).toContain('<Details title="点击展开折叠面板">');
+  });
+
+  it("修改顶部 export const 后正文静态表达式实时联动更新且保存仍保留原表达式", () => {
+    const { blueEd, host } = mountEditor(true);
+    const mdx = 'export const mode = "旧值";\n\n当前模式：{mode}\n';
+    blueEd.setMarkdown(mdx);
+
+    expect(host.querySelector(".mdx-inline.is-resolved")?.textContent).toBe("旧值");
+
+    const esmPos = (() => {
+      let pos = -1;
+      blueEd.editor.state.doc.descendants((node, p) => {
+        if (node.type.name === "mdxBlock" && node.attrs.kind === "esm") {
+          pos = p;
+          return false;
+        }
+      });
+      return pos;
+    })();
+    expect(esmPos).toBeGreaterThanOrEqual(0);
+    const node = blueEd.editor.state.doc.nodeAt(esmPos)!;
+    blueEd.editor.view.dispatch(
+      blueEd.editor.state.tr.setNodeMarkup(esmPos, undefined, {
+        ...node.attrs,
+        raw: 'export const mode = "新值";',
+      }),
+    );
+
+    expect(host.querySelector(".mdx-inline.is-resolved")?.textContent).toBe("新值");
+    expect(blueEd.getMarkdown()).toBe('export const mode = "新值";\n\n当前模式：{mode}\n');
   });
 });
