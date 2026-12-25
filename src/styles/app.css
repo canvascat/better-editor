@@ -2082,6 +2082,7 @@ body.is-resizing-col {
 .ProseMirror .blue-mdx-callout-body {
   margin: 0 !important;
   padding: 0.15em 1.2em;
+  border-radius: 0;
   background: color-mix(in srgb, var(--callout-tone) var(--callout-tint), transparent);
 }
 
@@ -2215,7 +2216,18 @@ body.is-resizing-col {
   padding: 2px 16px;
   border-left: 1px solid var(--ui-border);
   border-right: 1px solid var(--ui-border);
+  border-radius: 0;
   background: var(--ui-panel);
+}
+
+.ProseMirror :is(ul, ol):is(.blue-mdx-callout-body, .blue-mdx-card-body) {
+  padding-left: 2.5em;
+}
+
+.ProseMirror
+  :is(.blue-mdx-callout-body, .blue-mdx-card-body, .blue-mdx-steps-body)
+  :is(.mdx-ui-tabs, .mdx-ui-card, .mdx-ui-details, .mdx-ui-qrcode) {
+  margin: 0.45em 0;
 }
 
 .ProseMirror .blue-mdx-card-close {
