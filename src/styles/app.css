@@ -1933,6 +1933,381 @@ body.is-resizing-col {
   font-size: 12px;
 }
 
+/* ---------- MDX L2 内置组件外观（编辑器与分屏预览共用） ---------- */
+.mdx-block[data-builtin],
+.mdx-block[data-builtin-close] {
+  border: 0;
+  background: transparent;
+  font-family: var(--font-editor, var(--font-body));
+  font-size: var(--editor-font-size, 15.5px);
+  line-height: var(--editor-line-height, 1.75);
+}
+
+.mdx-block-preview.is-builtin {
+  display: block;
+  padding: 0;
+  min-height: 0;
+  cursor: default;
+  user-select: text;
+}
+
+.mdx-block-preview.is-builtin-open {
+  display: block;
+  padding: 0 52px 0 0;
+  min-height: 0;
+  cursor: default;
+}
+
+.mdx-block[data-builtin-close="1"] {
+  margin: 0 0 0.9em;
+  min-height: 12px;
+}
+
+.mdx-block[data-builtin-close="1"] .mdx-block-preview {
+  padding: 0;
+  min-height: 8px;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.mdx-block[data-builtin-close="1"]:hover .mdx-block-preview,
+.mdx-block[data-builtin-close="1"]:focus-within .mdx-block-preview {
+  opacity: 0.72;
+}
+
+/* Callout（原子块 + 包裹型区域共用色调） */
+.mdx-ui-callout,
+.ProseMirror :is(.blue-mdx-callout-open, .blue-mdx-callout-body, .blue-mdx-callout-close) {
+  --callout-tone: var(--callout-note);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5m0-9v.1'/%3E%3C/svg%3E");
+}
+
+.mdx-ui-callout[data-tone="tip"],
+.mdx-ui-region-head[data-tone="tip"],
+.ProseMirror
+  :is(.blue-mdx-callout-open, .blue-mdx-callout-body, .blue-mdx-callout-close)[data-tone="tip"] {
+  --callout-tone: var(--callout-tip);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'%3E%3Cpath d='M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8zM10 21h4'/%3E%3C/svg%3E");
+}
+
+.mdx-ui-callout[data-tone="warning"],
+.mdx-ui-region-head[data-tone="warning"],
+.ProseMirror
+  :is(
+    .blue-mdx-callout-open,
+    .blue-mdx-callout-body,
+    .blue-mdx-callout-close
+  )[data-tone="warning"] {
+  --callout-tone: var(--callout-warning);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3L2 20h20zM12 10v3m0 3v.1'/%3E%3C/svg%3E");
+}
+
+.mdx-ui-callout[data-tone="important"],
+.mdx-ui-region-head[data-tone="important"],
+.ProseMirror
+  :is(
+    .blue-mdx-callout-open,
+    .blue-mdx-callout-body,
+    .blue-mdx-callout-close
+  )[data-tone="important"] {
+  --callout-tone: var(--callout-important);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2L2 12l10 10 10-10zM12 8v5m0 3v.1'/%3E%3C/svg%3E");
+}
+
+.mdx-ui-callout[data-tone="danger"],
+.mdx-ui-region-head[data-tone="danger"],
+.ProseMirror
+  :is(.blue-mdx-callout-open, .blue-mdx-callout-body, .blue-mdx-callout-close)[data-tone="danger"] {
+  --callout-tone: #c2414b;
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 8v4m0 4v.1'/%3E%3C/svg%3E");
+}
+
+.mdx-ui-callout {
+  margin: 1em 0;
+}
+
+.mdx-ui-region-head {
+  margin-bottom: 0;
+}
+
+.ProseMirror .blue-mdx-callout-open {
+  margin: 1.2em 0 0 !important;
+  padding: 0.78em 1.2em 0.35em;
+  border-radius: var(--ui-radius-md) var(--ui-radius-md) 0 0;
+  background: color-mix(in srgb, var(--callout-tone) var(--callout-tint), transparent);
+}
+
+.ProseMirror .blue-mdx-callout-body {
+  margin: 0 !important;
+  padding: 0.15em 1.2em;
+  background: color-mix(in srgb, var(--callout-tone) var(--callout-tint), transparent);
+}
+
+.ProseMirror .blue-mdx-callout-close {
+  margin: 0 0 1.2em !important;
+  padding: 0 1.2em 0.55em;
+  border-radius: 0 0 var(--ui-radius-md) var(--ui-radius-md);
+  background: color-mix(in srgb, var(--callout-tone) var(--callout-tint), transparent);
+}
+
+/* Tabs 页签组件 */
+.mdx-ui-tabs {
+  margin: 0.9em 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-panel);
+  overflow: hidden;
+}
+
+.mdx-ui-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-code-bg) 55%, var(--ui-panel));
+  overflow-x: auto;
+}
+
+.mdx-ui-tab-btn {
+  appearance: none;
+  position: relative;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text2);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 140ms ease;
+}
+
+.mdx-ui-tab-btn:hover {
+  color: var(--ui-text);
+}
+
+.mdx-ui-tab-btn.is-active {
+  color: var(--ui-accent);
+  font-weight: 600;
+}
+
+.mdx-ui-tab-btn.is-active::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--ui-accent);
+}
+
+.mdx-ui-tabs-body {
+  padding: 12px 16px;
+}
+
+.mdx-ui-tab-panel > :first-child,
+.mdx-ui-body > :first-child,
+.mdx-ui-details-body > :first-child {
+  margin-top: 0;
+}
+
+.mdx-ui-tab-panel > :last-child,
+.mdx-ui-body > :last-child,
+.mdx-ui-details-body > :last-child {
+  margin-bottom: 0;
+}
+
+/* Card 卡片组件 */
+.mdx-ui-card {
+  margin: 0.9em 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-panel);
+  transition: border-color 140ms ease;
+}
+
+.mdx-ui-card:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 42%, var(--ui-border));
+}
+
+.mdx-ui-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ui-text);
+  line-height: 1.4;
+}
+
+.mdx-ui-card-link {
+  color: var(--ui-accent);
+  text-decoration: none;
+}
+
+.mdx-ui-card-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mdx-ui-card-desc {
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: var(--ui-text2);
+  line-height: 1.6;
+}
+
+.ProseMirror .blue-mdx-card-open {
+  margin: 1em 0 0 !important;
+  padding: 12px 16px 4px;
+  border: 1px solid var(--ui-border);
+  border-bottom: 0;
+  border-radius: var(--ui-radius-md) var(--ui-radius-md) 0 0;
+  background: var(--ui-panel);
+}
+
+.ProseMirror .blue-mdx-card-body {
+  margin: 0 !important;
+  padding: 2px 16px;
+  border-left: 1px solid var(--ui-border);
+  border-right: 1px solid var(--ui-border);
+  background: var(--ui-panel);
+}
+
+.ProseMirror .blue-mdx-card-close {
+  margin: 0 0 1em !important;
+  padding: 0 16px 8px;
+  border: 1px solid var(--ui-border);
+  border-top: 0;
+  border-radius: 0 0 var(--ui-radius-md) var(--ui-radius-md);
+  background: var(--ui-panel);
+}
+
+/* Steps 步骤引导区 */
+.mdx-ui-steps-head {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ui-text2);
+}
+
+.mdx-ui-steps,
+.ProseMirror .blue-mdx-steps-body {
+  padding-left: 16px;
+  border-left: 2px solid color-mix(in srgb, var(--ui-accent) 30%, var(--ui-border));
+}
+
+.ProseMirror .blue-mdx-steps-open {
+  margin: 1em 0 0 !important;
+  padding-left: 16px;
+  border-left: 2px solid color-mix(in srgb, var(--ui-accent) 30%, var(--ui-border));
+}
+
+.ProseMirror .blue-mdx-steps-close {
+  margin: 0 0 1em !important;
+  padding-left: 16px;
+  border-left: 2px solid color-mix(in srgb, var(--ui-accent) 30%, var(--ui-border));
+}
+
+/* Details / Accordion 折叠面板 */
+.mdx-ui-details {
+  margin: 0.9em 0;
+  padding: 2px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-panel);
+}
+
+.mdx-ui-details > summary {
+  padding: 9px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ui-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.mdx-ui-details > summary:hover {
+  color: var(--ui-accent);
+}
+
+.mdx-ui-details[open] > summary {
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.mdx-ui-details-body {
+  padding-bottom: 10px;
+}
+
+/* 行内 Badge / Tag 徽章 */
+.mdx-ui-badge {
+  --badge-tone: var(--ui-text2);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  margin: 0 2px;
+  border: 1px solid color-mix(in srgb, var(--badge-tone) 28%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--badge-tone) 12%, transparent);
+  color: color-mix(in srgb, var(--badge-tone) 86%, var(--ui-text));
+  font-family: var(--font-body);
+  font-size: 0.78em;
+  font-weight: 600;
+  line-height: 1.55;
+  vertical-align: 0.05em;
+}
+
+.mdx-ui-badge[data-tone="info"] {
+  --badge-tone: var(--callout-note, #3b82f6);
+}
+.mdx-ui-badge[data-tone="success"] {
+  --badge-tone: var(--callout-tip, #16a34a);
+}
+.mdx-ui-badge[data-tone="warning"] {
+  --badge-tone: var(--callout-warning, #d97706);
+}
+.mdx-ui-badge[data-tone="danger"] {
+  --badge-tone: #dc2626;
+}
+.mdx-ui-badge[data-tone="purple"] {
+  --badge-tone: var(--callout-important, #7c3aed);
+}
+
+/* 行内 Kbd 键盘按键 */
+.mdx-ui-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  margin: 0 2px;
+  border: 1px solid var(--ui-border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+  font-weight: 500;
+  line-height: 1.5;
+  vertical-align: 0.04em;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ui-border) 70%, transparent);
+}
+
+/* 已静态解析的表达式 */
+.mdx-inline.is-resolved {
+  padding: 0 3px;
+  border: 0;
+  border-bottom: 1px dashed color-mix(in srgb, var(--ui-accent) 55%, var(--ui-border));
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
 /* ---------- 专注模式与打字机当前行高亮 ---------- */
 .ProseMirror > * {
   transition:

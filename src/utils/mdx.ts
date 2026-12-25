@@ -606,7 +606,11 @@ export function scanMdxBlocks(src: string): MdxBlockSpan[] {
             const match = findMatchingJsxClose(src, afterOpenLine, tag.name, true);
             if (match) {
               const interior = src.slice(afterOpenLine, match.closeStart);
-              if (interiorNeedsAtomicBlock(interior)) {
+              const compactDetails =
+                (tag.name.toLowerCase() === "details" || tag.name.toLowerCase() === "accordion") &&
+                interior.trim().length > 0 &&
+                !interior.includes("\n\n");
+              if (compactDetails || interiorNeedsAtomicBlock(interior)) {
                 const closeLineEnd = lineEndAt(src, match.closeEnd + 1);
                 spans.push({
                   start: lineStart,

@@ -1,10 +1,12 @@
-// MDX L1 编辑器节点：块级原子卡片（Frontmatter/ESM/JSX/注释/表达式）、行内原子胶囊与配对组件区域装饰
+// MDX L1/L2 编辑器节点：通用内置组件实时渲染（提示框/页签/卡片/折叠/步骤/徽章/按键/静态表达式）、未知组件无损卡片与编辑浮层
 
 import { Extension, Node, mergeAttributes } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { resolveImageDisplaySrc, resolveImageDisplaySrcAsync } from "../services/bridge";
+import { decodeRawHtmlB64, encodeRawHtml, renderMdxBodyHtml } from "../services/markdown";
 import { styleAsButton } from "../ui/domButton";
 import {
   pairMdxRegions,
@@ -12,12 +14,24 @@ import {
   type MdxBlockKind,
   type MdxInlineKind,
 } from "../utils/mdx";
-import { decodeRawHtmlB64, encodeRawHtml } from "../services/markdown";
+import {
+  collectStaticMdxVars,
+  isBuiltinCloseTag,
+  parseBuiltinCallout,
+  parseBuiltinCard,
+  parseBuiltinDetails,
+  parseBuiltinInline,
+  parseBuiltinRegionStyle,
+  parseBuiltinTabs,
+  resolveStaticExpression,
+} from "../utils/mdxComponents";
 import type { RawHtmlEdit } from "./extensions";
 
 export interface MdxBlockOptions {
   getTabId?: () => string;
   getGeneration?: () => number;
+  getDocPath?: () => string | null;
+  getSoftLineBreaks?: () => boolean;
   edits?: Set<RawHtmlEdit>;
   onEditChange?: () => void;
 }
@@ -34,6 +48,42 @@ const INLINE_KIND_LABELS: Record<MdxInlineKind, string> = {
   expression: "行内 JS 表达式",
   comment: "行内 JSX 注释",
 };
+
+/** 静态表达式节点视图监听表：顶层 Frontmatter 或 export const 变更时即时刷新对应行内显示 */
+const inlineRefreshers = new WeakMap<EditorView, Set<() => void>>();
+
+function registerInlineRefresher(view: EditorView, fn: () => void): () => void {
+  let set = inlineRefreshers.get(view);
+  if (!set) {
+    set = new Set();
+    inlineRefreshers.set(view, set);
+  }
+  set.add(fn);
+  return () => {
+    set?.delete(fn);
+  };
+}
+
+function sameVars(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (!Object.hasOwn(b, key) || a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+interface MdxPluginState {
+  decorations: DecorationSet;
+  vars: Record<string, string>;
+}
+
+const mdxRegionKey = new PluginKey<MdxPluginState>("mdxRegion");
+
+export function getMdxStaticVars(state: EditorState): Record<string, string> {
+  return mdxRegionKey.getState(state)?.vars ?? {};
+}
 
 /** 轻量单例行内 MDX 编辑浮层：按需动态挂载到 document.body，不侵入 index.html 与公式浮层 */
 const mdxInlinePopoverCtrl = (() => {
@@ -179,7 +229,7 @@ const mdxInlinePopoverCtrl = (() => {
   };
 })();
 
-function renderBlockPreviewDom(preview: HTMLElement, kind: MdxBlockKind, raw: string) {
+function renderSummaryCard(preview: HTMLElement, kind: MdxBlockKind, raw: string) {
   const summary = parseMdxBlockSummary(kind, raw);
   const badge = document.createElement("span");
   badge.className = "mdx-block-badge";
@@ -198,7 +248,72 @@ function renderBlockPreviewDom(preview: HTMLElement, kind: MdxBlockKind, raw: st
   }
 }
 
-/** 块级 MDX 原子节点：纯 textContent 渲染摘要，悬停/双击可切换源码编辑，保存无损回写 */
+function hydratePanelImages(container: HTMLElement, docPath: string | null) {
+  if (!docPath) return;
+  container.querySelectorAll<HTMLImageElement>("img[data-raw-src]").forEach((img) => {
+    if (img.getAttribute("src")) return;
+    const raw = img.dataset.rawSrc || "";
+    if (!raw || /^(?:https?:|data:|blob:)/i.test(raw)) return;
+    void resolveImageDisplaySrcAsync(raw, docPath).then((resolved) => {
+      if (resolved && img.isConnected && container.contains(img)) img.src = resolved;
+    });
+  });
+}
+
+function buildBodyContainer(
+  markdownBody: string,
+  opts: { docPath: string | null; softLineBreaks?: boolean; className?: string },
+): HTMLElement {
+  const el = document.createElement("div");
+  el.className = opts.className ?? "mdx-ui-body";
+  if (markdownBody.trim()) {
+    el.innerHTML = renderMdxBodyHtml(markdownBody, {
+      resolveImgSrc: (src) => resolveImageDisplaySrc(src, opts.docPath),
+      softLineBreaks: opts.softLineBreaks,
+    });
+    hydratePanelImages(el, opts.docPath);
+  }
+  return el;
+}
+
+function buildCardElement(
+  card: {
+    title: string;
+    description?: string;
+    href?: string;
+    body?: string;
+  },
+  opts: { docPath: string | null; softLineBreaks?: boolean },
+): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "mdx-ui-card";
+  const titleEl = document.createElement("div");
+  titleEl.className = "mdx-ui-card-title";
+  if (card.href) {
+    const link = document.createElement("a");
+    link.className = "mdx-ui-card-link";
+    link.href = card.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = card.title;
+    titleEl.append(link);
+  } else {
+    titleEl.textContent = card.title;
+  }
+  wrap.append(titleEl);
+  if (card.description) {
+    const desc = document.createElement("div");
+    desc.className = "mdx-ui-card-desc";
+    desc.textContent = card.description;
+    wrap.append(desc);
+  }
+  if (card.body) {
+    wrap.append(buildBodyContainer(card.body, opts));
+  }
+  return wrap;
+}
+
+/** 块级 MDX 原子节点：常见组件渲染真实外观与交互，未知组件回退 L1 摘要卡片，编辑与保存 100% 无损 */
 export const MdxBlock = Node.create<MdxBlockOptions>({
   name: "mdxBlock",
   group: "block",
@@ -252,6 +367,7 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
     const nodeOptions = this.options;
     return ({ node, editor, getPos }) => {
       let currentNode = node;
+      let activeTabIdx = -1;
 
       const dom = document.createElement("div");
       dom.className = "mdx-block";
@@ -283,9 +399,185 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
       const renderPreview = () => {
         const kind = String(currentNode.attrs.kind || "jsx-block") as MdxBlockKind;
         const raw = String(currentNode.attrs.raw || "");
+        const docPath = nodeOptions.getDocPath?.() ?? null;
+        const softLineBreaks = nodeOptions.getSoftLineBreaks?.();
+
         dom.dataset.kind = kind;
         dom.dataset.rawB64 = encodeRawHtml(raw);
-        renderBlockPreviewDom(preview, kind, raw);
+        delete dom.dataset.builtin;
+        delete dom.dataset.builtinClose;
+        preview.className = "mdx-block-preview";
+
+        if (kind === "jsx-block") {
+          const tabs = parseBuiltinTabs(raw);
+          if (tabs) {
+            dom.dataset.builtin = "tabs";
+            preview.className = "mdx-block-preview is-builtin";
+            if (activeTabIdx < 0 || activeTabIdx >= tabs.tabs.length) {
+              activeTabIdx = tabs.defaultIndex;
+            }
+            const wrap = document.createElement("div");
+            wrap.className = "mdx-ui-tabs";
+            wrap.dataset.component = "Tabs";
+
+            const bar = document.createElement("div");
+            bar.className = "mdx-ui-tabs-bar";
+            bar.setAttribute("role", "tablist");
+
+            const bodyWrap = document.createElement("div");
+            bodyWrap.className = "mdx-ui-tabs-body";
+
+            const buttons: HTMLButtonElement[] = [];
+            const panels: HTMLElement[] = [];
+
+            const selectTab = (nextIdx: number) => {
+              activeTabIdx = nextIdx;
+              buttons.forEach((b, i) => {
+                const isActive = i === nextIdx;
+                b.classList.toggle("is-active", isActive);
+                b.setAttribute("aria-selected", isActive ? "true" : "false");
+              });
+              panels.forEach((p, i) => {
+                p.hidden = i !== nextIdx;
+              });
+            };
+
+            tabs.tabs.forEach((tab, idx) => {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = `mdx-ui-tab-btn${idx === activeTabIdx ? " is-active" : ""}`;
+              btn.setAttribute("role", "tab");
+              btn.setAttribute("aria-selected", idx === activeTabIdx ? "true" : "false");
+              btn.dataset.tabIndex = String(idx);
+              btn.textContent = tab.title;
+              btn.addEventListener("mousedown", (e) => e.preventDefault());
+              btn.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                selectTab(idx);
+              });
+              buttons.push(btn);
+              bar.append(btn);
+
+              const panel = buildBodyContainer(tab.body, {
+                docPath,
+                softLineBreaks,
+                className: "mdx-ui-tab-panel",
+              });
+              panel.setAttribute("role", "tabpanel");
+              panel.dataset.tabIndex = String(idx);
+              panel.hidden = idx !== activeTabIdx;
+              panels.push(panel);
+              bodyWrap.append(panel);
+            });
+
+            wrap.append(bar, bodyWrap);
+            preview.replaceChildren(wrap);
+            return;
+          }
+
+          const callout = parseBuiltinCallout(raw);
+          if (callout && callout.body !== undefined) {
+            dom.dataset.builtin = "callout";
+            preview.className = "mdx-block-preview is-builtin";
+            const box = document.createElement("div");
+            box.className = "mdx-ui-callout callout-box";
+            box.dataset.tone = callout.tone;
+            box.dataset.kind = callout.tone === "danger" ? "warning" : callout.tone;
+            const head = document.createElement("div");
+            head.className = "callout-head";
+            head.textContent = callout.title;
+            box.append(head, buildBodyContainer(callout.body, { docPath, softLineBreaks }));
+            preview.replaceChildren(box);
+            return;
+          }
+
+          const details = parseBuiltinDetails(raw);
+          if (details && details.body !== undefined) {
+            dom.dataset.builtin = "details";
+            preview.className = "mdx-block-preview is-builtin";
+            const el = document.createElement("details");
+            el.className = "mdx-ui-details";
+            if (details.open) el.open = true;
+            const summary = document.createElement("summary");
+            summary.textContent = details.summary;
+            el.append(
+              summary,
+              buildBodyContainer(details.body, {
+                docPath,
+                softLineBreaks,
+                className: "mdx-ui-details-body",
+              }),
+            );
+            preview.replaceChildren(el);
+            return;
+          }
+
+          const card = parseBuiltinCard(raw, "jsx-block");
+          if (card) {
+            dom.dataset.builtin = "card";
+            preview.className = "mdx-block-preview is-builtin";
+            preview.replaceChildren(buildCardElement(card, { docPath, softLineBreaks }));
+            return;
+          }
+        }
+
+        if (kind === "jsx-self") {
+          const card = parseBuiltinCard(raw, "jsx-self");
+          if (card) {
+            dom.dataset.builtin = "card";
+            preview.className = "mdx-block-preview is-builtin";
+            preview.replaceChildren(buildCardElement(card, { docPath, softLineBreaks }));
+            return;
+          }
+        }
+
+        if (kind === "jsx-open") {
+          const region = parseBuiltinRegionStyle(raw);
+          if (region?.kind === "callout") {
+            dom.dataset.builtin = "callout-open";
+            preview.className = "mdx-block-preview is-builtin-open";
+            const head = document.createElement("div");
+            head.className = "callout-head mdx-ui-region-head";
+            head.dataset.kind = region.tone === "danger" ? "warning" : region.tone;
+            head.dataset.tone = region.tone;
+            head.textContent = region.title;
+            preview.replaceChildren(head);
+            return;
+          }
+          if (region?.kind === "card") {
+            dom.dataset.builtin = "card-open";
+            preview.className = "mdx-block-preview is-builtin-open";
+            const title = document.createElement("div");
+            title.className = "mdx-ui-card-title";
+            title.textContent = region.title;
+            preview.replaceChildren(title);
+            if (region.description) {
+              const desc = document.createElement("div");
+              desc.className = "mdx-ui-card-desc";
+              desc.textContent = region.description;
+              preview.append(desc);
+            }
+            return;
+          }
+          if (region?.kind === "steps") {
+            dom.dataset.builtin = "steps-open";
+            preview.className = "mdx-block-preview is-builtin-open";
+            const head = document.createElement("div");
+            head.className = "mdx-ui-steps-head";
+            head.textContent = region.title ?? "步骤";
+            preview.replaceChildren(head);
+            return;
+          }
+        }
+
+        if (kind === "jsx-close" && isBuiltinCloseTag(raw)) {
+          dom.dataset.builtinClose = "1";
+          renderSummaryCard(preview, kind, raw);
+          return;
+        }
+
+        renderSummaryCard(preview, kind, raw);
       };
       renderPreview();
 
@@ -404,16 +696,23 @@ export const MdxBlock = Node.create<MdxBlockOptions>({
         enterEdit();
       });
       preview.addEventListener("dblclick", (e) => {
+        if (e.target instanceof Element && e.target.closest(".mdx-ui-tab-btn, summary, a")) {
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         enterEdit();
       });
 
+      const isInteractiveTarget = (target: EventTarget | null) =>
+        target instanceof globalThis.Node &&
+        (editWrap.contains(target) ||
+          editBtn.contains(target) ||
+          (target instanceof Element && Boolean(target.closest(".mdx-ui-tab-btn, summary, a"))));
+
       return {
         dom,
-        stopEvent: (event) =>
-          event.target instanceof globalThis.Node &&
-          (editWrap.contains(event.target) || editBtn.contains(event.target)),
+        stopEvent: (event) => isInteractiveTarget(event.target),
         ignoreMutation: () => true,
         update(updatedNode) {
           if (updatedNode.type.name !== "mdxBlock") return false;
@@ -443,7 +742,7 @@ function formatInlineLabel(raw: string): string {
   return compact.length <= 42 ? compact : `${compact.slice(0, 41)}…`;
 }
 
-/** 行内 MDX 原子节点：保护 JSX 组件、表达式与注释不被保存转义破坏，点击可原位编辑 */
+/** 行内 MDX 原子节点：支持 Badge/Tag/Kbd 真实外观与静态表达式解析，点击仍可原位编辑 */
 export const MdxInline = Node.create({
   name: "mdxInline",
   group: "inline",
@@ -499,10 +798,36 @@ export const MdxInline = Node.create({
         const raw = String(currentNode.attrs.raw || "");
         dom.dataset.kind = kind;
         dom.dataset.rawB64 = encodeRawHtml(raw);
-        dom.textContent = formatInlineLabel(raw);
         dom.title = raw;
+        dom.className = "mdx-inline";
+        delete dom.dataset.tone;
+
+        if (kind === "jsx") {
+          const builtin = parseBuiltinInline(raw);
+          if (builtin?.kind === "badge") {
+            dom.className = "mdx-inline mdx-ui-badge";
+            dom.dataset.tone = builtin.tone;
+            dom.textContent = builtin.text;
+            return;
+          }
+          if (builtin?.kind === "kbd") {
+            dom.className = "mdx-inline mdx-ui-kbd";
+            dom.textContent = builtin.text;
+            return;
+          }
+        } else if (kind === "expression") {
+          const resolved = resolveStaticExpression(raw, getMdxStaticVars(editor.state));
+          if (resolved !== null) {
+            dom.className = "mdx-inline is-resolved";
+            dom.textContent = resolved;
+            return;
+          }
+        }
+        dom.textContent = formatInlineLabel(raw);
       };
       sync();
+
+      const unregister = registerInlineRefresher(editor.view, sync);
 
       dom.addEventListener("click", (e) => {
         if (!editor.isEditable) return;
@@ -548,6 +873,7 @@ export const MdxInline = Node.create({
           return true;
         },
         destroy() {
+          unregister();
           mdxInlinePopoverCtrl.closeIfAnchor(dom);
         },
       };
@@ -555,7 +881,7 @@ export const MdxInline = Node.create({
   },
 });
 
-function mdxRegionDecorations(doc: PMNode): DecorationSet {
+function computeMdxPluginState(doc: PMNode): MdxPluginState {
   const blocks: { node: PMNode; pos: number }[] = [];
   const entries: Array<{ kind: MdxBlockKind; raw: string } | undefined> = [];
   doc.forEach((node, pos) => {
@@ -569,29 +895,102 @@ function mdxRegionDecorations(doc: PMNode): DecorationSet {
         : undefined,
     );
   });
-  const regions = pairMdxRegions(entries);
-  if (!regions.length) return DecorationSet.empty;
 
-  const diff = new Int32Array(blocks.length + 1);
-  for (const region of regions) {
-    if (region.close <= region.open + 1) continue;
-    diff[region.open + 1]++;
-    diff[region.close]--;
-  }
+  const vars = collectStaticMdxVars(entries);
+  const regions = pairMdxRegions(entries);
+  if (!regions.length) return { decorations: DecorationSet.empty, vars };
+
   const items: Decoration[] = [];
-  let depth = 0;
-  for (let i = 0; i < blocks.length; i++) {
-    depth += diff[i];
-    if (depth <= 0) continue;
-    const { node, pos } = blocks[i];
-    items.push(Decoration.node(pos, pos + node.nodeSize, { class: "blue-mdx-region" }));
+  for (const region of regions) {
+    const openEntry = entries[region.open];
+    const builtin = openEntry ? parseBuiltinRegionStyle(openEntry.raw) : null;
+    const openBlock = blocks[region.open];
+    const closeBlock = blocks[region.close];
+
+    if (builtin?.kind === "callout") {
+      const toneAttrs = { "data-tone": builtin.tone };
+      items.push(
+        Decoration.node(openBlock.pos, openBlock.pos + openBlock.node.nodeSize, {
+          class: "blue-mdx-callout-open",
+          ...toneAttrs,
+        }),
+      );
+      for (let i = region.open + 1; i < region.close; i++) {
+        const mid = blocks[i];
+        items.push(
+          Decoration.node(mid.pos, mid.pos + mid.node.nodeSize, {
+            class: "blue-mdx-callout-body",
+            ...toneAttrs,
+          }),
+        );
+      }
+      items.push(
+        Decoration.node(closeBlock.pos, closeBlock.pos + closeBlock.node.nodeSize, {
+          class: "blue-mdx-callout-close",
+          ...toneAttrs,
+        }),
+      );
+      continue;
+    }
+
+    if (builtin?.kind === "card") {
+      items.push(
+        Decoration.node(openBlock.pos, openBlock.pos + openBlock.node.nodeSize, {
+          class: "blue-mdx-card-open",
+        }),
+      );
+      for (let i = region.open + 1; i < region.close; i++) {
+        const mid = blocks[i];
+        items.push(
+          Decoration.node(mid.pos, mid.pos + mid.node.nodeSize, {
+            class: "blue-mdx-card-body",
+          }),
+        );
+      }
+      items.push(
+        Decoration.node(closeBlock.pos, closeBlock.pos + closeBlock.node.nodeSize, {
+          class: "blue-mdx-card-close",
+        }),
+      );
+      continue;
+    }
+
+    if (builtin?.kind === "steps") {
+      items.push(
+        Decoration.node(openBlock.pos, openBlock.pos + openBlock.node.nodeSize, {
+          class: "blue-mdx-steps-open",
+        }),
+      );
+      for (let i = region.open + 1; i < region.close; i++) {
+        const mid = blocks[i];
+        items.push(
+          Decoration.node(mid.pos, mid.pos + mid.node.nodeSize, {
+            class: "blue-mdx-steps-body",
+          }),
+        );
+      }
+      items.push(
+        Decoration.node(closeBlock.pos, closeBlock.pos + closeBlock.node.nodeSize, {
+          class: "blue-mdx-steps-close",
+        }),
+      );
+      continue;
+    }
+
+    for (let i = region.open + 1; i < region.close; i++) {
+      const mid = blocks[i];
+      items.push(
+        Decoration.node(mid.pos, mid.pos + mid.node.nodeSize, {
+          class: "blue-mdx-region",
+        }),
+      );
+    }
   }
-  return DecorationSet.create(doc, items);
+
+  return { decorations: DecorationSet.create(doc, items), vars };
 }
 
-const mdxRegionKey = new PluginKey<DecorationSet>("mdxRegion");
-
-/** 为配对的 `<Component> ... </Component>` 中间正文块绘制克制的区域边界提示 */
+/** 为配对的 `<Component> ... </Component>` 中间正文块绘制组件外观，并维护静态变量表联动行内表达式 */
 export const MdxRegion = Extension.create({
   name: "mdxRegion",
   addProseMirrorPlugins() {
@@ -599,13 +998,24 @@ export const MdxRegion = Extension.create({
       new Plugin({
         key: mdxRegionKey,
         state: {
-          init: (_, state) => mdxRegionDecorations(state.doc),
+          init: (_, state) => computeMdxPluginState(state.doc),
           apply(tr, prev) {
-            return tr.docChanged ? mdxRegionDecorations(tr.doc) : prev;
+            return tr.docChanged ? computeMdxPluginState(tr.doc) : prev;
           },
         },
         props: {
-          decorations: (state) => mdxRegionKey.getState(state),
+          decorations: (state) => mdxRegionKey.getState(state)?.decorations,
+        },
+        view() {
+          return {
+            update(view, prevState) {
+              const prevVars = mdxRegionKey.getState(prevState)?.vars ?? {};
+              const nextVars = mdxRegionKey.getState(view.state)?.vars ?? {};
+              if (sameVars(prevVars, nextVars)) return;
+              const set = inlineRefreshers.get(view);
+              if (set) for (const fn of set) fn();
+            },
+          };
         },
       }),
     ];
