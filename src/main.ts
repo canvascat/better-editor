@@ -22,9 +22,12 @@ import {
   type DocumentComplexity,
 } from "./ui/largeFile";
 import type { Node as PMNode } from "@tiptap/pm/model";
+import { closeHistory } from "@tiptap/pm/history";
 import { AllSelection, TextSelection } from "@tiptap/pm/state";
 import { createBlueEditor } from "./editor/createEditor";
 import { refreshLineBreakDisplay } from "./editor/extensions";
+import { insertMdxComponent, insertMdxSource } from "./editor/mdxInsert";
+import { insertMermaid } from "./editor/mermaidInsert";
 import {
   bridge,
   isCloudWorkspaceKind,
@@ -48,11 +51,13 @@ import {
 } from "./ui/sidebarState";
 import {
   editorJsonToMarkdown,
+  markdownToEditorHtml,
   matchSourceBlocks,
   renderSplitPreview,
   serializeWithLines,
   type PreviewAnchor,
 } from "./services/markdown";
+import { withImageValidationScope } from "./services/htmlSanitizer";
 import { DOC_EXT_RE, isMdxPath } from "./utils/docExt";
 import { attachSplitResizer, createSplitScroll } from "./ui/splitScroll";
 import { prepareSplitDiagrams, type SplitDiagrams } from "./ui/splitDiagrams";
@@ -4376,6 +4381,81 @@ async function bootstrap(): Promise<void> {
   }
 
   // 渐进增强接入 WebMCP（仅在支持的浏览器静默注册受控工具）
+  const replaceActiveDocBuffer = (content: string): { mode: "rich" | "source" } => {
+    const tab = getActiveTab();
+    if (!tab) throw new Error("当前没有打开的活动文档");
+    if (isLargeDocument(content)) {
+      throw new Error("新内容超过大文件阈值，已拒绝整篇替换以避免切入只读模式");
+    }
+    cache.delete(tab.id);
+    const revision = tab.editRevision;
+    resetSplit();
+    const inSource = usesSource(tab);
+    if (inSource) {
+      primarySource.focus();
+      primarySource.select();
+      try {
+        document.execCommand?.("insertText", false, content);
+      } catch {
+        /* 部分浏览器不允许脚本插入文字，改用直接赋值。 */
+      }
+      writeSource(primarySource, content);
+    } else {
+      rememberSource(getCurrentMarkdown());
+      blueEd.replaceMarkdownUndoable(content);
+      recordLoadedSource(content);
+      rememberSource(content);
+      blueEd.editor.view.focus();
+    }
+    if (revision === tab.editRevision) tab.editRevision++;
+    tab.content = content;
+    tab.autoFailed = false;
+    reconcileEdit(tab, true);
+    renderTabBar();
+    syncSplitPane();
+    refreshWordsAndOutline();
+    resetFindHits();
+    showToast("AI 已替换文档内容，可按 Ctrl+Z 撤销");
+    return { mode: inSource ? "source" : "rich" };
+  };
+
+  const insertRichMarkdownAt = (markdown: string, from: number, to: number) => {
+    const html = withImageValidationScope(() =>
+      isTabMdx() ? markdownToEditorHtml(markdown, { mdx: true }) : markdownToEditorHtml(markdown),
+    );
+    const ok = blueEd.editor.commands.command(({ commands, tr }) => {
+      closeHistory(tr).setTime(0);
+      if (!commands.insertContentAt({ from, to }, html)) {
+        tr.setMeta("preventDispatch", true);
+        return false;
+      }
+      return true;
+    });
+    if (!ok) throw new Error("当前位置无法插入该内容");
+    blueEd.editor.view.focus();
+    refreshWordsAndOutline();
+  };
+
+  const insertTextInSource = (text: string, from: number, to: number) => {
+    primarySource.focus({ preventScroll: true });
+    primarySource.setSelectionRange(from, to);
+    const before = primarySource.value;
+    let notified = false;
+    const onInput = () => {
+      notified = true;
+    };
+    primarySource.addEventListener("input", onInput);
+    try {
+      document.execCommand?.("insertText", false, text);
+    } catch {
+      /* 部分 WebView 不支持原生插入 */
+    } finally {
+      primarySource.removeEventListener("input", onInput);
+    }
+    if (primarySource.value === before) primarySource.setRangeText(text, from, to, "end");
+    if (!notified) primarySource.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
   const webMcp = initWebMcp({
     getWorkspaceStatus: () => {
       const ws = workspaceStore.getState();
@@ -4455,6 +4535,94 @@ async function bootstrap(): Promise<void> {
     readTextFile: (filePath) => bridge.readTextFile(filePath),
     historyList: (docPath) => bridge.historyList(docPath),
     historyRead: (docPath, ts) => bridge.historyRead(docPath, ts),
+    isComposing,
+    hasOpenModalDialog,
+    isMdxEnabled,
+    prepareDocument,
+    confirmDialog: showConfirmDialog,
+    backupHistorySnapshot: (docPath, content) => bridge.historySnap(docPath, content, "backup"),
+    replaceSelection: (markdown) => {
+      if (usesSource()) {
+        const start = primarySource.selectionStart;
+        const end = primarySource.selectionEnd;
+        if (start === end) throw new Error("当前没有选中的文本");
+        insertTextInSource(markdown, start, end);
+        showToast("AI 已替换选区内容，可按 Ctrl+Z 撤销");
+        return { mode: "source" };
+      }
+      const { from, to, empty } = blueEd.editor.state.selection;
+      if (empty) throw new Error("当前没有选中的文本");
+      insertRichMarkdownAt(markdown, from, to);
+      showToast("AI 已替换选区内容，可按 Ctrl+Z 撤销");
+      return { mode: "rich" };
+    },
+    insertMarkdown: (markdown, position) => {
+      if (usesSource()) {
+        if (position === "end") {
+          const val = primarySource.value;
+          const prefix = !val || val.endsWith("\n") ? "" : "\n\n";
+          insertTextInSource(prefix + markdown, val.length, val.length);
+        } else {
+          insertTextInSource(markdown, primarySource.selectionEnd, primarySource.selectionEnd);
+        }
+        showToast("AI 已插入内容，可按 Ctrl+Z 撤销");
+        return { mode: "source" };
+      }
+      const pos =
+        position === "end"
+          ? blueEd.editor.state.doc.content.size
+          : blueEd.editor.state.selection.to;
+      insertRichMarkdownAt(markdown, pos, pos);
+      showToast("AI 已插入内容，可按 Ctrl+Z 撤销");
+      return { mode: "rich" };
+    },
+    insertMermaidDiagram: (code) => {
+      if (usesSource()) {
+        const start = primarySource.selectionEnd;
+        const val = primarySource.value;
+        const before = val.slice(0, start);
+        const after = val.slice(start);
+        const prefix =
+          !before || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+        const suffix =
+          !after || after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n";
+        const block = `${prefix}\`\`\`mermaid\n${code.replace(/\r\n/g, "\n").trimEnd()}\n\`\`\`${suffix}`;
+        insertTextInSource(block, start, start);
+        showToast("AI 已插入 Mermaid 图表，可按 Ctrl+Z 撤销");
+        return { mode: "source" };
+      }
+      const ok = insertMermaid(blueEd.editor, undefined, code);
+      if (!ok) throw new Error("当前位置无法插入 Mermaid 图表（请移出表格单元格后重试）");
+      showToast("AI 已插入 Mermaid 图表，可按 Ctrl+Z 撤销");
+      return { mode: "rich" };
+    },
+    insertMdxComponent: (component) => {
+      if (usesSource()) {
+        insertMdxSource(
+          primarySource,
+          component,
+          primarySource.selectionStart,
+          primarySource.selectionEnd,
+        );
+        showToast("AI 已插入 MDX 组件，可按 Ctrl+Z 撤销");
+        return { mode: "source" };
+      }
+      const ok = insertMdxComponent(blueEd.editor, component, undefined, { onToast: showToast });
+      if (!ok) throw new Error("当前位置无法插入该 MDX 组件");
+      showToast("AI 已插入 MDX 组件，可按 Ctrl+Z 撤销");
+      return { mode: "rich" };
+    },
+    formatCnTypography: () => {
+      if (usesSource()) {
+        throw new Error("请切回所见即所得模式执行可撤销的中文排版整理");
+      }
+      const count = applyCnTypographyToEditor(blueEd.editor);
+      showToast(
+        count ? `中文排版修正完成：${count} 处（可按 Ctrl+Z 撤销）` : "当前排版已很规范，无需修正",
+      );
+      return { count };
+    },
+    replaceDocumentContent: replaceActiveDocBuffer,
   });
   window.addEventListener("pagehide", () => webMcp.destroy(), { once: true });
 
