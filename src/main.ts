@@ -4078,7 +4078,7 @@ async function restoreStartup(): Promise<void> {
 
   const target = chooseActiveTab(getTabs(), null, previous?.activePath);
   if (target) await activateTabInteractive(target.id);
-  else createTab({ title: "欢迎体验.md", content: WELCOME_MD });
+  else createTab({ title: "欢迎体验.mdx", content: WELCOME_MD });
   if (!hasWorkspaceDir()) void refreshFileTree();
   void refreshRecentWorkspaces();
   summarizeRestoreSkips(results);
