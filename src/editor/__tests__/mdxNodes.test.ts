@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { createBlueEditor } from "../createEditor";
 import { applyCnTypographyToEditor } from "../../services/typography";
+import { WELCOME_MD } from "../../ui/welcome";
 
 let cleanup: Array<() => void> = [];
 
@@ -193,5 +194,47 @@ describe("MDX 编辑器节点与组件区域", () => {
     expect(out).toContain("<Badge>test中文</Badge>");
     // 普通正文中的 github 应被修正为 GitHub 且补空格
     expect(out).toContain("含 GitHub 的<Badge>test中文</Badge>正文。");
+  });
+
+  it("欢迎体验文档以 mdx 模式挂载后正确渲染 MDX 示例并保留原有元素与无损回写", () => {
+    const { blueEd, host } = mountEditor(true);
+    blueEd.setMarkdown(WELCOME_MD);
+
+    const blocks = [...host.querySelectorAll<HTMLElement>(".mdx-block")];
+    expect(blocks.map((el) => el.dataset.kind)).toEqual([
+      "frontmatter",
+      "esm",
+      "comment",
+      "jsx-open",
+      "jsx-close",
+      "jsx-block",
+    ]);
+
+    const inlines = [...host.querySelectorAll<HTMLElement>(".mdx-inline")];
+    expect(inlines.map((el) => el.dataset.kind)).toEqual(["jsx", "expression"]);
+    expect(host.querySelector("p.blue-mdx-region")?.textContent).toContain("加粗文字");
+
+    // 原有公式、任务清单、表格、代码块、Callout 均正常渲染
+    expect(host.querySelector(".math-inline")).not.toBeNull();
+    expect(host.querySelector(".math-block")).not.toBeNull();
+    expect(host.querySelector('ul[data-type="taskList"]')).not.toBeNull();
+    expect(host.querySelector("table")).not.toBeNull();
+    expect(host.querySelector("pre code")).not.toBeNull();
+    expect(host.querySelector(".callout-box")).not.toBeNull();
+
+    // 序列化回写完整保留关键 MDX 结构
+    const saved = blueEd.getMarkdown();
+    expect(saved).toContain("tags: [Markdown, MDX, 写作]");
+    expect(saved).toContain('import { Callout, Tabs } from "./components";');
+    expect(saved).toContain('export const mode = "MDX L1";');
+    expect(saved).toContain(
+      "{/* 这条注释只在写作时可见，一稿多发、导出 Word 和打印时会自动隐藏 */}",
+    );
+    expect(saved).toContain("<Badge>MDX</Badge>");
+    expect(saved).toContain("{mode}");
+    expect(saved).toContain('<Callout type="tip" title="组件内照常所见即所得">');
+    expect(saved).toContain("</Callout>");
+    expect(saved).toContain('  <Tab title="本地写作">');
+    expect(saved).toContain("    双击这张卡片即可查看并编辑完整 JSX 源码。");
   });
 });
