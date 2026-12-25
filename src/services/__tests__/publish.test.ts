@@ -839,4 +839,47 @@ describe("MDX 一稿多发、Word、HTML 与打印导出降级", () => {
     expect(xml).toContain("扫码查看源码");
     expect(xml).toContain("微信内长按识别");
   });
+
+  it("Steps 组件在一稿多发中渲染圆形步骤序号与竖向连线，在 Word 中保留步骤标题与编号", async () => {
+    const stepsMdx = [
+      '<Steps title="三步上手">',
+      "",
+      "1. 第一步操作",
+      "2. 第二步操作",
+      "3. 第三步完成",
+      "",
+      "</Steps>",
+    ].join("\n");
+
+    for (const platform of ["wechat", "zhihu", "juejin"] as const) {
+      const { html, plain } = buildPlatformHtml(stepsMdx, platform, "blue", undefined, true);
+      expect(html).not.toContain("var(");
+      expect(html).not.toContain("color-mix(");
+      expect(html).not.toContain("<ol");
+
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const badges = [...doc.querySelectorAll("span")].filter(
+        (el) => el.style.width === "22px" && el.style.height === "22px",
+      );
+      expect(badges.map((el) => el.textContent)).toEqual(["1", "2", "3"]);
+
+      const lines = [...doc.querySelectorAll("span")].filter((el) => el.style.width === "1px");
+      expect(lines).toHaveLength(2);
+
+      expect(plain).toContain("三步上手");
+      expect(plain).toContain("第一步操作");
+      expect(plain).toContain("第二步操作");
+      expect(plain).toContain("第三步完成");
+    }
+
+    const xml = strFromU8(
+      unzipSync(await exportDocxBytes(stepsMdx, "/docs/steps.mdx"))["word/document.xml"],
+    );
+    expect(xml).toContain("三步上手");
+    expect(xml).toContain("Step 1");
+    expect(xml).toContain("Step 2");
+    expect(xml).toContain("Step 3");
+    expect(xml).toContain("第一步操作");
+    expect(xml).toContain("第三步完成");
+  });
 });

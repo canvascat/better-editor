@@ -60,6 +60,7 @@ import {
   parseBuiltinDetails,
   parseBuiltinInline,
   parseBuiltinQrCode,
+  parseBuiltinRegionStyle,
   parseBuiltinTabs,
   resolveStaticExpression,
   type BuiltinQrCodeInfo,
@@ -588,6 +589,64 @@ function formatPlatformHost(
     li.prepend(icon);
     li.removeAttribute("data-type");
     li.removeAttribute("data-checked");
+  });
+
+  // 一稿多发 Steps 组件内联美化：真实 DOM 渲染圆形步骤序号与竖向时间轴连线（微信会过滤 ::before/::after 与 counter）
+  const stepPalette =
+    themeKey === "tech"
+      ? { accent: "#0f766e", bg: "#f0fdfa", border: "#99f6e4", line: "#99f6e4" }
+      : themeKey === "simple"
+        ? { accent: "#111827", bg: "#f1f5f9", border: "#cbd5e1", line: "#cbd5e1" }
+        : { accent: "#2563eb", bg: "#eff6ff", border: "#bfdbfe", line: "#bfdbfe" };
+  host.querySelectorAll<HTMLElement>(".mdx-ui-steps > ol").forEach((ol) => {
+    const doc = ol.ownerDocument;
+    const start = Number.parseInt(ol.getAttribute("start") || "1", 10) || 1;
+    const items = [...ol.children].filter((c): c is HTMLLIElement => c.tagName === "LI");
+    if (!items.length) return;
+    const listWrap = doc.createElement("section");
+    listWrap.setAttribute("style", "margin:0;padding:2px 0 0");
+    items.forEach((li, idx) => {
+      const isLast = idx === items.length - 1;
+      const row = doc.createElement("section");
+      row.setAttribute("style", "display:flex;align-items:stretch;margin:0");
+
+      const rail = doc.createElement("section");
+      rail.setAttribute(
+        "style",
+        "flex:0 0 24px;width:24px;margin-right:10px;display:flex;flex-direction:column;align-items:center",
+      );
+      const badge = doc.createElement("span");
+      badge.textContent = String(start + idx);
+      badge.setAttribute(
+        "style",
+        `display:inline-block;width:22px;height:22px;line-height:20px;margin-top:2px;box-sizing:border-box;text-align:center;border-radius:999px;background:${stepPalette.bg};border:1px solid ${stepPalette.border};color:${stepPalette.accent};font-family:Consolas,Menlo,monospace;font-size:11.5px;font-weight:700;flex-shrink:0`,
+      );
+      rail.append(badge);
+      if (!isLast) {
+        const line = doc.createElement("span");
+        line.setAttribute(
+          "style",
+          `display:block;width:1px;flex:1 1 auto;min-height:12px;margin:4px 0 2px;background:${stepPalette.line}`,
+        );
+        rail.append(line);
+      }
+
+      const content = doc.createElement("section");
+      content.setAttribute(
+        "style",
+        `flex:1 1 auto;min-width:0;padding-bottom:${isLast ? 0 : 12}px;font-size:15px;line-height:1.75;color:#27272a`,
+      );
+      while (li.firstChild) content.append(li.firstChild);
+      const paragraphs = [...content.children].filter((c): c is HTMLElement => c.tagName === "P");
+      if (paragraphs.length) {
+        paragraphs[0].style.marginTop = "0";
+        paragraphs[paragraphs.length - 1].style.marginBottom = "0";
+      }
+
+      row.append(rail, content);
+      listWrap.append(row);
+    });
+    ol.replaceWith(listWrap);
   });
 
   const fonts = resolveExportFonts();
@@ -1430,6 +1489,7 @@ function wordBlocks(
     : {};
   const children: Array<Paragraph | Table> = [];
   const indent = depth ? { left: depth * 360 } : undefined;
+  let inSteps = false;
   for (const n of parent.content || []) {
     const marker = prefix ? [new TextRun(prefix)] : [];
     const available = containerWidth - depth * 24 - (prefix ? 36 : 0);
@@ -1469,6 +1529,27 @@ function wordBlocks(
         shading: { type: ShadingType.CLEAR, fill: "F8FAFC" },
         border: { left: { style: BorderStyle.SINGLE, size: 14, color: "64748B" } },
       };
+      if (kind === "jsx-open") {
+        const region = parseBuiltinRegionStyle(raw);
+        if (region?.kind === "steps") {
+          inSteps = true;
+          if (region.title) {
+            children.push(
+              new Paragraph({
+                indent,
+                shading: { type: ShadingType.CLEAR, fill: "F8FAFC" },
+                border: { left: { style: BorderStyle.SINGLE, size: 14, color: "2563EB" } },
+                children: [new TextRun({ text: region.title, bold: true, color: "1E293B" })],
+                spacing: { before: 120, after: 60 },
+              }),
+            );
+          }
+          continue;
+        }
+      } else if (kind === "jsx-close" && inSteps && /^\s*<\/steps\s*>/i.test(raw)) {
+        inSteps = false;
+        continue;
+      }
       if (kind === "jsx-block") {
         const tabs = parseBuiltinTabs(raw);
         if (tabs) {
@@ -1675,6 +1756,46 @@ function wordBlocks(
         ),
       );
     } else if (n.type === "bulletList" || n.type === "orderedList" || n.type === "taskList") {
+      if (inSteps && n.type === "orderedList") {
+        const start = Number(n.attrs?.start ?? 1);
+        const stepBoxStyle = {
+          shading: { type: ShadingType.CLEAR, fill: "F8FAFC" },
+          border: { left: { style: BorderStyle.SINGLE, size: 14, color: "2563EB" } },
+        };
+        (n.content || []).forEach((li, idx) => {
+          const stepLabel = `Step ${idx + start}  `;
+          const stepChildren = (li.content || []).flatMap((child, cIdx) => {
+            if (child.type === "paragraph") {
+              return [
+                new Paragraph({
+                  indent,
+                  ...stepBoxStyle,
+                  children: [
+                    ...(cIdx === 0
+                      ? [new TextRun({ text: stepLabel, bold: true, color: "2563EB" })]
+                      : []),
+                    ...runsFromInline(images, child.content, softLineBreaks, staticVars),
+                  ],
+                  spacing: { after: 100, line: 320 },
+                }),
+              ];
+            }
+            return wordBlocks(
+              { type: "doc", content: [child] },
+              images,
+              diagrams,
+              softLineBreaks,
+              depth + 1,
+              cIdx === 0 ? stepLabel : "",
+              containerWidth,
+              false,
+              staticVars,
+            );
+          });
+          children.push(...stepChildren);
+        });
+        continue;
+      }
       (n.content || []).forEach((li, idx) => {
         const prefix =
           n.type === "orderedList"
