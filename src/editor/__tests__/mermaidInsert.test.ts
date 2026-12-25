@@ -161,3 +161,13 @@ for (const id of ["source-editor", "split-source"]) {
     expect(showToast).not.toHaveBeenCalled();
   });
 }
+
+it("传入自定义 Mermaid 源码时写入归一化内容并支持撤销", () => {
+  setup("<p>说明</p>");
+  editor.commands.setTextSelection(3);
+  expect(insertMermaid(editor, undefined, "graph TD\r\n  A-->B\r\n")).toBe(true);
+  expect(editor.state.doc.lastChild!.attrs.language).toBe("mermaid");
+  expect(editor.state.doc.lastChild!.textContent).toBe("graph TD\n  A-->B");
+  expect(editor.commands.undo()).toBe(true);
+  expect(editor.getHTML()).toBe("<p>说明</p>");
+});

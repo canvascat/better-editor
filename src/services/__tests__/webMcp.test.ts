@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
+  assertSafeMarkdown,
   createWebMcpController,
   resolveModelContext,
   resolveWorkspaceScopedPath,
@@ -101,6 +102,18 @@ function createFakeDeps(overrides: Partial<WebMcpDeps> = {}): WebMcpDeps {
     })),
     historyList: vi.fn(async () => [{ ts: 1700000000, size: 42 }]),
     historyRead: vi.fn(async () => "历史版本内容\n第二行"),
+    isComposing: () => false,
+    hasOpenModalDialog: () => false,
+    isMdxEnabled: () => true,
+    prepareDocument: () => true,
+    confirmDialog: vi.fn(async () => "primary" as const),
+    backupHistorySnapshot: vi.fn(async () => "saved"),
+    replaceSelection: vi.fn(() => ({ mode: "rich" as const })),
+    insertMarkdown: vi.fn(() => ({ mode: "rich" as const })),
+    insertMermaidDiagram: vi.fn(() => ({ mode: "rich" as const })),
+    insertMdxComponent: vi.fn(() => ({ mode: "rich" as const })),
+    formatCnTypography: vi.fn(() => ({ count: 3 })),
+    replaceDocumentContent: vi.fn(() => ({ mode: "rich" as const })),
     ...overrides,
   };
 }
@@ -131,10 +144,11 @@ async function invokeTool(
   tools: Map<string, ModelContextTool>,
   name: string,
   input: Record<string, unknown> = {},
+  client?: ModelContextClient,
 ) {
   const tool = tools.get(name);
   if (!tool) throw new Error(`tool not registered: ${name}`);
-  const result = (await tool.execute(input)) as ModelContextToolResult;
+  const result = (await tool.execute(input, client)) as ModelContextToolResult;
   return {
     isError: Boolean(result.isError),
     data: JSON.parse(result.content[0].text),
@@ -161,13 +175,13 @@ describe("webMcp stage 1", () => {
     const fake = createFakeModelContext();
     const ctrl = createWebMcpController(createFakeDeps(), { modelContext: fake.mc });
     expect(ctrl.supported).toBe(true);
-    expect(ctrl.toolNames).toHaveLength(9);
-    expect(fake.signals.length).toBe(9);
+    expect(ctrl.toolNames).toHaveLength(15);
+    expect(fake.signals.length).toBe(15);
     expect(fake.signals.every((s) => !s.aborted)).toBe(true);
 
     ctrl.destroy();
     expect(fake.signals.every((s) => s.aborted)).toBe(true);
-    expect(fake.unregisterTool).toHaveBeenCalledTimes(9);
+    expect(fake.unregisterTool).toHaveBeenCalledTimes(15);
     expect(fake.tools.size).toBe(0);
   });
 
@@ -175,7 +189,7 @@ describe("webMcp stage 1", () => {
     const fake = createFakeModelContext({ rejectSecondArg: true });
     const ctrl = createWebMcpController(createFakeDeps(), { modelContext: fake.mc });
     expect(ctrl.supported).toBe(true);
-    expect(ctrl.toolNames).toHaveLength(9);
+    expect(ctrl.toolNames).toHaveLength(15);
     ctrl.destroy();
   });
 
@@ -218,8 +232,19 @@ describe("webMcp stage 1", () => {
     const fake = createFakeModelContext();
     createWebMcpController(deps, { modelContext: fake.mc });
 
-    for (const tool of fake.tools.values()) {
-      expect(tool.annotations?.readOnlyHint).toBe(true);
+    const readOnlyNames = [
+      "get_workspace_status",
+      "get_active_document",
+      "get_document_outline",
+      "get_selection",
+      "list_workspace_files",
+      "search_workspace",
+      "read_workspace_document",
+      "list_document_history",
+      "read_document_history",
+    ];
+    for (const name of readOnlyNames) {
+      expect(fake.tools.get(name)?.annotations?.readOnlyHint).toBe(true);
     }
 
     const status = await invokeTool(fake.tools, "get_workspace_status");
@@ -299,5 +324,155 @@ describe("webMcp stage 1", () => {
     });
     expect(escape.isError).toBe(true);
     expect(escape.data.error).toContain("超出当前工作区范围");
+  });
+});
+
+describe("webMcp stage 2", () => {
+  it("assertSafeMarkdown 拒绝 blob: URL", () => {
+    expect(() => assertSafeMarkdown("![a](blob:https://example.com/123)")).toThrow("blob:");
+    expect(() => assertSafeMarkdown('<img src="blob:http://localhost/abc" />')).toThrow("blob:");
+    expect(() => assertSafeMarkdown("[下载](blob:null/xyz)")).toThrow("blob:");
+    expect(() => assertSafeMarkdown("![a](./assets/pic.png)")).not.toThrow();
+  });
+
+  it("IME 组字、模态弹窗、大文件模式期间拒绝写入", async () => {
+    const fake1 = createFakeModelContext();
+    createWebMcpController(createFakeDeps({ isComposing: () => true }), { modelContext: fake1.mc });
+    expect(
+      (await invokeTool(fake1.tools, "insert_markdown", { markdown: "你好" })).data.error,
+    ).toContain("组字");
+
+    const fake2 = createFakeModelContext();
+    createWebMcpController(createFakeDeps({ hasOpenModalDialog: () => true }), {
+      modelContext: fake2.mc,
+    });
+    expect(
+      (await invokeTool(fake2.tools, "replace_selection", { markdown: "你好" })).data.error,
+    ).toContain("弹窗");
+
+    const fake3 = createFakeModelContext();
+    createWebMcpController(
+      createFakeDeps({
+        getActiveDocument: () => ({
+          id: "tab-1",
+          title: "huge.md",
+          path: "/vault/huge.md",
+          dirty: false,
+          largeFileMode: true,
+          viewMode: "source",
+          content: "huge",
+        }),
+      }),
+      { modelContext: fake3.mc },
+    );
+    expect((await invokeTool(fake3.tools, "format_cn_typography")).data.error).toContain("大文件");
+  });
+
+  it("支持 replace_selection、insert_markdown、insert_mermaid_diagram、insert_mdx_component、format_cn_typography", async () => {
+    const deps = createFakeDeps();
+    const fake = createFakeModelContext();
+    createWebMcpController(deps, { modelContext: fake.mc });
+
+    expect(
+      (await invokeTool(fake.tools, "replace_selection", { markdown: "新选区" })).data,
+    ).toEqual({ applied: true, mode: "rich" });
+    expect(
+      (await invokeTool(fake.tools, "insert_markdown", { markdown: "补充", position: "end" })).data,
+    ).toEqual({ applied: true, mode: "rich", position: "end" });
+    expect(
+      (await invokeTool(fake.tools, "insert_mermaid_diagram", { code: "graph LR\nA-->B" })).data,
+    ).toEqual({ applied: true, mode: "rich" });
+    expect(
+      (await invokeTool(fake.tools, "insert_mdx_component", { component: "callout" })).data,
+    ).toEqual({ applied: true, mode: "rich", component: "callout" });
+    expect((await invokeTool(fake.tools, "format_cn_typography")).data).toEqual({
+      applied: true,
+      count: 3,
+    });
+
+    // 关闭 MDX 时拒绝插入组件
+    const disabledMdx = createFakeModelContext();
+    createWebMcpController(createFakeDeps({ isMdxEnabled: () => false }), {
+      modelContext: disabledMdx.mc,
+    });
+    expect(
+      (await invokeTool(disabledMdx.tools, "insert_mdx_component", { component: "callout" })).data
+        .error,
+    ).toContain("MDX");
+  });
+
+  it("并发写操作按串行互斥顺序执行", async () => {
+    const order: string[] = [];
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((r) => {
+      releaseFirst = r;
+    });
+    const deps = createFakeDeps({
+      confirmDialog: vi.fn(async () => {
+        order.push("confirm-start");
+        await firstGate;
+        order.push("confirm-end");
+        return "primary" as const;
+      }),
+      replaceDocumentContent: vi.fn(() => {
+        order.push("replace-doc");
+        return { mode: "rich" as const };
+      }),
+      insertMarkdown: vi.fn(() => {
+        order.push("insert-md");
+        return { mode: "rich" as const };
+      }),
+    });
+    const fake = createFakeModelContext();
+    createWebMcpController(deps, { modelContext: fake.mc });
+
+    const p1 = invokeTool(fake.tools, "replace_document_content", { markdown: "# 新稿" });
+    const p2 = invokeTool(fake.tools, "insert_markdown", { markdown: "追加" });
+    await Promise.resolve();
+    releaseFirst();
+    await Promise.all([p1, p2]);
+
+    expect(order).toEqual(["confirm-start", "confirm-end", "replace-doc", "insert-md"]);
+  });
+
+  it("replace_document_content 走 requestUserInteraction，取消不备份不替换，同意则先备份再替换", async () => {
+    const order: string[] = [];
+    const deps = createFakeDeps({
+      confirmDialog: vi.fn().mockResolvedValueOnce("cancel").mockResolvedValueOnce("primary"),
+      backupHistorySnapshot: vi.fn(async () => {
+        order.push("backup");
+        return "saved";
+      }),
+      replaceDocumentContent: vi.fn(() => {
+        order.push("replace");
+        return { mode: "rich" as const };
+      }),
+    });
+    const fake = createFakeModelContext();
+    createWebMcpController(deps, { modelContext: fake.mc });
+
+    const requestUserInteraction = vi.fn(async (cb: () => unknown) => cb()) as NonNullable<
+      ModelContextClient["requestUserInteraction"]
+    >;
+    const cancelled = await invokeTool(
+      fake.tools,
+      "replace_document_content",
+      { markdown: "# 改写", reason: "润色全文" },
+      { requestUserInteraction },
+    );
+    expect(requestUserInteraction).toHaveBeenCalledTimes(1);
+    expect(cancelled.data).toEqual({ applied: false, cancelled: true });
+    expect(deps.backupHistorySnapshot).not.toHaveBeenCalled();
+    expect(deps.replaceDocumentContent).not.toHaveBeenCalled();
+
+    const accepted = await invokeTool(
+      fake.tools,
+      "replace_document_content",
+      { markdown: "# 改写" },
+      { requestUserInteraction },
+    );
+    expect(accepted.data).toEqual({ applied: true, mode: "rich" });
+    expect(order).toEqual(["backup", "replace"]);
+    expect(fake.tools.get("replace_document_content")?.annotations?.destructiveHint).toBe(true);
   });
 });

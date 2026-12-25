@@ -17,7 +17,7 @@ export function inTableCell(pos: ResolvedPos): boolean {
   return false;
 }
 
-export function insertMermaid(editor: Editor, range?: Range): boolean {
+export function insertMermaid(editor: Editor, range?: Range, code?: string): boolean {
   if (editor.isDestroyed || !editor.isEditable || editor.view.composing) return false;
   const fail = () => {
     editor.view.dom.dispatchEvent(new Event("blue-diagram-insert-failed"));
@@ -36,10 +36,9 @@ export function insertMermaid(editor: Editor, range?: Range): boolean {
   const block = $end.parent;
   const container = block.isTextblock ? $end.node(-1) : block;
   const index = block.isTextblock ? $end.index(-1) : $end.index();
-  const diagram = schema.nodes.codeBlock.create(
-    { language: "mermaid" },
-    schema.text(MERMAID_EXAMPLE),
-  );
+  const normalizedCode = code?.replace(/\r\n/g, "\n").trimEnd();
+  const contentText = normalizedCode ? normalizedCode : MERMAID_EXAMPLE;
+  const diagram = schema.nodes.codeBlock.create({ language: "mermaid" }, schema.text(contentText));
   let pos = from;
   if (block.isTextblock) {
     if (from < $end.start()) return fail();

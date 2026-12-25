@@ -1,9 +1,39 @@
 // WebMCP 渐进增强适配层：零依赖暴露受控的只读与协同写作工具
 
+import type { MdxComponentId } from "../editor/mdxInsert";
+import type { ConfirmChoice, ConfirmDialogOptions } from "../ui/dialogs";
 import { isPathInside } from "../ui/paths";
 import { isDocumentPath } from "../utils/docExt";
 import type { DirEntryItem, HistorySnapMeta, SearchHit, WorkspaceKind } from "./bridge";
 import { countDocumentWords } from "./typography";
+
+export const MDX_COMPONENT_IDS: readonly MdxComponentId[] = [
+  "callout",
+  "tabs",
+  "card",
+  "details",
+  "steps",
+  "qrcode",
+  "mdx-block",
+  "badge",
+  "kbd",
+  "expr",
+];
+
+const BLOB_MARKDOWN_RE = /!\[[^\]]*\]\(\s*blob:/i;
+const BLOB_IMG_HTML_RE = /<img\b[^>]*\bsrc\s*=\s*["']?\s*blob:/i;
+const BLOB_LINK_RE = /\]\(\s*blob:/i;
+
+/** 拒绝将浏览器临时 blob: URL 写入 Markdown 源码 */
+export function assertSafeMarkdown(markdown: string): void {
+  if (
+    BLOB_MARKDOWN_RE.test(markdown) ||
+    BLOB_IMG_HTML_RE.test(markdown) ||
+    BLOB_LINK_RE.test(markdown)
+  ) {
+    throw new Error("不允许将临时 blob: 地址写入 Markdown 源码");
+  }
+}
 
 export const DEFAULT_MAX_CHARS = 40_000;
 export const MAX_ALLOWED_CHARS = 120_000;
@@ -77,6 +107,19 @@ export interface WebMcpDeps {
   readTextFile: (path: string) => Promise<{ path: string; name: string; content: string }>;
   historyList: (path: string) => Promise<HistorySnapMeta[]>;
   historyRead: (path: string, ts: number) => Promise<string>;
+  // 阶段 2：写门禁与内存态可撤销编辑工具
+  isComposing: () => boolean;
+  hasOpenModalDialog: () => boolean;
+  isMdxEnabled: () => boolean;
+  prepareDocument: () => boolean;
+  confirmDialog: (opts: ConfirmDialogOptions) => Promise<ConfirmChoice>;
+  backupHistorySnapshot: (docPath: string, content: string) => Promise<unknown>;
+  replaceSelection: (markdown: string) => { mode: "rich" | "source" };
+  insertMarkdown: (markdown: string, position: "cursor" | "end") => { mode: "rich" | "source" };
+  insertMermaidDiagram: (code: string) => { mode: "rich" | "source" };
+  insertMdxComponent: (component: MdxComponentId) => { mode: "rich" | "source" };
+  formatCnTypography: () => { count: number };
+  replaceDocumentContent: (markdown: string) => { mode: "rich" | "source" };
 }
 
 export interface WebMcpController {
@@ -259,6 +302,14 @@ function readOptionalString(input: Record<string, unknown>, key: string): string
   return val;
 }
 
+function readRequiredStringAllowWhitespace(input: Record<string, unknown>, key: string): string {
+  const val = input[key];
+  if (typeof val !== "string") {
+    throw new Error(`缺少必填字符串参数 ${key}`);
+  }
+  return val;
+}
+
 function readRequiredString(input: Record<string, unknown>, key: string): string {
   const val = input[key];
   if (typeof val !== "string" || !val.trim()) {
@@ -292,7 +343,49 @@ function sliceOptionsFromInput(input: Record<string, unknown>) {
   };
 }
 
+function assertCanMutateEditor(deps: WebMcpDeps): WebMcpActiveDocument {
+  if (deps.isComposing()) {
+    throw new Error("当前正在使用输入法组字，请完成后再执行编辑操作");
+  }
+  if (deps.hasOpenModalDialog()) {
+    throw new Error("当前有打开的弹窗，请先关闭后再执行编辑操作");
+  }
+  const active = deps.getActiveDocument();
+  if (!active) {
+    throw new Error("当前没有打开的活动文档");
+  }
+  if (active.largeFileMode) {
+    throw new Error("大文件只读保护模式暂不支持 AI 直接编辑，请先拆分文档");
+  }
+  if (!deps.prepareDocument()) {
+    throw new Error("当前编辑区尚未就绪（可能存在未提交的 HTML 块或预览异常）");
+  }
+  return active;
+}
+
+async function confirmWithUser(
+  client: ModelContextClient | undefined,
+  deps: WebMcpDeps,
+  opts: ConfirmDialogOptions,
+): Promise<boolean> {
+  const ask = async () => (await deps.confirmDialog(opts)) === "primary";
+  if (client && typeof client.requestUserInteraction === "function") {
+    return Boolean(await client.requestUserInteraction(ask));
+  }
+  return ask();
+}
+
 function buildTools(deps: WebMcpDeps): ModelContextTool[] {
+  let writeChain: Promise<unknown> = Promise.resolve();
+  const runExclusiveWrite = <T>(fn: () => Promise<T> | T): Promise<T> => {
+    const next = writeChain.then(fn, fn);
+    writeChain = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  };
+
   const resolveHistoryTargetPath = (rawPath?: string): string => {
     const ws = deps.getWorkspaceStatus();
     if (rawPath && rawPath.trim()) {
@@ -535,6 +628,161 @@ function buildTools(deps: WebMcpDeps): ModelContextTool[] {
           truncated: sliced.truncated,
         };
       },
+    },
+    {
+      name: "replace_selection",
+      description: "将当前选区替换为指定的 Markdown 内容（仅改编辑区内存态，可 Ctrl+Z 撤销）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          markdown: { type: "string", description: "用于替换当前选区的 Markdown 文本" },
+        },
+        required: ["markdown"],
+      },
+      annotations: { readOnlyHint: false },
+      execute: (input) =>
+        runExclusiveWrite(() => {
+          const markdown = readRequiredStringAllowWhitespace(input, "markdown");
+          assertSafeMarkdown(markdown);
+          assertCanMutateEditor(deps);
+          const result = deps.replaceSelection(markdown);
+          return { applied: true, mode: result.mode };
+        }),
+    },
+    {
+      name: "insert_markdown",
+      description: "在当前光标位置或文末插入 Markdown 片段（仅改编辑区内存态，可 Ctrl+Z 撤销）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          markdown: { type: "string", description: "要插入的 Markdown 内容" },
+          position: {
+            type: "string",
+            enum: ["cursor", "end"],
+            description: "插入位置：cursor（光标处，默认）或 end（文末）",
+          },
+        },
+        required: ["markdown"],
+      },
+      annotations: { readOnlyHint: false },
+      execute: (input) =>
+        runExclusiveWrite(() => {
+          const markdown = readRequiredStringAllowWhitespace(input, "markdown");
+          if (!markdown) throw new Error("插入内容不能为空");
+          assertSafeMarkdown(markdown);
+          const rawPos = readOptionalString(input, "position") ?? "cursor";
+          if (rawPos !== "cursor" && rawPos !== "end") {
+            throw new Error("参数 position 仅支持 cursor 或 end");
+          }
+          assertCanMutateEditor(deps);
+          const result = deps.insertMarkdown(markdown, rawPos);
+          return { applied: true, mode: result.mode, position: rawPos };
+        }),
+    },
+    {
+      name: "insert_mermaid_diagram",
+      description: "在当前文档中插入自定义 Mermaid 图表代码块（可 Ctrl+Z 撤销）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          code: { type: "string", description: "合法的 Mermaid 图表源码" },
+        },
+        required: ["code"],
+      },
+      annotations: { readOnlyHint: false },
+      execute: (input) =>
+        runExclusiveWrite(() => {
+          const code = readRequiredString(input, "code");
+          assertCanMutateEditor(deps);
+          const result = deps.insertMermaidDiagram(code);
+          return { applied: true, mode: result.mode };
+        }),
+    },
+    {
+      name: "insert_mdx_component",
+      description: "在当前文档中插入内置 MDX 组件（需在设置中开启 MDX 组件支持）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          component: {
+            type: "string",
+            enum: [...MDX_COMPONENT_IDS],
+            description: "要插入的内置 MDX 组件标识",
+          },
+        },
+        required: ["component"],
+      },
+      annotations: { readOnlyHint: false },
+      execute: (input) =>
+        runExclusiveWrite(() => {
+          if (!deps.isMdxEnabled()) {
+            throw new Error("当前已关闭 MDX 组件支持，请在「设置 → 写作与文件」中开启后重试");
+          }
+          const component = readRequiredString(input, "component").trim() as MdxComponentId;
+          if (!MDX_COMPONENT_IDS.includes(component)) {
+            throw new Error(`不支持的 MDX 组件类型：${component}`);
+          }
+          assertCanMutateEditor(deps);
+          const result = deps.insertMdxComponent(component);
+          return { applied: true, mode: result.mode, component };
+        }),
+    },
+    {
+      name: "format_cn_typography",
+      description: "一键整理当前文档的中文标点与中英文空格（支持 Ctrl+Z 一步撤销）。",
+      inputSchema: {
+        type: "object",
+        properties: {},
+      },
+      annotations: { readOnlyHint: false },
+      execute: () =>
+        runExclusiveWrite(() => {
+          assertCanMutateEditor(deps);
+          const result = deps.formatCnTypography();
+          return { applied: true, count: result.count };
+        }),
+    },
+    {
+      name: "replace_document_content",
+      description:
+        "整篇替换当前活动文档的编辑区内容（强制要求用户确认，替换前自动留存时光机备份，不会自动保存落盘）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          markdown: { type: "string", description: "替换后的完整 Markdown 正文" },
+          reason: { type: "string", description: "向用户展示的修改原因说明（可选）" },
+        },
+        required: ["markdown"],
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true },
+      execute: (input, client) =>
+        runExclusiveWrite(async () => {
+          const markdown = readRequiredStringAllowWhitespace(input, "markdown");
+          const reason = readOptionalString(input, "reason")?.trim();
+          assertSafeMarkdown(markdown);
+          const active = assertCanMutateEditor(deps);
+          const reasonLine = reason ? `\n\n说明：${reason}` : "";
+          const confirmed = await confirmWithUser(client, deps, {
+            title: "确认整篇替换文档内容",
+            message: `外部 AI 助手请求整篇替换「${active.title}」的编辑区内容。${reasonLine}\n\n仅修改编辑区（可按 Ctrl+Z 撤销），不会自动保存覆写文件。`,
+            primaryText: "确认替换",
+            cancelText: "取消",
+            danger: true,
+          });
+          if (!confirmed) {
+            return { applied: false, cancelled: true };
+          }
+          // 用户确认过程中状态可能发生变化，再次校验
+          const current = assertCanMutateEditor(deps);
+          if (current.id !== active.id) {
+            throw new Error("确认期间当前文档已切换，已取消替换");
+          }
+          if (current.path) {
+            await deps.backupHistorySnapshot(current.path, current.content);
+          }
+          const result = deps.replaceDocumentContent(markdown);
+          return { applied: true, mode: result.mode };
+        }),
     },
   ];
 }
