@@ -242,7 +242,18 @@ describe("WebDAV 云端工作区提供者", () => {
         password: "",
         readOnly: true,
       }),
-    ).rejects.toThrow("CORS");
+    ).rejects.toThrow(/CORS[\s\S]*反向代理/);
+
+    // 已知未开放浏览器 CORS 的公有网盘专属提示
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(
+      managerConnectWebDav({
+        url: "https://dav.jianguoyun.com/dav/",
+        username: "alice@example.com",
+        password: "app-password",
+        readOnly: false,
+      }),
+    ).rejects.toThrow(/未开放浏览器跨域（CORS）[\s\S]*打开本地文件夹/);
 
     // 最近工作区移除
     const recent = await listRecentWorkspaces();

@@ -282,6 +282,29 @@ function formatWebDavError(status: number): string {
   return `WebDAV 请求失败（${status}）`;
 }
 
+const KNOWN_NO_CORS_WEBDAV_HOSTS = new Set([
+  "dav.jianguoyun.com",
+  "app.koofr.net",
+  "webdav.yandex.com",
+  "webdav.yandex.ru",
+  "webdav.pcloud.com",
+  "ewebdav.pcloud.com",
+]);
+
+const KNOWN_NO_CORS_WEBDAV_SUFFIXES = [".teracloud.jp", ".infini-cloud.net"];
+
+function isKnownNoCorsWebDavHost(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return (
+      KNOWN_NO_CORS_WEBDAV_HOSTS.has(host) ||
+      KNOWN_NO_CORS_WEBDAV_SUFFIXES.some((suffix) => host.endsWith(suffix))
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function davRequest(
   config: Pick<WebDavWorkspaceConfig, "username" | "password">,
   url: string,
@@ -298,8 +321,13 @@ async function davRequest(
     return await fetch(url, { ...init, headers });
   } catch (err) {
     if (err instanceof TypeError) {
+      if (isKnownNoCorsWebDavHost(url)) {
+        throw new Error(
+          "该公有网盘官方 WebDAV 未开放浏览器跨域（CORS），无法从网页直接连接。请改用自建反代地址（如 Cloudflare Workers / AList / Nginx），或通过桌面客户端同步到本地后「打开本地文件夹」。",
+        );
+      }
       throw new Error(
-        "无法连接 WebDAV 服务器（请检查地址、网络或确认服务端已开启浏览器 CORS 跨域支持）",
+        "无法连接该 WebDAV 地址：服务端可能未开启浏览器跨域（CORS），或地址与网络不可达。若连接坚果云等公有网盘，需先配置反向代理转发，或改用 GitHub / Gitee 与本地文件夹。",
       );
     }
     throw err;

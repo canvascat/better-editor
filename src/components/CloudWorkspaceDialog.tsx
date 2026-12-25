@@ -40,7 +40,8 @@ const PROVIDERS: Array<{ id: CloudProviderId; label: string; title: string; subt
     id: "webdav",
     label: "WebDAV",
     title: "连接 WebDAV 服务",
-    subtitle: "兼容坚果云、Nextcloud、AList 等支持浏览器 CORS 的标准 WebDAV。",
+    subtitle:
+      "支持已开启跨域（CORS）的自建 WebDAV（如 AList、Nextcloud、DuFS、NAS 反代）；坚果云等公有网盘需经反代转发，或同步到本地后打开本地文件夹。",
   },
 ];
 
@@ -292,7 +293,7 @@ function CloudWorkspaceDialogBody() {
                   <SettingsRow
                     title="服务地址"
                     htmlFor="webdav-url-input"
-                    description="需允许当前站点浏览器 CORS 跨域"
+                    description="服务端需允许当前站点跨域访问（CORS）"
                   >
                     <Input
                       id="webdav-url-input"
@@ -319,7 +320,7 @@ function CloudWorkspaceDialogBody() {
                       autoComplete="off"
                       value={davLabel}
                       onChange={(e) => setDavLabel(e.target.value)}
-                      placeholder="如 坚果云笔记"
+                      placeholder="如 我的云端笔记"
                       className={ROW_INPUT_CLASS}
                     />
                   </SettingsRow>
@@ -467,18 +468,20 @@ function CloudWorkspaceDialogBody() {
                 </SettingsGroupCard>
               </>
             )}
-
-            {error && (
-              <p
-                id="gh-connect-error"
-                role="alert"
-                className="m-0 rounded-xl border border-[color-mix(in_srgb,var(--ui-danger)_35%,transparent)] bg-[color-mix(in_srgb,var(--ui-danger)_8%,transparent)] px-3.5 py-2.5 text-[12px] leading-snug text-[var(--ui-danger)]"
-              >
-                {error}
-              </p>
-            )}
           </div>
         </div>
+
+        {error && (
+          <div className="shrink-0 px-7 pb-3 max-sm:px-4">
+            <p
+              id="gh-connect-error"
+              role="alert"
+              className="m-0 rounded-xl border border-[color-mix(in_srgb,var(--ui-danger)_35%,transparent)] bg-[color-mix(in_srgb,var(--ui-danger)_8%,transparent)] px-3.5 py-2.5 text-[12px] leading-relaxed text-[var(--ui-danger)]"
+            >
+              {error}
+            </p>
+          </div>
+        )}
 
         {/* 底部固定操作栏 */}
         <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-[color-mix(in_srgb,var(--ui-border)_72%,transparent)] bg-[color-mix(in_srgb,var(--ui-panel)_35%,var(--ui-sheet))] px-7 py-3.5 max-sm:px-4">

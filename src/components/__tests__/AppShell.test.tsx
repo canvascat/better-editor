@@ -428,6 +428,10 @@ describe("App single-root shell", () => {
     expect(document.getElementById("webdav-pass-input")).not.toBeNull();
     expect(document.getElementById("webdav-readonly-toggle")).not.toBeNull();
     expect(document.getElementById("gh-repo-input")).toBeNull();
+    expect(dlg.textContent).toContain("需经反代转发");
+    expect(document.getElementById("webdav-label-input")?.getAttribute("placeholder")).not.toBe(
+      "如 坚果云笔记",
+    );
 
     flushReactUpdate(() => {
       setCloudWorkspaceOpen(false);
