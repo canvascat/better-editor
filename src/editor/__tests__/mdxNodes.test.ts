@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createBlueEditor } from "../createEditor";
 import { insertMdxComponent, insertMdxSource, type MdxComponentId } from "../mdxInsert";
@@ -513,5 +514,11 @@ describe("MDX 编辑器节点与组件区域", () => {
       else Reflect.deleteProperty(Element.prototype, "scrollIntoView");
       mdxMenu.remove();
     }
+  });
+
+  it("CSS 重置 Callout 与 Card 包裹区内嵌节点的 border-radius，避免背景出现圆角缺口", () => {
+    const css = readFileSync("src/styles/app.css", "utf8");
+    expect(css).toMatch(/\.ProseMirror\s+\.blue-mdx-callout-body\s*\{[^}]*border-radius:\s*0;/);
+    expect(css).toMatch(/\.ProseMirror\s+\.blue-mdx-card-body\s*\{[^}]*border-radius:\s*0;/);
   });
 });
