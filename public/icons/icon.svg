@@ -1,49 +1,106 @@
-<svg width="1024" height="1024" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <!-- 深靛墨陶瓷釉面底色 -->
+    <!-- 深靛陶瓷釉面底座（取自项目「深靛 Midnight」配色） -->
     <linearGradient id="bg" x1="36" y1="24" x2="476" y2="488" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1E315C"/>
-      <stop offset="50%" stop-color="#111A33"/>
-      <stop offset="100%" stop-color="#080D1A"/>
+      <stop offset="0%" stop-color="#1E335A"/>
+      <stop offset="52%" stop-color="#121E38"/>
+      <stop offset="100%" stop-color="#091122"/>
     </linearGradient>
     <!-- 左上冷冽皇家蓝空气光晕 -->
-    <radialGradient id="halo" cx="28%" cy="22%" r="70%">
-      <stop offset="0%" stop-color="#558EFF" stop-opacity="0.48"/>
-      <stop offset="58%" stop-color="#22428F" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#080D1A" stop-opacity="0"/>
+    <radialGradient id="halo" cx="24%" cy="20%" r="68%">
+      <stop offset="0%" stop-color="#4F8EFF" stop-opacity="0.46"/>
+      <stop offset="56%" stop-color="#1E4699" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#091122" stop-opacity="0"/>
     </radialGradient>
-    <!-- 右下微弱冰蓝反光 -->
-    <radialGradient id="rimGlow" cx="82%" cy="84%" r="55%">
-      <stop offset="0%" stop-color="#4A7FFF" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#080D1A" stop-opacity="0"/>
+    <!-- 右下冰青微光反光（呼应深靛主题强调色 #7DCFFF） -->
+    <radialGradient id="rimGlow" cx="82%" cy="84%" r="54%">
+      <stop offset="0%" stop-color="#7DCFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#091122" stop-opacity="0"/>
     </radialGradient>
     <!-- 外圈玻璃高光细描边 -->
     <linearGradient id="rim" x1="24" y1="24" x2="488" y2="488" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#C2DAFF" stop-opacity="0.48"/>
-      <stop offset="45%" stop-color="#6B9AFF" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#8FB8FF" stop-opacity="0.28"/>
+      <stop offset="0%" stop-color="#C6DEFF" stop-opacity="0.48"/>
+      <stop offset="48%" stop-color="#6194F5" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#7DCFFF" stop-opacity="0.28"/>
     </linearGradient>
-    <!-- 主羽左半高光宣白 -->
-    <linearGradient id="wingTop" x1="148" y1="112" x2="386" y2="270" gradientUnits="userSpaceOnUse">
+
+    <!-- 底层微倾半透明衬页 -->
+    <linearGradient id="backSheet" x1="118" y1="102" x2="362" y2="408" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C8E0FF" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#6A98E6" stop-opacity="0.20"/>
+    </linearGradient>
+    <!-- 前层瓷白主纸页（取自项目「青瓷 Porcelain」纸色） -->
+    <linearGradient id="sheet" x1="126" y1="102" x2="362" y2="408" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="70%" stop-color="#EEF4FF"/>
-      <stop offset="100%" stop-color="#D2E2FF"/>
+      <stop offset="58%" stop-color="#F4F8FD"/>
+      <stop offset="100%" stop-color="#E2ECF7"/>
     </linearGradient>
-    <!-- 主羽右半冷银切面（与左半形成立体折面） -->
-    <linearGradient id="wingBottom" x1="138" y1="398" x2="388" y2="118" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#9BBDFC"/>
-      <stop offset="55%" stop-color="#C9DCFF"/>
-      <stop offset="100%" stop-color="#E4EEFF"/>
+    <!-- 纸页顶部玻璃高光描边 -->
+    <linearGradient id="sheetRim" x1="122" y1="102" x2="362" y2="408" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#B9CEE6" stop-opacity="0.55"/>
     </linearGradient>
-    <!-- 羽轴钴蓝切线渐变 -->
-    <linearGradient id="quill" x1="134" y1="394" x2="306" y2="212" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#5CA0FF"/>
-      <stop offset="50%" stop-color="#2E58F5"/>
-      <stop offset="100%" stop-color="#1A39C4"/>
+
+    <!-- Markdown 标题条与正在书写的钴蓝强调色（#1954BC） -->
+    <linearGradient id="cobaltBar" x1="152" y1="146" x2="288" y2="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1954BC"/>
+      <stop offset="100%" stop-color="#3574F2"/>
     </linearGradient>
-    <!-- 立体柔和投影 -->
-    <filter id="drop" x="-16%" y="-16%" width="136%" height="140%">
-      <feDropShadow dx="0" dy="16" stdDeviation="15" flood-color="#020512" flood-opacity="0.58"/>
+    <linearGradient id="activeLine" x1="152" y1="316" x2="250" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#69AEFF"/>
+      <stop offset="45%" stop-color="#2B67EC"/>
+      <stop offset="100%" stop-color="#1954BC"/>
+    </linearGradient>
+
+    <!-- 双切面钢笔尖：左亮冰蓝 / 右深钴蓝 -->
+    <linearGradient id="nibLeft" x1="-34" y1="-116" x2="0" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EFF6FF"/>
+      <stop offset="52%" stop-color="#BDD7FF"/>
+      <stop offset="100%" stop-color="#78ABFF"/>
+    </linearGradient>
+    <linearGradient id="nibRight" x1="0" y1="0" x2="34" y2="-116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2A65E8"/>
+      <stop offset="52%" stop-color="#1954BC"/>
+      <stop offset="100%" stop-color="#10367F"/>
+    </linearGradient>
+    <!-- 冷银金属笔环 -->
+    <linearGradient id="collar" x1="-22" y1="-130" x2="22" y2="-130" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F6FAFF"/>
+      <stop offset="45%" stop-color="#C3D6F2"/>
+      <stop offset="100%" stop-color="#7E9FD0"/>
+    </linearGradient>
+    <!-- 深靛笔杆（略提亮并配高光棱边，保证深色底上剪影清晰） -->
+    <linearGradient id="barrel" x1="-22" y1="-170" x2="22" y2="-170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3E67B0"/>
+      <stop offset="42%" stop-color="#223D72"/>
+      <stop offset="100%" stop-color="#13254A"/>
+    </linearGradient>
+    <linearGradient id="barrelRim" x1="-21" y1="-195" x2="21" y2="-140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B6D6FF" stop-opacity="0.62"/>
+      <stop offset="60%" stop-color="#7AA9F2" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#7DCFFF" stop-opacity="0.34"/>
+    </linearGradient>
+
+    <!-- 兼容性良好的柔和投影滤镜（兼容 librsvg / Chromium / Safari） -->
+    <filter id="sheetShadow" x="-22%" y="-18%" width="144%" height="144%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+      <feOffset dx="0" dy="14" result="offsetBlur"/>
+      <feColorMatrix in="offsetBlur" type="matrix"
+        values="0 0 0 0 0.01  0 0 0 0 0.03  0 0 0 0 0.09  0 0 0 0.52 0" result="shadow"/>
+      <feMerge>
+        <feMergeNode in="shadow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="penShadow" x="-40%" y="-30%" width="180%" height="180%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="9"/>
+      <feOffset dx="4" dy="10" result="offsetBlur"/>
+      <feColorMatrix in="offsetBlur" type="matrix"
+        values="0 0 0 0 0.04  0 0 0 0 0.11  0 0 0 0 0.27  0 0 0 0.36 0" result="shadow"/>
+      <feMerge>
+        <feMergeNode in="shadow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
     </filter>
   </defs>
 
@@ -53,15 +110,50 @@
   <rect x="20" y="20" width="472" height="472" rx="114" fill="url(#rimGlow)"/>
   <rect x="22" y="22" width="468" height="468" rx="112" stroke="url(#rim)" stroke-width="3.5"/>
   <!-- 极克制内框呼吸细线 -->
-  <rect x="60" y="60" width="392" height="392" rx="78" stroke="#FFFFFF" stroke-opacity="0.065" stroke-width="2"/>
+  <rect x="58" y="58" width="396" height="396" rx="80" stroke="#FFFFFF" stroke-opacity="0.065" stroke-width="2"/>
 
-  <!-- 双切面丝滑贝塞尔雕塑羽锋（左右明暗自然分脊，无多余尖角） -->
-  <g filter="url(#drop)">
-    <!-- 右下冷银羽翼（平滑贝塞尔收尾） -->
-    <path d="M388 112 C384 218 328 318 240 368 C202 390 162 398 130 402 L388 112 Z" fill="url(#wingBottom)"/>
-    <!-- 左上宣白羽翼（高光受光面，自然灵动羽尖） -->
-    <path d="M388 112 C292 116 206 184 166 276 C148 318 136 364 130 402 L388 112 Z" fill="url(#wingTop)"/>
-    <!-- 中脊钴蓝流光笔轴（顺着羽锋斜切线精准收于笔尖） -->
-    <path d="M138 394 L296 218" stroke="url(#quill)" stroke-width="14" stroke-linecap="round"/>
+  <!-- 底层微倾半透明衬页（「开卷」书页层次） -->
+  <g transform="rotate(-7.5 236 274)">
+    <rect x="122" y="102" width="240" height="306" rx="28" fill="url(#backSheet)" stroke="#DCEBFF" stroke-opacity="0.26" stroke-width="1.5"/>
+  </g>
+
+  <!-- 前层瓷白主纸页 -->
+  <g filter="url(#sheetShadow)">
+    <rect x="122" y="102" width="240" height="306" rx="28" fill="url(#sheet)"/>
+    <rect x="123" y="103" width="238" height="304" rx="27" stroke="url(#sheetRim)" stroke-width="2"/>
+  </g>
+
+  <!-- 极简 Markdown 排版韵律 -->
+  <g>
+    <!-- H1 钴蓝标题条 -->
+    <rect x="152" y="148" width="132" height="20" rx="10" fill="url(#cobaltBar)"/>
+    <!-- 正文排线 -->
+    <rect x="152" y="196" width="174" height="12" rx="6" fill="#C9D8E7"/>
+    <rect x="152" y="226" width="160" height="12" rx="6" fill="#C9D8E7"/>
+    <rect x="152" y="256" width="134" height="12" rx="6" fill="#D4E1EE"/>
+    <rect x="152" y="286" width="106" height="12" rx="6" fill="#DCE7F3"/>
+    <!-- 正在书写的钴蓝高亮行，尾端衔接笔尖 -->
+    <rect x="152" y="316" width="94" height="14" rx="7" fill="url(#activeLine)"/>
+  </g>
+
+  <!-- 双切面雕塑钢笔尖（笔尖精准落在活跃行尾端） -->
+  <g filter="url(#penShadow)">
+    <g transform="translate(254 322) rotate(45)">
+      <!-- 钢笔左切面（高光受光面） -->
+      <path d="M0 0 C-12 -24 -29 -54 -34 -80 C-36 -96 -28 -111 -20 -122 L0 -122 Z" fill="url(#nibLeft)"/>
+      <!-- 钢笔右切面（钴蓝背光面） -->
+      <path d="M0 0 C12 -24 29 -54 34 -80 C36 -96 28 -111 20 -122 L0 -122 Z" fill="url(#nibRight)"/>
+      <!-- 精细笔缝与呼吸孔 -->
+      <path d="M0 -3 L0 -64" stroke="#0C1B38" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="0" cy="-64" r="7" fill="#0C1B38"/>
+      <circle cx="-1.5" cy="-65.5" r="2.2" fill="#7DCFFF" fill-opacity="0.45"/>
+      <!-- 冷银金属笔环 -->
+      <rect x="-22" y="-138" width="44" height="17" rx="4" fill="url(#collar)"/>
+      <line x1="-21" y1="-122" x2="21" y2="-122" stroke="#183263" stroke-opacity="0.28" stroke-width="1.5"/>
+      <!-- 深靛笔杆（微探出纸页右边） -->
+      <path d="M-20 -138 L-21 -190 C-21 -204 21 -204 21 -190 L20 -138 Z" fill="url(#barrel)" stroke="url(#barrelRim)" stroke-width="1.5"/>
+      <!-- 笔杆左侧微弱高光棱线 -->
+      <path d="M-11 -144 L-11 -188" stroke="#CFE3FF" stroke-opacity="0.46" stroke-width="3" stroke-linecap="round"/>
+    </g>
   </g>
 </svg>
