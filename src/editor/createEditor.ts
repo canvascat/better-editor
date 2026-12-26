@@ -103,7 +103,7 @@ export interface EditorHostOptions {
   getDocPath: () => string | null;
   isMdx?: () => boolean;
   getTabId?: () => string;
-  getAssetOptions?: () => Pick<AppSettings, "assetDirMode" | "assetDirName">;
+  getAssetOptions?: () => Pick<AppSettings, "assetDirMode" | "assetDirName" | "imageHost">;
   onSharedAsset?: (docPath: string) => void;
   canInsertImage?: () => boolean;
   isTypewriter: () => boolean;
@@ -327,9 +327,35 @@ export function createBlueEditor(opts: EditorHostOptions) {
       if (!f.type.startsWith("image/")) continue;
       const { name, bytes } = await compressImageIfNeeded(f);
       checkTarget();
+      const mime = name.endsWith(".webp") ? "image/webp" : f.type || "image/png";
       let src: string;
-      if (docPath) {
-        const raw = await bridge.saveAsset(docPath, name, bytes, asset);
+      if (asset.assetDirMode === "image-host") {
+        try {
+          const uploaded = await bridge.uploadImageToHost(name, bytes, mime, asset.imageHost);
+          src = uploaded.url;
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err);
+          const canFallback =
+            asset.imageHost?.fallbackToLocal !== false &&
+            Boolean(docPath) &&
+            !bridge.isStandaloneFilePath(docPath) &&
+            !bridge.isWorkspaceReadOnly();
+          if (!canFallback || !docPath) throw err;
+          const raw = await bridge.saveAsset(docPath, name, bytes, {
+            assetDirMode: "per-doc",
+            assetDirName: asset.assetDirName,
+          });
+          src = raw
+            .split("/")
+            .map((part) => encodeURIComponent(part).replace(/\(/g, "%28").replace(/\)/g, "%29"))
+            .join("/");
+          opts.onToast(`图床上传失败（${reason}），已自动改存到本地目录`);
+        }
+      } else if (docPath) {
+        const raw = await bridge.saveAsset(docPath, name, bytes, {
+          assetDirMode: asset.assetDirMode,
+          assetDirName: asset.assetDirName,
+        });
         if (asset.assetDirMode === "shared") opts.onSharedAsset?.(docPath);
         src = raw
           .split("/")
@@ -337,9 +363,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
           .join("/");
       } else {
         // 未保存文档先转为 data URL，保存后可继续使用
-        const blob = new Blob([bytes as unknown as BlobPart], {
-          type: name.endsWith(".webp") ? "image/webp" : f.type,
-        });
+        const blob = new Blob([bytes as unknown as BlobPart], { type: mime });
         src = await new Promise<string>((res, reject) => {
           const reader = new FileReader();
           reader.onerror = reader.onabort = () => reject(new Error("无法读取图片，请重试"));

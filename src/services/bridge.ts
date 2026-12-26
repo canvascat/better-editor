@@ -5,8 +5,21 @@ import type { SkinId, ThemeMode } from "../styles/skins";
 import { fileUrlToLocalPath, resolveLocalPath } from "../ui/paths";
 import { checkedFile, outputBytes } from "../ui/largeFile";
 import type { LastSession } from "../ui/session";
+import * as imageHost from "./imageHost";
 import * as webFs from "./webFs";
 import * as workspaceManager from "./workspaceManager";
+
+export {
+  DEFAULT_IMAGE_HOST_SETTINGS,
+  isImageHostConfigured,
+  normalizeImageHostSettings,
+  type GitHubImageHostConfig,
+  type ImageHostKind,
+  type ImageHostSettings,
+  type ImageHostTestResult,
+  type ImageUploadResult,
+  type S3ImageHostConfig,
+} from "./imageHost";
 
 export type {
   ActiveWorkspace,
@@ -98,8 +111,9 @@ export interface AppSettings {
   cloudAutoSaveIntervalSec?: number;
   /** 用户自定义快捷键覆盖表（actionId -> 规范化组合键；空字符串表示已解绑） */
   customShortcuts?: Record<string, string>;
-  assetDirMode?: "per-doc" | "shared";
+  assetDirMode?: "per-doc" | "shared" | "image-host";
   assetDirName?: string;
+  imageHost?: imageHost.ImageHostSettings;
   showReadingTime?: boolean;
   softLineBreaks?: boolean;
   /** 是否启用 MDX 组件渲染与快捷插入（默认 true） */
@@ -414,9 +428,24 @@ export const bridge = {
     docPath: string,
     fileName: string,
     bytes: Uint8Array,
-    opts: Pick<AppSettings, "assetDirMode" | "assetDirName"> = {},
+    opts: { assetDirMode?: "per-doc" | "shared"; assetDirName?: string } = {},
   ): Promise<string> {
     return workspaceManager.saveAsset(docPath, fileName, bytes, opts);
+  },
+
+  async uploadImageToHost(
+    fileName: string,
+    bytes: Uint8Array,
+    mime: string,
+    settings?: imageHost.ImageHostSettings,
+  ): Promise<imageHost.ImageUploadResult> {
+    return imageHost.uploadImageToHost(settings, { fileName, bytes, mime });
+  },
+
+  async testImageHostConnection(
+    settings?: imageHost.ImageHostSettings,
+  ): Promise<imageHost.ImageHostTestResult> {
+    return imageHost.testImageHostConnection(settings);
   },
 
   async readImageBase64(path: string): Promise<{ mime: string; base64: string }> {
