@@ -1332,7 +1332,11 @@ function SettingsDialogBody({
                 <SettingsRow
                   title="插入图片时直传图床"
                   titleId="set-image-host-enabled-label"
-                  description="开启后，粘贴或拖入图片将直接上传到下方图床并插入外链；关闭则改回本地目录保存。"
+                  description={
+                    imageHostReady
+                      ? "开启后，粘贴或拖入图片将直接上传到下方图床并插入外链；关闭则改回本地目录保存。"
+                      : "请先在下方填写并保存图床配置，完成后即可开启。"
+                  }
                 >
                   <Switch
                     id="set-image-host-enabled"
