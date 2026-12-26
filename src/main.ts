@@ -1,160 +1,33 @@
-// Blue Editor 主控入口：标签页、文件读写、排版与各 UI 模块总装
+// Blue Editor 主控入口：总装各控制器与 UI 模块并执行启动流程
 
 import "katex/dist/katex.min.css";
 import "./styles/themes.css";
 import "./styles/shadcn.css";
-import { APP_NAME } from "./appInfo";
 import "./styles/app.css";
 
-import {
-  checkedFile,
-  errorCode,
-  errorText,
-  isLargeDocument,
-  singleSourceTip,
-  utf8Bytes,
-} from "./ui/largeFile";
-import type { Node as PMNode } from "@tiptap/pm/model";
-import { createBlueEditor } from "./editor/createEditor";
-import { refreshLineBreakDisplay } from "./editor/extensions";
-import { bridge, isMac, wasSettingsLoadFailed } from "./services/bridge";
-import { initPwaUpdater } from "./services/updater";
-import {
-  applyComplexityChoice,
-  createDocLoadingController,
-  isHeavyRichMount,
-  tabComplexity,
-} from "./app/docLoading";
+import { bindAppEvents } from "./app/bindAppEvents";
 import { createDocLinksController } from "./app/docLinks";
+import { createDocLoadingController } from "./app/docLoading";
 import { createOutlineDockController } from "./app/outlineDockController";
 import { createSaveController } from "./app/saveController";
-import { createSplitModeController, PASTE_TIP } from "./app/splitModeController";
+import { createSplitModeController } from "./app/splitModeController";
 import { createStageLayoutController } from "./app/stageLayout";
 import { createStartupRestoreController } from "./app/startupRestore";
+import { createTabController, lineStarts } from "./app/tabController";
 import { applyPlatformClasses, createTypographyController } from "./app/typographyPrefs";
 import { mountWebMcpBridge } from "./app/webMcpBridge";
 import { createWindowSyncController } from "./app/windowSync";
-import {
-  DEFAULT_SIDEBAR_WIDTH,
-  normalizeOutlineDock,
-  normalizeSidebarPane,
-} from "./ui/sidebarState";
-import { editorJsonToMarkdown, matchSourceBlocks } from "./services/markdown";
-import { isMdxPath } from "./utils/docExt";
-import { createSplitScroll } from "./ui/splitScroll";
-import { checkDiagramDate } from "./services/mermaidTheme";
-import { createImmersivePeek, type PeekTarget } from "./ui/immersivePeek";
-import { getEffectiveShortcut, matchesActionShortcut } from "./ui/shortcuts";
-import { markSourceChanged } from "./ui/sourceMirror";
-import { applyCnTypographyToEditor } from "./services/typography";
 import { setAppShellHandlers } from "./components/appShellHandlers";
 import { mountApp, unmountApp } from "./components/mountApp";
-import { ensureAppDialogsMounted } from "./components/mountAppDialogs";
-import { flushReactUpdate } from "./ui/reactMount";
-import { showConfirmDialog, showInputDialog } from "./ui/dialogs";
-import { $ } from "./ui/dom";
-import {
-  bindExternalChangeBanner,
-  handleExternalPrimaryAction,
-  ignoreExternalChange,
-  initExternalSync,
-  invalidateExternalReload,
-  isExternalProbePending,
-  onDesktopFileEvent,
-  probeTabOnActivate,
-  refreshExternalBanner,
-  refreshReferencedWatches,
-  releaseWatch,
-  retainWatch,
-  setExternalBannerReactMode,
-  showExternalConflictDiff,
-  type ExternalSyncDeps,
-} from "./ui/externalSync";
-import {
-  bindFileTreeEvents,
-  clearPendingWorkspace,
-  closeWorkspaceDir,
-  deleteTreeItem,
-  disposeFileTree,
-  getSelectedTree,
-  getWorkspaceDir,
-  hasWorkspaceDir,
-  requestSilentTreeRefresh,
-  highlightCurrentInTree,
-  initFileTree,
-  invalidateAssetParent,
-  openPendingWorkspaceRestoreDialog,
-  refreshFileTree,
-  setWorkspaceDir,
-  startInlineTreeRename,
-  type FileTreeDeps,
-} from "./ui/fileTree";
-import {
-  bindFindAndCmdEvents,
-  initFindAndCmd,
-  isFindBarFocused,
-  revealSearchHit,
-  openCmdPalette,
-  openFindBar,
-  resetFindHits,
-  selectSourceRange,
-  type FindCmdDeps,
-} from "./ui/findAndCmd";
-import { clearJumpFlash } from "./ui/jumpFlash";
-import { bindHelpDialogEvents, initHelpDialog, openHelpDialog } from "./ui/helpDialog";
-import {
-  bindHistoryDialogEvents,
-  initHistoryDialog,
-  invalidateHistoryDialog,
-  openHistoryDialog,
-} from "./ui/historyDialog";
-import {
-  bindPublishDialogEvents,
-  initPublishDialog,
-  invalidatePublish,
-  openPublishDialog,
-  printCurrentDocument,
-} from "./ui/publishDialog";
-import {
-  applyShowReadingTime,
-  bindSettingsDialogEvents,
-  initSettingsDialog,
-  openSettingsDialog,
-  setCachedAppVersion,
-  syncSoftLineBreaksControls,
-  type SettingsDialogDeps,
-} from "./ui/settingsDialog";
-import {
-  applyShowPublishButton,
-  applySkin,
-  bindCustomCssControls,
-  bindSkinControls,
-  bootstrapAppearance,
-  initSkinEngine,
-  resetCustomAppearance,
-  sampleWindowChrome,
-  setThemeMode,
-  toggleLightDarkSkin,
-  type SkinEngineDeps,
-} from "./ui/skinEngine";
-import {
-  checkUpdatesSilently,
-  fmtVer,
-  handlePwaUpdateEvent,
-  initUpdateDialog,
-  openUpdateDialog,
-} from "./ui/updateDialog";
-import { initNativeFileDrop } from "./ui/nativeFileDrop";
-import { initLaunchQueue } from "./ui/launchQueue";
-import { presentToast } from "./ui/projectShare";
-import { isSamePath } from "./ui/paths";
-import { deferToDialog, sourcePlainText, syncTabSnapshot } from "./ui/tabSafety";
-import { WELCOME_MDX, WELCOME_MDX_TITLE } from "./ui/welcome";
+import { createBlueEditor } from "./editor/createEditor";
+import { refreshLineBreakDisplay } from "./editor/extensions";
+import { bridge, isMac, wasSettingsLoadFailed } from "./services/bridge";
+import { matchSourceBlocks } from "./services/markdown";
+import { initPwaUpdater } from "./services/updater";
 import {
   DEFAULT_EDITOR_FONT_SIZE,
   DEFAULT_EDITOR_LINE_HEIGHT,
   DEFAULT_EDITOR_WIDTH,
-  appendTabRecord,
   formatFontSizeLabel,
   getActiveTab,
   getActiveTabId,
@@ -166,44 +39,105 @@ import {
   notifyTabsChanged,
   patchSettings,
   removeTabById,
-  setActiveTabId,
-  setCloudWorkspaceOpen,
-  setClosingTab,
   setSessionOwner,
-  setRecentWorkspaces,
   settingsStore,
   tabsStore,
-  workspaceStore,
-  type AppendTabOptions,
   type DocTab,
 } from "./store";
+import { showConfirmDialog, showInputDialog } from "./ui/dialogs";
+import { $ } from "./ui/dom";
+import {
+  handleExternalPrimaryAction,
+  ignoreExternalChange,
+  initExternalSync,
+  onDesktopFileEvent,
+  refreshExternalBanner,
+  refreshReferencedWatches,
+  releaseWatch,
+  retainWatch,
+  setExternalBannerReactMode,
+  showExternalConflictDiff,
+  type ExternalSyncDeps,
+} from "./ui/externalSync";
+import {
+  disposeFileTree,
+  getWorkspaceDir,
+  hasWorkspaceDir,
+  initFileTree,
+  invalidateAssetParent,
+  openPendingWorkspaceRestoreDialog,
+  refreshFileTree,
+  requestSilentTreeRefresh,
+  setWorkspaceDir,
+  type FileTreeDeps,
+} from "./ui/fileTree";
+import {
+  initFindAndCmd,
+  openCmdPalette,
+  openFindBar,
+  resetFindHits,
+  revealSearchHit,
+  selectSourceRange,
+  type FindCmdDeps,
+} from "./ui/findAndCmd";
+import { initHelpDialog, openHelpDialog } from "./ui/helpDialog";
+import { initHistoryDialog, openHistoryDialog } from "./ui/historyDialog";
+import { createImmersivePeek, type PeekTarget } from "./ui/immersivePeek";
+import { clearJumpFlash } from "./ui/jumpFlash";
+import { errorText, isLargeDocument } from "./ui/largeFile";
+import { initLaunchQueue } from "./ui/launchQueue";
+import { initNativeFileDrop } from "./ui/nativeFileDrop";
+import { presentToast } from "./ui/projectShare";
+import { initPublishDialog, invalidatePublish, openPublishDialog } from "./ui/publishDialog";
 import { createSessionSaver, normalizeSession, restoreSetting } from "./ui/session";
+import {
+  applyShowReadingTime,
+  initSettingsDialog,
+  openSettingsDialog,
+  setCachedAppVersion,
+  syncSoftLineBreaksControls,
+  type SettingsDialogDeps,
+} from "./ui/settingsDialog";
+import { matchesActionShortcut } from "./ui/shortcuts";
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  normalizeOutlineDock,
+  normalizeSidebarPane,
+} from "./ui/sidebarState";
+import {
+  applyShowPublishButton,
+  applySkin,
+  bootstrapAppearance,
+  initSkinEngine,
+  sampleWindowChrome,
+  setThemeMode,
+  toggleLightDarkSkin,
+  type SkinEngineDeps,
+} from "./ui/skinEngine";
+import { createSplitScroll } from "./ui/splitScroll";
+import { sourcePlainText } from "./ui/tabSafety";
+import {
+  checkUpdatesSilently,
+  fmtVer,
+  handlePwaUpdateEvent,
+  initUpdateDialog,
+  openUpdateDialog,
+} from "./ui/updateDialog";
+import { WELCOME_MDX, WELCOME_MDX_TITLE } from "./ui/welcome";
+import { isMdxPath } from "./utils/docExt";
 
-// ---------- 全局状态 ----------
+// ---------- 共享状态 ----------
 let settingWrite = Promise.resolve();
 let settingRevision = 0;
 let composing = false;
+let pendingLineBreakRefresh = false;
+
 const isLargeFile = () => !!getActiveTab()?.largeFileMode;
 const usesSource = (tab = getActiveTab()) =>
   !!tab?.largeFileMode || getViewState().sourceMode || tab?.viewMode === "source";
 const usesSplit = (tab = getActiveTab()) =>
   !!tab && !tab.largeFileMode && !tab.deferSplitPreview && getViewState().splitOpen;
-/** 每次激活意图的单调递增编号；新激活/新建/关闭或打开文档都会递增，作废尚未落地的旧等待任务 */
-let activationSeq = 0;
-let loadEpoch = 0;
-/** 最近一次成功挂载到编辑器的标签：自动冲突对比只对已挂载的活动页弹出 */
-let mountedTab: DocTab | null = null;
-const cache = new Map<
-  string,
-  {
-    doc: PMNode;
-    markdown: string;
-    path: string | null;
-    fingerprint: string | null;
-    soft: boolean;
-    revision: number;
-  }
->();
+
 const sessionSaver = createSessionSaver(async (session) => {
   const { bootReady, isSessionOwner, settings } = settingsStore.getState();
   if (!bootReady || !isSessionOwner || settings.restoreSession !== true) return false;
@@ -250,12 +184,12 @@ async function flushSessionSave(): Promise<void> {
   await sessionSaver.flush();
 }
 
-function showToast(msg: string): void {
-  presentToast($("toast"), msg);
-}
-
 function queueSettingWrite(task: () => Promise<void>): void {
   settingWrite = settingWrite.then(task);
+}
+
+function showToast(msg: string): void {
+  presentToast($("toast"), msg);
 }
 
 const {
@@ -268,25 +202,16 @@ const {
 
 // ---------- 挂载单一 React 根组件并初始化编辑器 ----------
 mountApp();
+
+const panes = $("panes");
+const richScroll = $("wysiwyg-scroll");
+const primarySource = $<HTMLTextAreaElement>("source-editor");
+const splitSource = $<HTMLTextAreaElement>("split-source");
+const peekHost = $("immersive-peek-host");
+const peekTrigger = $("btn-peek-chapter");
+
 function getSoftLineBreaks(): boolean {
   return getSettings().softLineBreaks !== false;
-}
-let pendingLineBreakRefresh = false;
-function applyLineBreakDisplay(): void {
-  const on = getSoftLineBreaks();
-  syncSoftLineBreaksControls(on);
-  pendingLineBreakRefresh = isComposing();
-  if (pendingLineBreakRefresh || isLargeFile()) return;
-  if (getActiveTabId() && (!prepareDocument() || isLargeFile())) return;
-  refreshLineBreakDisplay(blueEd.editor, on);
-  if (usesSplit() && usesSource()) syncSplitPane();
-}
-function setSoftLineBreaks(on: boolean): void {
-  if (on === getSoftLineBreaks()) return;
-  cache.clear();
-  patchSettings({ softLineBreaks: on });
-  applyLineBreakDisplay();
-  void bridge.settingsSet({ softLineBreaks: on }).catch(() => showToast("没能保存设置，请重试"));
 }
 
 function isMdxEnabled(): boolean {
@@ -295,62 +220,6 @@ function isMdxEnabled(): boolean {
 
 function isTabMdx(tab = getActiveTab()): boolean {
   return isMdxEnabled() && isMdxPath(tab?.path || tab?.title);
-}
-
-function handleDocModeChanged(tab: DocTab, oldPath: string | null, newPath: string): void {
-  if (!isMdxEnabled() || isMdxPath(oldPath) === isMdxPath(newPath)) return;
-  cache.delete(tab.id);
-  tab.currentDoc = undefined;
-  tab.editorLoadedDoc = undefined;
-  tab.savedDoc = undefined;
-  if (getActiveTab() === tab && !tab.largeFileMode && !usesSource(tab) && !isComposing()) {
-    loadRichText(tab.content, richScroll.scrollTop);
-    syncSplitPane();
-  }
-}
-
-function setEnableMdx(on: boolean): void {
-  if (on === isMdxEnabled()) return;
-  const active = getActiveTab();
-  if (
-    active &&
-    isMdxPath(active.path || active.title) &&
-    !active.largeFileMode &&
-    !usesSource(active)
-  ) {
-    if (!prepareDocument()) return;
-    active.content = getCurrentMarkdown();
-  }
-  cache.clear();
-  patchSettings({ enableMdx: on });
-  for (const tab of getTabs()) {
-    if (isMdxPath(tab.path || tab.title)) {
-      tab.currentDoc = undefined;
-      tab.editorLoadedDoc = undefined;
-      tab.savedDoc = undefined;
-    }
-  }
-  if (active && isMdxPath(active.path || active.title)) {
-    if (!active.largeFileMode && !usesSource(active) && !isComposing()) {
-      loadRichText(active.content, richScroll.scrollTop);
-    }
-    syncSplitPane();
-  }
-  invalidatePublish();
-  void bridge.settingsSet({ enableMdx: on }).catch(() => showToast("没能保存设置，请重试"));
-}
-
-function openMdxExampleTab(): void {
-  if (!isMdxEnabled()) {
-    setEnableMdx(true);
-    showToast("已启用 MDX 组件支持，正在打开示例文档");
-  }
-  const existing = getTabs().find((t) => !t.path && t.title === WELCOME_MDX_TITLE);
-  if (existing) {
-    void activateTabInteractive(existing.id);
-    return;
-  }
-  createTab({ title: WELCOME_MDX_TITLE, content: WELCOME_MDX });
 }
 
 const blueEd = createBlueEditor({
@@ -366,15 +235,15 @@ const blueEd = createBlueEditor({
   onLargePaste: (text) => handleLargePaste(text),
   onLargeCandidate(markdown, before) {
     if (!isLargeDocument(markdown)) return false;
-    const tab = getActiveTab(),
-      revision = tab?.editRevision,
-      epoch = loadEpoch;
+    const tab = getActiveTab();
+    const revision = tab?.editRevision;
+    const epoch = getLoadEpoch();
     queueMicrotask(() => {
       if (
         !tab ||
         tab !== getActiveTab() ||
         tab.editRevision !== revision ||
-        epoch !== loadEpoch ||
+        epoch !== getLoadEpoch() ||
         usesSource() ||
         before !== blueEd.editor.state.doc ||
         isComposing() ||
@@ -417,74 +286,13 @@ const splitScroll = createSplitScroll(
   ["wysiwyg-scroll", "source-editor", "split-source", "split-preview"].map((id) => $(id)),
   blueEd.cancelScroll,
 );
+
 // 同时清除两侧的大纲跳转高亮：DOM 侧（分屏预览标题 / 源码色带）与所见即所得编辑器内的临时装饰
 function clearJumpHighlights(): void {
   clearJumpFlash();
   blueEd.clearJumpFlash();
 }
-let original: { doc: typeof blueEd.editor.state.doc; markdown: string } | undefined;
 
-function recordLoadedSource(markdown: string) {
-  const doc = blueEd.editor.state.doc;
-  original = { doc, markdown };
-  const tab = getActiveTab();
-  if (!tab) return;
-  tab.editorLoadedDoc = doc;
-  tab.editorLoadedSource = markdown;
-  if (markdown === tab.savedContent) tab.savedDoc = doc;
-}
-
-function loadRichText(markdown: string, scrollTop = 0, cached?: PMNode) {
-  clearJumpHighlights();
-  const ms = blueEd.setMarkdown(markdown, scrollTop, cached);
-  loadEpoch++;
-  recordLoadedSource(markdown);
-  return ms;
-}
-
-// 撤销整篇替换时，编辑器会重建根节点，但会复用原有的段落。
-let restoredSources = new WeakMap<typeof blueEd.editor.state.doc, NonNullable<typeof original>>();
-function rememberSource(markdown: string): void {
-  const doc = blueEd.editor.state.doc;
-  if (doc.firstChild) restoredSources.set(doc.firstChild, { doc, markdown });
-}
-const panes = $("panes");
-const richScroll = $("wysiwyg-scroll");
-const primarySource = $<HTMLTextAreaElement>("source-editor");
-const splitSource = $<HTMLTextAreaElement>("split-source");
-const peekHost = $("immersive-peek-host");
-const peekTrigger = $("btn-peek-chapter");
-let lastSource: HTMLTextAreaElement | null = null;
-function currentSource() {
-  return usesSource()
-    ? primarySource
-    : usesSplit() && lastSource === splitSource
-      ? splitSource
-      : null;
-}
-/**
- * 取当前应该读取选区的源码框：
- * - 纯源码 / 左源码右预览：主源码框；
- * - 左富文本右源码：焦点在右源码框，或右源码框仍留有选区时取右源码框；
- * - 其余情况（包括左富文本正在编辑/选中）交给左侧富文本选区，避免分屏时读错另一侧。
- */
-function selectionSource(): HTMLTextAreaElement | null {
-  if (usesSource()) return primarySource;
-  if (!usesSplit()) return null;
-  if (document.activeElement === splitSource) return splitSource;
-  const src = currentSource();
-  return src === splitSource && src.selectionStart !== src.selectionEnd ? src : null;
-}
-function capturePlace() {
-  const src = currentSource();
-  const { doc, selection } = blueEd.editor.state;
-  return { id: getActiveTabId(), doc, selection, src, start: src?.selectionStart ?? 0 };
-}
-function lineStarts(text: string) {
-  const starts = [0];
-  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) starts.push(i + 1);
-  return starts;
-}
 // 无标题时按段落查找。源码切回后按原行号匹配，重复的段落按出现顺序找。
 function resolvePeekIndex(targets: PeekTarget[]) {
   const src = currentSource();
@@ -496,14 +304,15 @@ function resolvePeekIndex(targets: PeekTarget[]) {
     return current;
   }
   const { doc, selection } = blueEd.editor.state;
+  const original = getOriginal();
   if (targets.some((t) => t.headingPos == null)) {
     const lines =
       original?.doc === doc
         ? matchSourceBlocks(original.markdown, blueEd.editor.getJSON(), isTabMdx())
         : richSnapshot().blockLines;
     const byLine = new Map(lines.map((b) => [b.line, b.index]));
-    const positions: number[] = [],
-      candidates: number[] = [];
+    const positions: number[] = [];
+    const candidates: number[] = [];
     doc.forEach((node, pos, index) => {
       positions.push(pos);
       if (node.type.name === targets[0].kind && node.textContent.trim()) candidates.push(index);
@@ -515,6 +324,7 @@ function resolvePeekIndex(targets: PeekTarget[]) {
     if (t.headingPos != null && t.headingPos <= selection.head) current = t.index;
   return current;
 }
+
 function jumpPeek(target: PeekTarget) {
   const src = currentSource();
   if (target.kind !== "heading") {
@@ -535,15 +345,17 @@ function jumpPeek(target: PeekTarget) {
   const pos = lineStarts(src.value)[target.sourceLine] ?? src.value.length;
   jumpToHeadingPos(pos, "md");
 }
+
 const immersivePeek = createImmersivePeek({
   container: peekHost,
   trigger: peekTrigger,
-  getMarkdown: getCurrentMarkdown,
+  getMarkdown: () => getCurrentMarkdown(),
   getHeadings: () => (currentSource() ? [] : blueEd.getHeadings()),
   getCurrentTargetIndex: resolvePeekIndex,
   onJump: jumpPeek,
   matchesToggle: (e) => matchesActionShortcut(e, "toggleOutline", getSettings().customShortcuts),
 });
+
 const togglePeek = () => {
   if (!isLargeFile() && !composing && !blueEd.editor.view.composing) {
     // 分屏预览还没跟上最新编辑时，打开大纲前先同步刷新，避免按旧行号点亮错误标题
@@ -551,6 +363,100 @@ const togglePeek = () => {
     immersivePeek.toggleQuickMenu();
   }
 };
+
+// ---------- 组装各应用控制器 ----------
+const {
+  getActivationSeq,
+  bumpActivationSeq,
+  getLoadEpoch,
+  getMountedTab,
+  getOriginal,
+  setOriginal,
+  getRestoredSources,
+  setLastSource,
+  cacheDelete,
+  cacheClear,
+  recordLoadedSource,
+  loadRichText,
+  rememberSource,
+  currentSource,
+  selectionSource,
+  capturePlace,
+  getCurrentMarkdown,
+  hasDecodingErrors,
+  hasPendingHtml,
+  commitHtml,
+  isComposing,
+  prepareDocument,
+  committedMarkdown,
+  draftMarkdown,
+  syncActiveTabContent,
+  renderTabBar,
+  forgetTree,
+  releaseTab,
+  clearView,
+  writeSource,
+  displayMode,
+  isolateEditorDuringSwitch,
+  showActiveTab,
+  activateTabInteractive,
+  activateTab,
+  appendTab,
+  createTab,
+  watchClose,
+  saveBeforeClose,
+  confirmClose,
+  closeTab,
+  openFileByPath,
+  runCnTypography,
+  copySelectionAsMarkdown,
+  refreshRecentWorkspaces,
+  openWorkspaceFolder,
+  closeCurrentFolder,
+  pickAndOpenFolder,
+  openCloudWorkspaceDialog,
+  openRecentWorkspaceById,
+  removeRecentWorkspaceById,
+} = createTabController({
+  blueEd,
+  richScroll,
+  primarySource,
+  splitSource,
+  usesSource,
+  usesSplit,
+  isLargeFile,
+  isRawComposing: () => composing,
+  getSoftLineBreaks,
+  clearJumpHighlights,
+  clearMetaTimer: () => clearMetaTimer(),
+  resetSplit: () => resetSplit(),
+  flushSplit: () => flushSplit(),
+  syncSplitPane: (md) => syncSplitPane(md),
+  updateSplitControls: () => updateSplitControls(),
+  getPendingSplit: () => getPendingSplit(),
+  isRightOnly: () => isRightOnly(),
+  richSnapshot: () => richSnapshot(),
+  enterLarge: (tab, text, src, sizeHint) => enterLarge(tab, text, src, sizeHint),
+  reconcileEdit: (tab, fromSource) => reconcileEdit(tab, fromSource),
+  stopAuto: (tab) => stopAuto(tab),
+  triggerAuto: (tab) => triggerAuto(tab),
+  scheduleAuto: (tab) => scheduleAuto(tab),
+  canAutoSave: (tab) => canAutoSave(tab),
+  enqueueSave: (tab, trigger) => enqueueSave(tab, trigger),
+  finishSnapshot: (tab) => finishSnapshot(tab),
+  clearTabDraft: (tab) => clearTabDraft(tab),
+  refreshWordsAndOutline: () => refreshWordsAndOutline(),
+  queueLayoutRefresh: () => queueLayoutRefresh(),
+  withDocLoadingDelay,
+  holdDocLoading,
+  waitForNextPaint,
+  needsComplexPrompt,
+  chooseComplexityOnce,
+  onSessionChange,
+  toggleSidebar: (force, persist) => toggleSidebar(force, persist),
+  switchSidebarPane: (pane, opts) => switchSidebarPane(pane, opts),
+  showToast,
+});
 
 const {
   toggleImmersive,
@@ -578,9 +484,7 @@ const {
   syncOutlineDock: () => syncOutlineDock(),
   clearJumpHighlights,
   resetSplit: () => resetSplit(),
-  setLastSource: (src) => {
-    lastSource = src;
-  },
+  setLastSource,
   showToast,
 });
 
@@ -648,272 +552,16 @@ const {
   stopAuto: (tab) => stopAuto(tab),
   clearTabDraft: (tab) => clearTabDraft(tab),
   refreshWordsAndOutline: () => refreshWordsAndOutline(),
-  refreshLayout: () => refreshLayout(),
+  refreshLayout,
   holdDocLoading,
   waitForNextPaint,
-  cacheDelete: (tabId) => cache.delete(tabId),
-  getOriginal: () => original,
-  setLastSource: (src) => {
-    lastSource = src;
-  },
-  getActivationSeq: () => activationSeq,
-  bumpActivationSeq: () => ++activationSeq,
+  cacheDelete,
+  getOriginal,
+  setLastSource,
+  getActivationSeq,
+  bumpActivationSeq,
   showToast,
 });
-
-// 弹窗模块只拿到 getter / 动作，不反向依赖本文件
-initPublishDialog({
-  isLargeFile,
-  prepare: prepareDocument,
-  getSoftLineBreaks,
-  isMdxEnabled,
-  getMarkdown: committedMarkdown,
-  getActiveTab: () => getActiveTab() ?? { title: "未命名.md", path: null },
-  getSelectionText: () => {
-    const src = selectionSource();
-    if (src) return src.value.slice(src.selectionStart, src.selectionEnd);
-    const { from, to, empty } = blueEd.editor.state.selection;
-    return empty ? "" : blueEd.editor.state.doc.textBetween(from, to, "\n");
-  },
-  getEditorText: () =>
-    usesSource() ? sourcePlainText(getCurrentMarkdown(), isTabMdx()) : blueEd.editor.getText(),
-  getEditorJson: () => blueEd.editor.getJSON(),
-  getEditorDom: () => blueEd.editor.view.dom as HTMLElement,
-  isSourceMode: usesSource,
-  getFallbackSkin: () => getSettings().skin,
-  showToast,
-  onRunCnTypography: runCnTypography,
-});
-
-initHistoryDialog({
-  isLargeFile,
-  prepare: prepareDocument,
-  getActiveTab: () => getActiveTab(),
-  getMarkdown: committedMarkdown,
-  onRestored: (content, tabId, docPath) => {
-    const tab = getActiveTab();
-    if (tabsStore.getState().isClosingWindow || !tab || tab.id !== tabId || tab.path !== docPath)
-      throw new Error("当前文档已切换");
-    cache.delete(tab.id);
-    if (isLargeDocument(content)) {
-      applyLargeEdit(tab, content);
-      return;
-    }
-    const revision = tab.editRevision;
-    resetSplit();
-    if (usesSource()) {
-      primarySource.focus();
-      primarySource.select();
-      try {
-        document.execCommand?.("insertText", false, content);
-      } catch {
-        /* 部分浏览器不允许脚本插入文字，改用直接赋值。 */
-      }
-      writeSource(primarySource, content);
-    } else {
-      rememberSource(getCurrentMarkdown());
-      blueEd.replaceMarkdownUndoable(content);
-      recordLoadedSource(content);
-      rememberSource(content);
-      blueEd.editor.view.focus();
-    }
-    // 原生插入可能没有触发输入事件，避免漏记或重复计数。
-    if (revision === tab.editRevision) tab.editRevision++;
-    tab.content = content;
-    tab.autoFailed = false;
-    reconcileEdit(tab, true);
-    renderTabBar();
-    syncSplitPane();
-    refreshWordsAndOutline();
-    resetFindHits();
-  },
-  showToast,
-  showConfirmDialog,
-});
-
-initUpdateDialog({
-  withSavedDocuments: (install) => prepareExit(install),
-  getSettings,
-  setSettings: (patch) => {
-    patchSettings(patch);
-    void bridge.settingsSet(patch);
-  },
-  showToast,
-  openSettingsAbout: () => openSettingsDialog("about"),
-});
-
-initHelpDialog({
-  showToast,
-  toggleImmersive,
-  togglePeek,
-  toggleSourceMode,
-  toggleSplitPane,
-  openFindBar,
-  setFocusMode: (on) => setFocusMode(on),
-  isFocusMode: () => getViewState().focusMode,
-  setTypewriterMode: (on) => setTypewriterMode(on),
-  isTypewriterMode: () => getViewState().typewriterMode,
-  stepEditorFontSize: (d) => stepEditorFontSize(d),
-  runCnTypography,
-  toggleSidebar: (force, persist) => toggleSidebar(force, persist),
-  toggleEditorFullWidth: () => toggleEditorFullWidth(),
-  openPublishDialog,
-  openSettingsDialog,
-  createTab: () => createTab({ title: "未命名.md", content: "" }),
-  switchSidebarPane: (pane, opts) => switchSidebarPane(pane, opts),
-  openCmdPalette,
-  openHistoryDialog,
-  openUpdateDialog,
-});
-
-initSkinEngine({ getSettings, patchSettings, showToast } satisfies SkinEngineDeps);
-
-initExternalSync({
-  getTabs,
-  getActiveTab,
-  getActiveTabId,
-  renderTabBar,
-  getCurrentMarkdown: draftMarkdown,
-  getScrollTop: () => (usesSource() ? primarySource : richScroll).scrollTop,
-  applyDiskVersion,
-  onExternalInvalidated: (tab) => {
-    cache.delete(tab.id);
-  },
-  isLargeFile: (tab) => !!(tab as DocTab).largeFileMode,
-  canReload: (tab) =>
-    !tabsStore.getState().isClosingWindow &&
-    !(tab as DocTab).writing &&
-    (tab !== getActiveTab() || !isComposing()),
-  confirmDiscard: async () =>
-    (await showConfirmDialog({
-      title: "放弃当前修改？",
-      message:
-        "加载磁盘版本会替换当前修改。当前稿是大文件时不会自动备份，要保留修改，请取消并另存为新文件。",
-      primaryText: "放弃修改并加载",
-      cancelText: "取消",
-      danger: true,
-    })) === "primary",
-  showToast,
-  saveActiveTab: () => saveActiveTab(false),
-  isDesktop: (tab) => bridge.isLocalFilePath((tab ?? getActiveTab())?.path),
-  hasPendingHtml: (tab) => hasPendingHtml(tab as DocTab),
-  isInteractionBlocked: (ignoreDialogId) => syncInteractionBlocked(ignoreDialogId),
-  isForegroundFocused: () => document.visibilityState === "visible" && document.hasFocus(),
-  isTabMounted: (tab) => mountedTab === tab && getActiveTabId() === tab.id,
-  getActivationSeq: () => activationSeq,
-  onAutoSaveUnblocked: (tab) => {
-    const target = tab as DocTab;
-    if (getTabs().includes(target) && canAutoSave(target)) scheduleAuto(target);
-  },
-} satisfies ExternalSyncDeps);
-
-initFileTree({
-  onTabRemoved: (tab) => releaseTab(tab as DocTab),
-  onFileRenamed: (tab, oldPath, newPath) => handleDocModeChanged(tab as DocTab, oldPath, newPath),
-  pauseFileChanges: (affected) => pauseFileChanges(affected),
-  clearTabDraft: (tab) => clearTabDraft(tab as DocTab),
-  onSessionChange,
-  getTabs,
-  getActiveTab,
-  getActiveTabId,
-  removeTabById: (id) => removeTabById(id)?.removed,
-  notifyTabsChanged,
-  activateTabFresh: (id) => {
-    isolateEditorDuringSwitch();
-    activateTab(id, { skipSync: true });
-  },
-  createTab: () => createTab({ title: "未命名.md", content: "" }),
-  renderTabBar,
-  refreshExternalBanner,
-  openFileByPath,
-  pickFolder: pickAndOpenFolder,
-  openCloudWorkspace: openCloudWorkspaceDialog,
-  toggleSidebar: (force, persist) => toggleSidebar(force, persist),
-  switchSidebarPane: (pane, opts) => switchSidebarPane(pane, opts),
-  showToast,
-  showConfirmDialog,
-  retainWatch,
-  releaseWatch,
-  revealSearchHit: (term, line) =>
-    revealSearchHit(
-      term,
-      line,
-      usesSource() ? getCurrentMarkdown() : (getActiveTab()?.content ?? ""),
-    ),
-  isInteractionBlocked: () => baseInteractionBlocked(),
-  onInteractionEnd: () => wakeDeferred(),
-} satisfies FileTreeDeps);
-
-initFindAndCmd({
-  getActiveSourceInput: currentSource,
-  getActiveTabId,
-  isMdxActive: () => isTabMdx(),
-  openMdxExample: openMdxExampleTab,
-  toggleImmersive,
-  togglePeek,
-  setImmersiveWing,
-  resetSplitRatio: () => resetSplitRatio(),
-  isSourceMode: usesSource,
-  isLargeFile,
-  prepare: prepareDocument,
-  revision: () => getActiveTab()?.editRevision,
-  getEditorHost: () =>
-    usesSource()
-      ? {
-          ...blueEd,
-          getHeadings: sourceHeadings,
-          scrollToPos: (pos: number) => jumpToHeadingPos(pos, "md"),
-        }
-      : {
-          ...blueEd,
-          scrollToPos: (pos: number) => jumpToHeadingPos(pos, "pm"),
-        },
-  getSettings,
-  showToast,
-  toggleSidebar: (force, persist) => toggleSidebar(force, persist),
-  setOutlineDock: (target) => setOutlineDock(target),
-  switchSidebarPane: (pane, opts) => switchSidebarPane(pane, opts),
-  toggleSplitPane,
-  toggleSourceMode,
-  setFocusMode: (on) => setFocusMode(on),
-  isFocusMode: () => getViewState().focusMode,
-  setTypewriterMode: (on) => setTypewriterMode(on),
-  isTypewriterMode: () => getViewState().typewriterMode,
-  stepEditorFontSize: (d) => stepEditorFontSize(d),
-  resetEditorFontSize: () => resetEditorFontSize(),
-  toggleEditorFullWidth: () => toggleEditorFullWidth(),
-  resetSidebarAndEditorWidths: () => resetSidebarAndEditorWidths(),
-  runCnTypography,
-  copySelectionAsMarkdown,
-  openFileByPath,
-  pickFolder: pickAndOpenFolder,
-  openCloudWorkspace: openCloudWorkspaceDialog,
-} satisfies FindCmdDeps);
-
-initSettingsDialog({
-  isLargeFile,
-  onAutoSaveChange: () => getTabs().forEach((tab) => scheduleAuto(tab)),
-  onSoftLineBreaksChange: setSoftLineBreaks,
-  onEnableMdxChange: setEnableMdx,
-  onOpenMdxExample: openMdxExampleTab,
-  onFocusModeChange: (on) => setFocusMode(on),
-  onTypewriterModeChange: (on) => setTypewriterMode(on),
-  setImmersiveWing,
-  onRestoreSessionChange,
-  getSettings,
-  patchSettings,
-  showToast,
-  getEditorFontSize: () => settingsStore.getState().editorFontSize,
-  applyEditorFontSize: (size, opts) => applyEditorFontSize(size, opts),
-  stepEditorFontSize: (d) => stepEditorFontSize(d),
-  resetEditorFontSize: () => resetEditorFontSize(),
-  formatFontSizeLabel,
-  getEditorLineHeight: () => settingsStore.getState().editorLineHeight,
-  applyEditorLineHeight: (lh, opts) => applyEditorLineHeight(lh, opts),
-  getEditorWidth: () => settingsStore.getState().editorWidth,
-  applyEditorWidth: (px, opts) => applyEditorWidth(px, opts),
-  getDefaultEditorWidth: () => DEFAULT_EDITOR_WIDTH,
-} satisfies SettingsDialogDeps);
 
 const {
   initBootConfirmed,
@@ -1025,13 +673,11 @@ const {
   scheduleMetaRefresh,
   refreshWordsAndOutline,
   markTypingActivity,
-  cacheDelete: (tabId) => cache.delete(tabId),
-  getLoadEpoch: () => loadEpoch,
-  getOriginal: () => original,
-  setOriginal: (next) => {
-    original = next;
-  },
-  getRestoredSources: () => restoredSources,
+  cacheDelete,
+  getLoadEpoch,
+  getOriginal,
+  setOriginal,
+  getRestoredSources,
   activateTab,
   watchClose,
   saveBeforeClose,
@@ -1059,7 +705,7 @@ const { restoreStartup, recoverDrafts, openStandaloneFileHandles, openDroppedSta
     onSessionChange,
     prepareDocument,
     isComposing,
-    cacheDelete: (tabId) => cache.delete(tabId),
+    cacheDelete,
     forgetTree,
     clearView,
     showActiveTab,
@@ -1071,1311 +717,336 @@ const { restoreStartup, recoverDrafts, openStandaloneFileHandles, openDroppedSta
     showToast,
   });
 
-// ---------- 标签页管理 ----------
-function getCurrentMarkdown(): string {
-  if (usesSource()) return primarySource.value;
-  if (getPendingSplit()?.side === 1 || isRightOnly()) return splitSource.value;
-  if (original?.doc === blueEd.editor.state.doc) return original.markdown;
-  return richSnapshot().markdown;
+// ---------- 软换行与 MDX 模式开关 ----------
+function applyLineBreakDisplay(): void {
+  const on = getSoftLineBreaks();
+  syncSoftLineBreaksControls(on);
+  pendingLineBreakRefresh = isComposing();
+  if (pendingLineBreakRefresh || isLargeFile()) return;
+  if (getActiveTabId() && (!prepareDocument() || isLargeFile())) return;
+  refreshLineBreakDisplay(blueEd.editor, on);
+  if (usesSplit() && usesSource()) syncSplitPane();
 }
 
-function hasDecodingErrors(tab: DocTab): boolean {
-  return !!tab.decoding?.hadErrors && (tab.decoding.fingerprint ?? null) === tab.diskFingerprint;
+function setSoftLineBreaks(on: boolean): void {
+  if (on === getSoftLineBreaks()) return;
+  cacheClear();
+  patchSettings({ softLineBreaks: on });
+  applyLineBreakDisplay();
+  void bridge.settingsSet({ softLineBreaks: on }).catch(() => showToast("没能保存设置，请重试"));
 }
 
-function hasPendingHtml(tab: DocTab): boolean {
-  return tab.id === getActiveTabId() && blueEd.hasPendingRawHtmlEdit();
-}
-
-function commitHtml(): boolean {
-  if (blueEd.commitPendingRawHtmlEdits()) return true;
-  showToast("HTML 块已变化，请核对正文后重试");
-  return false;
-}
-
-// 发布、导出和版本对比都需要先把表单内容写回正文。
-function isComposing(): boolean {
-  return composing || blueEd.editor.view.composing;
-}
-function prepareDocument(): boolean {
-  if (isComposing()) {
-    showToast("请先完成输入");
-    return false;
+function handleDocModeChanged(tab: DocTab, oldPath: string | null, newPath: string): void {
+  if (!isMdxEnabled() || isMdxPath(oldPath) === isMdxPath(newPath)) return;
+  cacheDelete(tab.id);
+  tab.currentDoc = undefined;
+  tab.editorLoadedDoc = undefined;
+  tab.savedDoc = undefined;
+  if (getActiveTab() === tab && !tab.largeFileMode && !usesSource(tab) && !isComposing()) {
+    loadRichText(tab.content, richScroll.scrollTop);
+    syncSplitPane();
   }
-  if (isRightOnly()) {
-    showToast("预览失败，请先切到源码再操作");
-    return false;
-  }
-  if (!commitHtml() || !flushSplit()) return false;
-  const tab = getActiveTab();
-  if (tab && !usesSource(tab) && !usesSplit(tab) && tab.dirty) syncActiveTabContent();
-  return true;
-}
-function committedMarkdown(): string {
-  if (!prepareDocument()) throw new Error("请先完成当前编辑");
-  return getCurrentMarkdown();
 }
 
-// 草稿和外部重载前的备份要包含正在输入的 HTML，不能提前关闭表单。
-function draftMarkdown(): string {
-  if (usesSource() || getPendingSplit()?.side === 1 || !blueEd.hasPendingRawHtmlEdit())
-    return getCurrentMarkdown();
-  const { state, view } = blueEd.editor;
-  const copy = state.tr;
-  state.doc.descendants((node, pos) => {
-    if (node.type.name === "rawHtmlBlock") {
-      const block = view.nodeDOM(pos);
-      if (!(block instanceof HTMLElement) || !block.classList.contains("is-editing")) return;
-      const input = block.querySelector<HTMLTextAreaElement>(
-        ":scope > .raw-html-editor > textarea.raw-html-source",
-      );
-      if (input) copy.setNodeMarkup(pos, undefined, { ...node.attrs, raw: input.value });
-      return;
-    }
-    if (node.type.name === "mdxBlock") {
-      const block = view.nodeDOM(pos);
-      if (!(block instanceof HTMLElement) || !block.classList.contains("is-editing")) return;
-      const input = block.querySelector<HTMLTextAreaElement>(
-        ":scope > .mdx-editor > textarea.mdx-source",
-      );
-      if (input) copy.setNodeMarkup(pos, undefined, { ...node.attrs, raw: input.value });
-    }
-  });
-  return editorJsonToMarkdown(copy.doc.toJSON());
-}
-
-function syncActiveTabContent(): void {
+function setEnableMdx(on: boolean): void {
+  if (on === isMdxEnabled()) return;
   const active = getActiveTab();
-  if (!active || !flushSplit()) return;
-  const content = getCurrentMarkdown();
   if (
+    active &&
+    isMdxPath(active.path || active.title) &&
     !active.largeFileMode &&
-    !hasPendingHtml(active) &&
-    isLargeDocument(content, active.diskBytes)
-  )
-    enterLarge(active, content, usesSource(active) ? primarySource : undefined);
-  if (
-    !usesSource(active) &&
-    !active.savedDoc &&
-    active.dirty &&
-    content === active.savedContent &&
-    !hasPendingHtml(active)
+    !usesSource(active)
   ) {
-    active.content = content;
-    reconcileEdit(active, true);
-    renderTabBar();
+    if (!prepareDocument()) return;
+    active.content = getCurrentMarkdown();
   }
-  active.currentDoc = usesSource() || isRightOnly() ? undefined : blueEd.editor.state.doc;
-  syncTabSnapshot(getTabs(), getActiveTabId(), () => ({
-    content,
-    scrollTop: (usesSource() ? primarySource : richScroll).scrollTop,
-  }));
-}
-
-function renderTabBar(): void {
-  flushReactUpdate(() => {
-    notifyTabsChanged();
-  });
-  const active = getActiveTab();
-  if (active) {
-    const pending = active.dirty || active.missingOnDisk;
-    document.title = `${active.title}${pending ? " •" : ""} — ${APP_NAME}`;
-  }
-}
-
-function forgetTree(tab: DocTab) {
-  tab.savedDoc = tab.currentDoc = tab.editorLoadedDoc = tab.editorLoadedSource = undefined;
-}
-function releaseTab(tab: DocTab) {
-  cache.delete(tab.id);
-  forgetTree(tab);
-  invalidateExternalReload(tab);
-  stopAuto(tab);
-}
-function cacheable(tab: DocTab) {
-  return (
-    !usesSource(tab) &&
-    !tab.dirty &&
-    !tab.recoveredFromDraft &&
-    !tab.externalBlocked &&
-    !tab.externalChange &&
-    !isExternalProbePending(tab) &&
-    !tab.missingOnDisk &&
-    !tab.fileBusy &&
-    !tab.writing &&
-    !tab.saveQueue &&
-    !hasPendingHtml(tab) &&
-    tab.content === tab.savedContent
-  );
-}
-function rememberTab(tab: DocTab) {
-  const doc = blueEd.editor.state.doc;
-  if (
-    cacheable(tab) &&
-    tab.editorLoadedDoc === doc &&
-    tab.editorLoadedSource === tab.content &&
-    (tab.savedDoc === doc || (original?.doc === doc && original.markdown === tab.content))
-  ) {
-    cache.set(tab.id, {
-      doc,
-      path: tab.path,
-      markdown: tab.content,
-      fingerprint: tab.diskFingerprint ?? null,
-      soft: getSoftLineBreaks(),
-      revision: tab.editRevision,
-    });
-  }
-}
-function clearView() {
-  loadEpoch++;
-  mountedTab = null;
-  clearJumpHighlights();
-  invalidateHistoryDialog();
-  lastSource = null;
-  resetSplit();
-  original = undefined;
-  restoredSources = new WeakMap();
-  clearMetaTimer();
-}
-function writeSource(src: HTMLTextAreaElement, text: string) {
-  if (src.value === text) return;
-  src.value = text;
-  markSourceChanged(src);
-}
-function displayMode(tab: DocTab) {
-  const source = usesSource(tab),
-    split = usesSplit(tab);
-  for (const [id, on] of [
-    ["btn-source", source],
-    ["btn-split", split],
-  ] as const) {
-    $(id).classList.toggle("active", on);
-    $(id).setAttribute("aria-pressed", String(on));
-  }
-  richScroll.classList.toggle("hidden", source);
-  primarySource.classList.toggle("hidden", !source);
-  $("split-pane").classList.toggle("hidden", !split);
-  $("split-resizer").hidden = !split;
-  $("split-status-controls").classList.toggle("hidden", !split);
-  updateSplitControls();
-  applyShowReadingTime(getSettings().showReadingTime !== false);
-}
-let switchNeighbor = 0;
-function recoverSwitch(token: number): void {
-  const { tabs, activeTabId, isClosingWindow } = tabsStore.getState();
-  if (token !== activationSeq || activeTabId || !tabs.length || isClosingWindow || isComposing())
-    return;
-  activateTab(tabs[Math.min(switchNeighbor, tabs.length - 1)].id);
-}
-
-/** 活动页被移除、下一目标页尚未挂载（等弹窗或等帧）时的过渡隔离，避免输入落入无归属的旧内容 */
-function isolateEditorDuringSwitch(): void {
-  activationSeq++;
-  setActiveTabId("");
-  clearView();
-  blueEd.suspendDocument();
-  if (blueEd.editor.isEditable) blueEd.editor.setEditable(false, false);
-  primarySource.readOnly = true;
-  splitSource.readOnly = true;
-  for (const src of [primarySource, splitSource]) {
-    writeSource(src, "");
-    src.setSelectionRange(0, 0);
-    src.scrollTop = 0;
-  }
-  renderTabBar();
-}
-function showActiveTab(
-  tab: DocTab,
-  scrollTop: number,
-  preserve = false,
-  sizeHint?: number,
-  loadedMs?: number,
-) {
-  // 过渡隔离后重新挂载真实文档时恢复可编辑状态（不触发 update 回调，避免误记一次编辑）
-  if (!blueEd.editor.isEditable) blueEd.editor.setEditable(true, false);
-  primarySource.readOnly = false;
-  splitSource.readOnly = false;
-  if (!tab.largeFileMode && !tab.complexChoice) {
-    const complexity = tabComplexity(tab);
-    if (complexity?.isComplex) {
-      // 没经过询问就挂载（恢复会话、退出保存等）时安静采用普通源码视图，绝不误开大文件模式
-      tab.complexChoice = "source";
-      if (!getViewState().sourceMode) tab.viewMode = "source";
-      tab.deferSplitPreview = true;
+  cacheClear();
+  patchSettings({ enableMdx: on });
+  for (const tab of getTabs()) {
+    if (isMdxPath(tab.path || tab.title)) {
+      tab.currentDoc = undefined;
+      tab.editorLoadedDoc = undefined;
+      tab.savedDoc = undefined;
     }
   }
-  if (tab.largeFileMode) invalidatePublish();
-  const hit = cache.get(tab.id);
-  cache.delete(tab.id);
-  displayMode(tab);
-  if (!preserve) {
-    // 换稿先改成不同的值，隔离同文和空稿的原生撤销记录。
-    for (const src of [primarySource, splitSource]) {
-      if (!src.value) writeSource(src, " ");
-      writeSource(src, "");
-      src.setSelectionRange(0, 0);
-      src.scrollTop = 0;
+  if (active && isMdxPath(active.path || active.title)) {
+    if (!active.largeFileMode && !usesSource(active) && !isComposing()) {
+      loadRichText(active.content, richScroll.scrollTop);
     }
+    syncSplitPane();
   }
-  if (usesSource(tab)) {
-    blueEd.suspendDocument();
-    writeSource(primarySource, tab.content);
-    if (!preserve) primarySource.setSelectionRange(0, 0);
-    primarySource.scrollTop = scrollTop;
-    $("stat-perf").textContent = "源码模式";
-  } else {
-    const cached =
-      hit &&
-      cacheable(tab) &&
-      hit.path === tab.path &&
-      hit.fingerprint === (tab.diskFingerprint ?? null) &&
-      hit.revision === tab.editRevision &&
-      hit.markdown === tab.content &&
-      hit.soft === getSoftLineBreaks() &&
-      hit.doc.type.schema === blueEd.editor.schema
-        ? hit.doc
-        : undefined;
-    if (loadedMs !== undefined) recordLoadedSource(tab.content);
-    $("stat-perf").textContent =
-      `渲染 ${loadedMs ?? loadRichText(tab.content, scrollTop, cached)} ms`;
-  }
-  if (tab.largeFileMode && !tab.notified) {
-    tab.notified = true;
-    const mb = Math.max(tab.diskBytes ?? 0, sizeHint ?? utf8Bytes(tab.content)) / 1e6;
-    if (!tab.externalBlocked)
-      showToast(`文件较大（${mb.toFixed(1)} MB），已用源码打开，可直接编辑，请手动保存`);
-  }
-  renderTabBar();
-  refreshWordsAndOutline();
-  syncSplitPane();
-  refreshExternalBanner();
-  resetFindHits();
-  queueLayoutRefresh();
-  mountedTab = tab;
+  invalidatePublish();
+  void bridge.settingsSet({ enableMdx: on }).catch(() => showToast("没能保存设置，请重试"));
 }
-type ActivateTabOpts = {
-  skipSync?: boolean;
-  forExit?: boolean;
-  skipHeavyGate?: boolean;
-  /** 原生拖放等入口在等待结束后复核仍可打开 */
-  canOpen?: () => boolean;
-  /** 内部续接同一激活意图时携带的令牌，不递增 activationSeq */
-  token?: number;
-  /** 激活意图发起时的活动页归属，用于确认 skipSync 期间没有其他活动页接管编辑器 */
-  ownerId?: string;
-};
-const heavyActivations = new Map<string, number>();
-async function activateHeavyNow(tab: DocTab, opts: ActivateTabOpts, token: number): Promise<void> {
-  const release = holdDocLoading();
-  try {
-    // 先亮出轻加载提示并让出一帧，确保界面真实画出来后再执行同步解析挂载
-    await waitForNextPaint();
-    if (
-      token !== activationSeq ||
-      !getTabs().includes(tab) ||
-      tabsStore.getState().isClosingWindow ||
-      (opts.canOpen && !opts.canOpen())
-    )
-      return;
-    activateTab(tab.id, { ...opts, token, skipHeavyGate: true });
-  } finally {
-    release();
-    if (!getTabs().includes(tab)) recoverSwitch(token);
+
+function openMdxExampleTab(): void {
+  if (!isMdxEnabled()) {
+    setEnableMdx(true);
+    showToast("已启用 MDX 组件支持，正在打开示例文档");
   }
-}
-/** 交互式激活：需要时先温和询问复杂文档打开方式、再为重文档让出一帧 */
-async function activateTabInteractive(id: string, opts?: ActivateTabOpts): Promise<boolean> {
-  const tab = getTabs().find((t) => t.id === id);
-  if (!tab) return false;
-  const token = opts?.token ?? ++activationSeq;
-  if (token !== activationSeq) return false;
-  const ownerId = opts?.ownerId ?? getActiveTabId();
-  const passOpts: ActivateTabOpts = { ...opts, token, ownerId };
-  if (!opts?.forExit && needsComplexPrompt(tab)) {
-    const choice = await chooseComplexityOnce(tab);
-    if (
-      token !== activationSeq ||
-      !getTabs().includes(tab) ||
-      tabsStore.getState().isClosingWindow ||
-      (opts?.canOpen && !opts.canOpen())
-    )
-      return false;
-    applyComplexityChoice(tab, choice);
-  }
-  if (token !== activationSeq) return false;
-  if (getActiveTabId() === id) return true;
-  if (isComposing()) {
-    showToast("请先完成输入");
-    return false;
-  }
-  if (opts?.canOpen && !opts.canOpen()) return false;
-  if (!opts?.forExit && !usesSource(tab) && isHeavyRichMount(tab)) {
-    // 同一激活意图已在等待挂载时直接复用；新的激活意图（新令牌）会作废旧等待并重新排队
-    if (heavyActivations.get(tab.id) === token) return getActiveTab()?.id === id;
-    heavyActivations.set(tab.id, token);
-    try {
-      await activateHeavyNow(tab, passOpts, token);
-    } finally {
-      if (heavyActivations.get(tab.id) === token) heavyActivations.delete(tab.id);
-    }
-    return token === activationSeq && getActiveTab()?.id === id;
-  }
-  activateTab(id, passOpts);
-  return getActiveTab()?.id === id;
-}
-function activateTab(id: string, opts?: ActivateTabOpts): void {
-  const token = opts?.token ?? ++activationSeq;
-  if (token !== activationSeq) return;
-  if (opts?.canOpen && !opts.canOpen()) return;
-  const { tabs, activeTabId, isClosingWindow } = tabsStore.getState();
-  if (activeTabId === id || (isClosingWindow && !opts?.forExit)) return;
-  if (isComposing()) {
-    showToast("请先完成输入");
+  const existing = getTabs().find((t) => !t.path && t.title === WELCOME_MDX_TITLE);
+  if (existing) {
+    void activateTabInteractive(existing.id);
     return;
   }
-  const tab = tabs.find((t) => t.id === id);
-  const previous = getActiveTab();
-  if (!tab) return;
-  const ownerId = opts?.ownerId ?? activeTabId;
-  const passOpts: ActivateTabOpts = { ...opts, token, ownerId };
-  if (!opts?.forExit && needsComplexPrompt(tab)) {
-    void chooseComplexityOnce(tab).then((choice) => {
-      if (
-        token !== activationSeq ||
-        !getTabs().includes(tab) ||
-        tabsStore.getState().isClosingWindow ||
-        (opts?.canOpen && !opts.canOpen())
-      ) {
-        recoverSwitch(token);
-        return;
-      }
-      applyComplexityChoice(tab, choice);
-      activateTab(tab.id, passOpts);
-    });
-    return;
-  }
-  if (!opts?.forExit && !opts?.skipHeavyGate && !usesSource(tab) && isHeavyRichMount(tab)) {
-    if (heavyActivations.get(tab.id) === token) return;
-    heavyActivations.set(tab.id, token);
-    void activateHeavyNow(tab, passOpts, token).finally(() => {
-      if (heavyActivations.get(tab.id) === token) heavyActivations.delete(tab.id);
-    });
-    return;
-  }
-  // 等待前后活动页归属没有变化才允许跳过同步；期间只要被其他活动页接管过就必须正常同步
-  const skipSync = !!opts?.skipSync && activeTabId === ownerId;
-  if (previous && !skipSync) {
-    if (!commitHtml() || !flushSplit()) return;
-    syncActiveTabContent();
-    rememberTab(previous);
-    if (!isClosingWindow) triggerAuto(previous);
-    invalidateExternalReload(previous);
-    forgetTree(previous);
-  }
-  invalidateExternalReload(tab);
-  clearView();
-  setActiveTabId(id);
-  try {
-    showActiveTab(tab, tab.scrollTop ?? 0);
-  } catch {
-    forgetTree(tab);
-    clearView();
-    setActiveTabId(previous?.id ?? "");
-    if (previous) showActiveTab(previous, previous.scrollTop ?? 0);
-    else renderTabBar();
-    showToast("文档加载失败，已保留原稿");
-    return;
-  }
-  while (cache.size > 3) cache.delete(cache.keys().next().value!);
-  if (tab.path) {
-    if (hasDecodingErrors(tab)) {
-      showToast("原文件包含无法完整识别的字节，已暂停自动保存。建议另存为新文件。");
-    } else if (tab.encoding !== "utf8") {
-      showToast("为保留原文件编码，已暂停自动保存。手动保存时可确认转换。");
-    }
-    if (hasWorkspaceDir()) highlightCurrentInTree();
-    probeTabOnActivate(tab);
-  }
-  onSessionChange();
+  createTab({ title: WELCOME_MDX_TITLE, content: WELCOME_MDX });
 }
 
-function appendTab(opts: AppendTabOptions): DocTab {
-  const { tab, existed } = appendTabRecord(opts);
-  if (!existed) retainWatch(tab.path);
-  return tab;
-}
+// ---------- 初始化各 UI 对话框与面板 ----------
+initPublishDialog({
+  isLargeFile,
+  prepare: prepareDocument,
+  getSoftLineBreaks,
+  isMdxEnabled,
+  getMarkdown: committedMarkdown,
+  getActiveTab: () => getActiveTab() ?? { title: "未命名.md", path: null },
+  getSelectionText: () => {
+    const src = selectionSource();
+    if (src) return src.value.slice(src.selectionStart, src.selectionEnd);
+    const { from, to, empty } = blueEd.editor.state.selection;
+    return empty ? "" : blueEd.editor.state.doc.textBetween(from, to, "\n");
+  },
+  getEditorText: () =>
+    usesSource() ? sourcePlainText(getCurrentMarkdown(), isTabMdx()) : blueEd.editor.getText(),
+  getEditorJson: () => blueEd.editor.getJSON(),
+  getEditorDom: () => blueEd.editor.view.dom as HTMLElement,
+  isSourceMode: usesSource,
+  getFallbackSkin: () => getSettings().skin,
+  showToast,
+  onRunCnTypography: runCnTypography,
+});
 
-function createTab(opts: AppendTabOptions): DocTab {
-  if (isComposing() || tabsStore.getState().isClosingWindow) {
-    showToast("请先完成当前操作");
-    return getActiveTab()!;
-  }
-  const tab = appendTab(opts);
-  activateTab(tab.id);
-  return tab;
-}
-
-function watchClose(tab: DocTab) {
-  let revision = tab.editRevision;
-  const wasMissing = Boolean(tab.missingOnDisk);
-  const externalSeq = tab.externalEventSeq;
-  return {
-    changed: () =>
-      revision !== tab.editRevision ||
-      (!wasMissing && !!tab.missingOnDisk) ||
-      externalSeq !== tab.externalEventSeq,
-    commit: () => {
-      if (getActiveTab() === tab && !commitHtml()) return false;
-      // 提交表单也会触发编辑回调，只接受这次同步修改。
-      revision = tab.editRevision;
-      return true;
-    },
-  };
-}
-
-async function closeTab(id: string): Promise<void> {
-  const { tabs, closingTab, isClosingWindow, fileChanges } = tabsStore.getState();
-  const tab = tabs.find((t) => t.id === id);
-  if (isComposing()) {
-    showToast("请先完成输入");
-    return;
-  }
-  if (
-    !tab ||
-    closingTab ||
-    isClosingWindow ||
-    fileChanges ||
-    (tab === getActiveTab() && !flushSplit())
-  )
-    return;
-  const guard = watchClose(tab);
-  const { changed } = guard;
-  setClosingTab(tab);
-  stopAuto(tab);
-  try {
-    if (!(await blueEd.waitForImages())) return showToast("图片未插入，已取消关闭");
-    if (getActiveTab() === tab) syncActiveTabContent();
-    await tab.saveQueue;
-    if (!getTabs().includes(tab) || changed()) return;
-    await saveBeforeClose(tab);
-    if (changed()) return;
-    const choice = await confirmClose(tab, guard);
-    if (choice === "cancel") return;
-    // 只允许丢弃用户明确放弃的那一版，等待保存和留档时的新输入必须保留。
-    if (
-      changed() ||
-      (choice !== "discard" && (tab.dirty || tab.missingOnDisk || hasPendingHtml(tab))) ||
-      (getActiveTab() === tab && (composing || blueEd.editor.view.composing))
-    ) {
-      return showToast("文档刚刚发生变化，已取消关闭");
-    }
-    if (choice === "discard" && tab === getActiveTab()) blueEd.cancelPendingRawHtmlEdits();
-    removeTab(tab);
-  } catch {
-    showToast("没能完成保存，已取消关闭");
-  } finally {
-    setClosingTab(null);
-    if (getTabs().includes(tab)) scheduleAuto(tab);
-  }
-}
-
-async function saveBeforeClose(tab: DocTab) {
-  if (!hasPendingHtml(tab) && canAutoSave(tab)) await enqueueSave(tab, "auto-close");
-}
-
-async function confirmClose(
-  tab: DocTab,
-  guard = watchClose(tab),
-): Promise<"saved" | "discard" | "cancel"> {
-  const { changed } = guard;
-  let discard = false;
-  const edited = tab.dirty || hasPendingHtml(tab);
-  if (edited || tab.missingOnDisk) {
-    if (
-      edited &&
-      !tab.missingOnDisk &&
-      !tab.path &&
-      !hasWorkspaceDir() &&
-      !bridge.isFsApiSupported()
-    ) {
-      const choice = await showConfirmDialog({
-        title: "关闭未导出的文档？",
-        message: `文档「${tab.title}」还有未保存的改动。当前浏览器不支持直接保存本地文件，如需保留请先取消并通过「发布 / 导出」导出，或连接云端仓库。\n${tab.content.trim().slice(0, 60)}`,
-        primaryText: "放弃并关闭",
-        cancelText: "取消",
-        danger: true,
-      });
-      if (choice !== "primary" || changed()) return "cancel";
-      discard = true;
-    } else {
-      const removedOnly = !edited && Boolean(tab.missingOnDisk);
-      const choice = await showConfirmDialog({
-        title: removedOnly ? "重新保存已移除的文件？" : "保存未完成的修改？",
-        message: removedOnly
-          ? `原文件「${tab.title}」已从磁盘移除，是否重新保存？`
-          : `文档「${tab.title}」还有未保存的改动，关闭前要保存吗？${tab.path ? "" : `\n${tab.content.trim().slice(0, 60)}`}`,
-        primaryText: "保存并关闭",
-        secondaryText: removedOnly ? "直接关闭" : "不保存直接关闭",
-        cancelText: "取消",
-      });
-      if (choice === "cancel" || changed()) return "cancel";
-      discard = choice === "secondary";
-      if (!discard) {
-        if (!guard.commit()) return "cancel";
-        // 保存后台标签时，保留当前标签尚待确认的表单。
-        if (!blueEd.hasPendingRawHtmlEdit()) activateTab(tab.id, { forExit: true });
-        if (
-          !(await enqueueSave(tab, "manual")) ||
-          changed() ||
-          tab.dirty ||
-          tab.missingOnDisk ||
-          hasPendingHtml(tab)
-        )
-          return "cancel";
-      }
-    }
-  }
-  while (tab.pendingFinalSnapshot) {
-    const pending = tab.pendingFinalSnapshot;
-    try {
-      await finishSnapshot(tab);
-    } catch {
-      if (changed()) return "cancel";
-      const choice = await showConfirmDialog({
-        title: "时光机留档失败",
-        message: `「${tab.title}」上次写入的正文未能存入时光机。跳过留档不会改动磁盘文件。`,
-        primaryText: "重试留档",
-        secondaryText: "不留档继续关闭",
-        cancelText: "取消",
-      });
-      if (choice === "cancel" || changed()) return "cancel";
-      if (choice === "secondary" && tab.pendingFinalSnapshot === pending)
-        tab.pendingFinalSnapshot = null;
-    }
-  }
-  if (changed()) return "cancel";
-  return discard ? "discard" : "saved";
-}
-
-function releaseStandaloneIfUnused(path: string | null): void {
-  if (path && bridge.isStandaloneFilePath(path) && !getTabs().some((t) => t.path === path)) {
-    bridge.unregisterStandaloneFile(path);
-  }
-}
-
-function removeTab(tab: DocTab) {
-  const id = tab.id;
-  const wasActive = getActiveTabId() === id;
-  const removed = removeTabById(id);
-  if (!removed) return;
-  releaseTab(tab);
-  clearTabDraft(tab);
-  void releaseWatch(tab.path);
-  releaseStandaloneIfUnused(tab.path);
-  // 原活动页已移除，下一目标页真正挂载前先隔离编辑器，避免输入落入无归属的旧内容
-  if (wasActive) isolateEditorDuringSwitch();
-  const remaining = getTabs();
-  if (!remaining.length) {
-    createTab({ title: "未命名.md", content: "" });
-    return;
-  }
-  if (wasActive) {
-    switchNeighbor = Math.max(0, removed.index - 1);
-    activateTab(remaining[switchNeighbor].id, { skipSync: true });
-  } else {
-    renderTabBar();
-    onSessionChange();
-  }
-}
-
-// ---------- 文件读写与草稿 ----------
-function dropPendingTab(tab: DocTab) {
-  if (!removeTabById(tab.id)) return;
-  releaseTab(tab);
-  void releaseWatch(tab.path);
-  releaseStandaloneIfUnused(tab.path);
-  renderTabBar();
-}
-async function openFileByPath(
-  filePath: string,
-  canOpen?: () => boolean,
-  notFoundText?: string,
-): Promise<DocTab | null> {
-  // 只有最后一次打开失败时才能接回尚未完成的相邻页切换。
-  let openToken = ++activationSeq;
-  try {
-    if (tabsStore.getState().isClosingWindow || isComposing() || (canOpen && !canOpen()))
-      return null;
-    const existing = getTabs().find((tab) => isSamePath(tab.path, filePath));
-    if (existing) {
-      const ok = await activateTabInteractive(existing.id, { canOpen, token: openToken });
-      return ok ? existing : null;
-    }
-    const res = checkedFile(await withDocLoadingDelay(() => bridge.readTextFile(filePath)));
-    if (
-      tabsStore.getState().isClosingWindow ||
-      isComposing() ||
-      (canOpen && !canOpen()) ||
-      !prepareDocument()
-    )
-      return null;
-    // 读盘期间文件可能已被其它入口打开
-    const appeared = getTabs().find((t) => isSamePath(t.path, res.path));
-    if (appeared) {
-      openToken = ++activationSeq;
-      const ok = await activateTabInteractive(appeared.id, { canOpen, token: openToken });
-      return ok ? appeared : null;
-    }
-    const tab = appendTab({ ...res, title: res.name });
-    if (needsComplexPrompt(tab)) {
-      openToken = ++activationSeq;
-      const choice = await chooseComplexityOnce(tab);
-      if (
-        openToken !== activationSeq ||
-        !getTabs().includes(tab) ||
-        tabsStore.getState().isClosingWindow ||
-        isComposing() ||
-        (canOpen && !canOpen())
-      ) {
-        if (getTabs().includes(tab) && getActiveTab() !== tab) dropPendingTab(tab);
-        return null;
-      }
-      applyComplexityChoice(tab, choice);
-    }
-    if (!prepareDocument()) {
-      if (getTabs().includes(tab) && getActiveTab() !== tab) dropPendingTab(tab);
-      return null;
-    }
-    openToken = ++activationSeq;
-    let activated: boolean;
-    if (!usesSource(tab) && isHeavyRichMount(tab)) {
-      activated = await activateTabInteractive(tab.id, { canOpen, token: openToken });
-    } else {
-      activateTab(tab.id, { canOpen, token: openToken });
-      activated = getActiveTab() === tab;
-    }
-    if (!activated && getTabs().includes(tab) && getActiveTab() !== tab) dropPendingTab(tab);
-    return getActiveTab() === tab ? tab : null;
-  } catch (err) {
-    if (canOpen && errorCode(err) === "TOO_LARGE") throw err;
-    if (notFoundText) showToast(errorCode(err) === "TOO_LARGE" ? errorText(err) : notFoundText);
-    else if (!canOpen) showToast(`打开失败：${errorText(err)}`);
-    return null;
-  } finally {
-    recoverSwitch(openToken);
-  }
-}
-
-// ---------- 其他高频动作 ----------
-function runCnTypography(): void {
-  if (isComposing()) {
-    showToast("请先完成输入");
-    return;
-  }
-  if (isLargeFile()) {
-    showToast(singleSourceTip);
-    return;
-  }
-  if (usesSource()) {
-    showToast("请切回所见即所得模式执行可撤销排版修正");
-    return;
-  }
-  const count = applyCnTypographyToEditor(blueEd.editor);
-  showToast(
-    count ? `中文排版修正完成：${count} 处（可按 Ctrl+Z 撤销）` : "当前排版已很规范，无需修正",
-  );
-}
-
-/** 写入剪贴板并给出结果提示，失败时不再静默吞掉 */
-async function copyTextToClipboard(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast("已复制选区为 Markdown 源码");
-  } catch (err) {
-    console.error("写入剪贴板失败：", err);
-    showToast("复制失败，请检查剪贴板权限后重试");
-  }
-}
-
-async function copySelectionAsMarkdown(): Promise<void> {
-  const src = selectionSource();
-  if (src) {
-    const selected = src.value.slice(src.selectionStart, src.selectionEnd);
-    if (!selected) return;
-    await copyTextToClipboard(selected);
-    return;
-  }
-  const { from, to, empty } = blueEd.editor.state.selection;
-  if (empty) return;
-  const slice = blueEd.editor.state.doc.slice(from, to);
-  const nodes = slice.content.toJSON() as unknown[];
-  // 选区落在单个段落内部时 slice 里只有行内节点，补一层段落才能被 Markdown 序列化器识别
-  const content = slice.content.firstChild?.isInline
-    ? [{ type: "paragraph", content: nodes }]
-    : nodes;
-  const md = editorJsonToMarkdown({ type: "doc", content: content as never });
-  if (md.trim()) await copyTextToClipboard(md.trimEnd());
-}
-
-async function refreshRecentWorkspaces(): Promise<void> {
-  const list = await bridge.listRecentWorkspaces().catch(() => []);
-  setRecentWorkspaces(list);
-}
-
-async function openWorkspaceFolder(dir: string, { persist }: { persist: boolean }): Promise<void> {
-  toggleSidebar(true, persist);
-  switchSidebarPane("files", { persist, autoFocus: false });
-  await setWorkspaceDir(dir);
-  void refreshRecentWorkspaces();
-}
-
-function closeCurrentFolder(): void {
-  const hadWorkspace = hasWorkspaceDir();
-  closeWorkspaceDir();
-  void refreshRecentWorkspaces();
-  const fsSupported = bridge.isFsApiSupported();
-  showToast(
-    fsSupported
-      ? hadWorkspace
-        ? "已关闭当前文件夹"
-        : "当前未打开文件夹"
-      : hadWorkspace
-        ? "已关闭当前工作区"
-        : "当前未打开工作区",
-  );
-}
-
-async function pickAndOpenFolder(): Promise<void> {
-  if (!bridge.isFsApiSupported()) {
-    showToast("当前浏览器不支持本地文件夹访问，请使用桌面版 Chrome 或 Edge");
-    return;
-  }
-  try {
-    const dir = await bridge.pickFolder();
-    if (dir) await openWorkspaceFolder(dir, { persist: false });
-  } catch (err) {
-    showToast(`打开文件夹失败：${err instanceof Error ? err.message : String(err)}`);
-  }
-}
-
-function openCloudWorkspaceDialog(): void {
-  ensureAppDialogsMounted();
-  flushReactUpdate(() => {
-    setCloudWorkspaceOpen(true);
-  });
-}
-
-async function openRecentWorkspaceById(id: string): Promise<void> {
-  try {
-    const root = await bridge.openRecentWorkspace(id);
-    if (!root) {
-      showToast("未获得文件夹读写权限，无法切换到该工作区");
-      return;
-    }
-    await openWorkspaceFolder(root, { persist: false });
-    const ws = bridge.getActiveWorkspace();
-    if (ws?.readOnly) {
-      showToast(`已以只读模式打开「${ws.name}」`);
-    }
-  } catch (err) {
-    void refreshRecentWorkspaces();
-    showToast(`切换工作区失败：${err instanceof Error ? err.message : String(err)}`);
-  }
-}
-
-async function removeRecentWorkspaceById(id: string): Promise<void> {
-  await bridge.removeRecentWorkspace(id);
-  if (workspaceStore.getState().pendingWorkspace?.id === id) {
-    clearPendingWorkspace();
-  }
-  await refreshRecentWorkspaces();
-}
-
-// ---------- 绑定全部 UI 事件与快捷键 ----------
-function bindEvents(): void {
-  bindWidthResizers();
-  bindWidthPopover();
-  bindSkinControls();
-  bindCustomCssControls();
-  bindPublishDialogEvents();
-  bindHistoryDialogEvents();
-  bindHelpDialogEvents();
-  bindExternalChangeBanner();
-  bindFileTreeEvents();
-  bindFindAndCmdEvents();
-  bindSplitPreviewLinks();
-  bindSettingsDialogEvents();
-
-  // 对话框关闭按钮与 closedby 低版本兼容兜底
-  document.querySelectorAll<HTMLElement>("[data-close-dialog]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const id = btn.dataset.closeDialog!;
-      $<HTMLDialogElement>(id).close();
-    });
-  });
-
-  if (!("closedBy" in HTMLDialogElement.prototype)) {
-    document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]').forEach((dialog) => {
-      let activeOutsidePointerId: number | null = null;
-      const isOut = (e: PointerEvent) => {
-        const r = dialog.getBoundingClientRect();
-        return (
-          e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom
-        );
-      };
-      dialog.addEventListener("pointerdown", (e) => {
-        const outside =
-          e.isPrimary &&
-          e.button === 0 &&
-          dialog.open &&
-          dialog.getAttribute("closedby") === "any" &&
-          isOut(e);
-        activeOutsidePointerId = outside ? e.pointerId : null;
-      });
-      dialog.addEventListener("pointerup", (e) => {
-        const startedOutside =
-          activeOutsidePointerId !== null && e.pointerId === activeOutsidePointerId;
-        activeOutsidePointerId = null;
-        if (startedOutside && dialog.open && isOut(e) && dialog.getAttribute("closedby") === "any")
-          dialog.close();
-      });
-      dialog.addEventListener("pointercancel", () => {
-        activeOutsidePointerId = null;
-      });
-      dialog.addEventListener("close", () => {
-        activeOutsidePointerId = null;
-      });
-    });
-  }
-
-  for (const btn of [peekTrigger, $("btn-immersive")])
-    btn.addEventListener("mousedown", (e) => e.preventDefault());
-  peekTrigger.addEventListener("click", togglePeek);
-  $("btn-immersive").addEventListener("click", () => toggleImmersive());
-  $("btn-sidebar").addEventListener("click", () => toggleSidebar());
-  $("btn-new-tab").addEventListener("click", () => createTab({ title: "未命名.md", content: "" }));
-  $("btn-cmd").addEventListener("click", () => openCmdPalette());
-  $("btn-split").addEventListener("click", () => toggleSplitPane());
-  $("btn-source").addEventListener("click", toggleSourceMode);
-  $("btn-publish").addEventListener("click", () => openPublishDialog("wechat"));
-  $("btn-settings").addEventListener("click", () => void openSettingsDialog());
-  $("btn-help").addEventListener("click", openHelpDialog);
-  $("btn-version").addEventListener("click", () => void openUpdateDialog(true));
-
-  const sidebarTabs = [...document.querySelectorAll<HTMLElement>(".stab")];
-  sidebarTabs.forEach((btn) => {
-    btn.setAttribute("aria-controls", `pane-${btn.dataset.pane}`);
-    btn.addEventListener("keydown", (e) => {
-      if (e.isComposing || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-      e.preventDefault();
-      const visibleTabs = sidebarTabs.filter((t) => !t.classList.contains("hidden"));
-      const idx = visibleTabs.indexOf(btn);
-      if (idx < 0 || !visibleTabs.length) return;
-      const count = visibleTabs.length;
-      const next =
-        e.key === "Home"
-          ? 0
-          : e.key === "End"
-            ? count - 1
-            : (idx + count + (e.key === "ArrowLeft" ? -1 : 1)) % count;
-      switchSidebarPane(normalizeSidebarPane(visibleTabs[next].dataset.pane), {
-        persist: true,
-        autoFocus: false,
-      });
-      visibleTabs[next].focus();
-    });
-    btn.addEventListener("click", () =>
-      switchSidebarPane(normalizeSidebarPane(btn.dataset.pane), { persist: true, autoFocus: true }),
-    );
-  });
-  $("btn-outline-right").addEventListener("click", () => setOutlineDock("right", "left-button"));
-  $("btn-outline-left").addEventListener("click", () => setOutlineDock("left", "right-button"));
-
-  // 每次合成都持有独立对象，上一轮的延迟回调不能提交下一轮的输入。
-  let composition: { tab: DocTab; el: EventTarget; revision: number } | undefined;
-  function onSourceInput(src: HTMLTextAreaElement): void {
+initHistoryDialog({
+  isLargeFile,
+  prepare: prepareDocument,
+  getActiveTab: () => getActiveTab(),
+  getMarkdown: committedMarkdown,
+  onRestored: (content, tabId, docPath) => {
     const tab = getActiveTab();
-    if (!tab || (src === primarySource ? !usesSource() : !usesSplit() || usesSource())) return;
-    markSourceChanged(src);
-    if (getPendingSplit()?.side === 0 && src === splitSource) cancelSplit();
-    tab.content = src.value;
-    if (!isComposing() && !tab.largeFileMode) {
-      if (isLargeDocument(tab.content)) enterLarge(tab, tab.content, src);
-      else if (src === splitSource) reloadRight(tab);
-    }
-    const pending = composition;
-    const ownInput =
-      pending && pending.tab === tab && pending.el === src && pending.revision === tab.editRevision;
-    recordEdit(tab, true);
-    if (ownInput) pending.revision = tab.editRevision;
-    if (tab.largeFileMode || isRightOnly()) resetFindHits();
-  }
-  for (const src of [primarySource, splitSource])
-    src.addEventListener("input", () => onSourceInput(src));
-  for (const [side, el] of [richScroll, splitSource].entries()) {
-    for (const event of ["pointerdown", "focus", "beforeinput"])
-      el.addEventListener(
-        event,
-        (e) => {
-          const pending = getPendingSplit();
-          if (
-            isRightOnly() ||
-            !usesSplit() ||
-            usesSource() ||
-            pending?.side === side ||
-            (!side && !pending)
-          )
-            return;
-          if (!prepareDocument() || !usesSplit()) {
-            e.preventDefault();
-            if (event === "focus" && side) splitSource.blur();
-          }
-        },
-        true,
-      );
-  }
-  for (const el of [primarySource, richScroll, splitSource]) {
-    el.addEventListener(
-      "compositionstart",
-      () => {
-        flushSplit();
-        const tab = getActiveTab();
-        if (!tab) return;
-        composition = { tab, el, revision: tab.editRevision };
-        composing = true;
-        stopAuto(tab);
-        clearSplitTimers();
-      },
-      true,
-    );
-    el.addEventListener("compositionend", () => {
-      const pending = composition;
-      if (!pending || pending.el !== el) return;
-      const { tab } = pending;
-      const finish = () => {
-        if (pending !== composition) return;
-        if (blueEd.editor.view.composing) {
-          window.setTimeout(finish, 10);
-          return;
-        }
-        composition = undefined;
-        composing = false;
-        if (
-          tab !== getActiveTab() ||
-          (el === splitSource &&
-            (pending.revision !== tab.editRevision || !usesSplit(tab) || usesSource(tab)))
-        )
-          return;
-        // 右栏组字结束后左栏富文本会重载成新文档，先记下旧文档引用用于判断是否真的换了文档
-        const prevDoc = el === splitSource ? blueEd.editor.state.doc : undefined;
-        if (el instanceof HTMLTextAreaElement) {
-          if (tab.content !== el.value) onSourceInput(el);
-          else if (!tab.largeFileMode && isLargeDocument(el.value, tab.diskBytes))
-            enterLarge(tab, el.value, el);
-          else if (el === splitSource && getPendingSplit()?.side === 1) reloadRight(tab);
-        }
-        flushSplit();
-        if (el === splitSource && !isRightOnly() && blueEd.editor.state.doc !== prevDoc)
-          refreshWordsAndOutline();
-        if (pendingLineBreakRefresh) applyLineBreakDisplay();
-        scheduleAuto(tab);
-        wakeDeferred();
-      };
-      // textarea 的末次 input 可能晚于微任务，下一任务再切换视图。
-      if (el === splitSource) window.setTimeout(finish, 0);
-      else queueMicrotask(finish);
-    });
-  }
-  for (const kind of ["paste", "drop"] as const)
-    richScroll.addEventListener(
-      kind,
-      (event) => {
-        const e = event as ClipboardEvent | DragEvent;
-        if (
-          e.target instanceof HTMLInputElement ||
-          e.target instanceof HTMLTextAreaElement ||
-          usesSource()
-        )
-          return;
-        const data = "clipboardData" in e ? e.clipboardData : e.dataTransfer;
-        if (!data?.getData || data.files?.length) return;
-        const text = data.getData("text/plain");
-        if (isLargeDocument(text)) {
-          if (kind === "paste") return;
-          const drop = e as DragEvent;
-          const view = blueEd.editor.view;
-          const pos = !view.dragging && view.posAtCoords({ left: drop.clientX, top: drop.clientY });
-          if (pos) handleLargePaste(text, pos.pos);
-          else showToast(PASTE_TIP);
-        } else if (isLargeDocument(data.getData("text/html") || "")) showToast(PASTE_TIP);
-        else return;
-        e.preventDefault();
-        e.stopPropagation();
-      },
-      true,
-    );
-
-  // 专注模式打字退隐：编辑器按键即触发淡出，移动鼠标超过阈值或移入顶底栏复原
-  $("editor-mount").addEventListener("keydown", (e) => {
-    if (!getViewState().focusMode || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key.length === 1 || e.key === "Backspace" || e.key === "Enter" || e.key === "Delete") {
-      markTypingActivity();
-    }
-  });
-  $("topbar").addEventListener("mouseenter", clearTypingState);
-  $("topbar").addEventListener("focusin", clearTypingState);
-  $("statusbar").addEventListener("mouseenter", clearTypingState);
-  $("statusbar").addEventListener("focusin", clearTypingState);
-  window.addEventListener("mousemove", handleTypingPointerMove);
-
-  $("btn-split-sync").addEventListener("click", () => {
-    if (!usesSplit() || !prepareDocument() || !usesSplit()) return;
-    const nextSync = getSettings().splitSyncScroll === false;
-    patchSettings({ splitSyncScroll: nextSync });
-    updateSplitControls();
-    void bridge.settingsSet({ splitSyncScroll: nextSync });
-    splitScroll.stop(false);
-    if (nextSync) syncSplitPane();
-  });
-
-  $("btn-history").addEventListener("click", () => void openHistoryDialog());
-  // Ctrl/Cmd + 鼠标滚轮调节文档显示字号（拦截 WebView2 默认整页缩放）
-  window.addEventListener("wheel", handleWheelZoom, { passive: false });
-
-  const saveOnBlur = () => getTabs().forEach(triggerAuto);
-  window.addEventListener("blur", saveOnBlur);
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      saveOnBlur();
-      pauseWindowRecheckForHidden();
-    } else {
-      checkDiagramDate();
-      refreshReferencedWatches();
-      wakeDeferred();
-      scheduleWindowRecheck();
-    }
-  });
-  // 浏览器预览仍保留关闭提示，桌面端由窗口关闭请求统一处理。
-  window.addEventListener("beforeunload", (e) => {
-    if (tabsStore.getState().isClosingWindow) return;
-    flushEditorFontSizeSave();
-    flushEditorLineHeightSave();
-    if (getTabs().some((t) => t.dirty || t.missingOnDisk || hasPendingHtml(t))) {
-      e.preventDefault();
-      e.returnValue = "";
-    }
-  });
-
-  // HTML 输入框会拦截冒泡，只在捕获阶段接管文档快捷键。
-  richScroll.addEventListener(
-    "keydown",
-    (e) => {
-      if (
-        !(e.target instanceof HTMLTextAreaElement) ||
-        !e.target.matches(".raw-html-source, .mdx-source") ||
-        !(e.ctrlKey || e.metaKey) ||
-        e.altKey ||
-        composing ||
-        e.isComposing ||
-        e.keyCode === 229 ||
-        tabsStore.getState().isClosingWindow
-      )
-        return;
-      const key = e.key.toLowerCase();
-      if (key !== "s" && (e.shiftKey || !["w", "/"].includes(key))) return;
-      e.preventDefault();
-      if (key === "s") void saveActiveTab(e.shiftKey);
-      else if (key === "w") void closeTab(getActiveTabId());
-      else toggleSourceMode();
-    },
-    true,
-  );
-
-  // Ctrl/⌘+P 单独放在 window 捕获阶段：HTML 源码框、公式输入框与语言搜索框都会拦截冒泡，
-  // 捕获阶段能保证它们里面按打印快捷键也进入统一的排版打印入口；弹窗打开时仍由 deferToDialog 拦截。
-  window.addEventListener(
-    "keydown",
-    (e) => {
-      if (
-        e.isComposing ||
-        e.keyCode === 229 ||
-        composing ||
-        e.defaultPrevented ||
-        deferToDialog(e) ||
-        tabsStore.getState().isClosingWindow
-      )
-        return;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
-        e.preventDefault();
-        void printCurrentDocument();
-      }
-    },
-    true,
-  );
-
-  // 全局快捷键
-  window.addEventListener("keydown", (e) => {
-    if (
-      e.isComposing ||
-      e.keyCode === 229 ||
-      composing ||
-      e.defaultPrevented ||
-      deferToDialog(e) ||
-      tabsStore.getState().isClosingWindow
-    )
+    if (tabsStore.getState().isClosingWindow || !tab || tab.id !== tabId || tab.path !== docPath)
+      throw new Error("当前文档已切换");
+    cacheDelete(tab.id);
+    if (isLargeDocument(content)) {
+      applyLargeEdit(tab, content);
       return;
-    const mod = e.ctrlKey || e.metaKey;
-    const cs = getSettings().customShortcuts;
-    if (
-      $("math-popover").classList.contains("hidden") &&
-      $("slash-menu").classList.contains("hidden")
-    ) {
-      if (
-        matchesActionShortcut(e, "toggleOutline", cs) &&
-        (isFindBarFocused() || blueEd.editor.view.composing)
-      )
-        return;
-      if (
-        matchesActionShortcut(e, "toggleOutline", cs) &&
-        !e.repeat &&
-        !immersivePeek.isQuickMenuOpen() &&
-        !isLargeFile() &&
-        usesSplit()
-      ) {
-        prepareSplitPreviewForJump();
-      }
-      if (!isLargeFile() && immersivePeek.handleKeyDown(e)) return;
-      if (matchesActionShortcut(e, "toggleImmersive", cs)) {
-        e.preventDefault();
-        if (!e.repeat) toggleImmersive();
-        return;
-      }
-      if (matchesActionShortcut(e, "cmdPalette", cs)) {
-        e.preventDefault();
-        openCmdPalette();
-        return;
-      }
     }
-    if (mod && e.altKey && e.shiftKey && (e.key === "0" || e.code === "Digit0")) {
-      // 盲操急救：无视样式状态，直接清空外部主题和内联 CSS
-      e.preventDefault();
-      resetCustomAppearance();
-    } else if (e.key === "F1") {
-      e.preventDefault();
-      openHelpDialog();
-    } else if (mod && !e.shiftKey && !e.altKey && e.key === ",") {
-      e.preventDefault();
-      void openSettingsDialog();
-    } else if (mod && !e.altKey && (e.key === "=" || e.key === "+" || e.code === "NumpadAdd")) {
-      e.preventDefault();
-      if (!hasOpenModalDialog()) stepEditorFontSize(1);
-    } else if (
-      mod &&
-      !e.altKey &&
-      (e.key === "-" || e.key === "_" || e.code === "NumpadSubtract")
-    ) {
-      e.preventDefault();
-      if (!hasOpenModalDialog()) stepEditorFontSize(-1);
-    } else if (mod && !e.shiftKey && !e.altKey && (e.key === "0" || e.code === "Numpad0")) {
-      e.preventDefault();
-      if (!hasOpenModalDialog()) resetEditorFontSize();
-    } else if (matchesActionShortcut(e, "cmdPalette", cs)) {
-      e.preventDefault();
-      openCmdPalette();
-    } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
-      e.preventDefault();
-      void saveActiveTab(false);
-    } else if (mod && e.shiftKey && e.key.toLowerCase() === "s") {
-      e.preventDefault();
-      void saveActiveTab(true);
-    } else if (
-      (mod && !e.shiftKey && e.key.toLowerCase() === "o") ||
-      (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === "o")
-    ) {
-      e.preventDefault();
-      if (!bridge.isFsApiSupported()) {
-        showToast("当前浏览器不支持打开本地文件夹，如需编辑本地文件请使用桌面端 Chrome / Edge");
-      } else {
-        void pickAndOpenFolder();
+    const revision = tab.editRevision;
+    resetSplit();
+    if (usesSource()) {
+      primarySource.focus();
+      primarySource.select();
+      try {
+        document.execCommand?.("insertText", false, content);
+      } catch {
+        /* 部分浏览器不允许脚本插入文字，改用直接赋值。 */
       }
-    } else if (matchesActionShortcut(e, "openCloudWorkspace", cs)) {
-      e.preventDefault();
-      openCloudWorkspaceDialog();
-    } else if (
-      (mod && !e.shiftKey && e.key.toLowerCase() === "n") ||
-      (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === "n")
-    ) {
-      e.preventDefault();
-      createTab({ title: "未命名.md", content: "" });
-    } else if (
-      (mod && !e.shiftKey && e.key.toLowerCase() === "w") ||
-      (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === "w")
-    ) {
-      e.preventDefault();
-      void closeTab(getActiveTabId());
-    } else if (mod && !e.shiftKey && e.key.toLowerCase() === "f") {
-      e.preventDefault();
-      immersivePeek.closeQuickMenu();
-      openFindBar();
-    } else if (matchesActionShortcut(e, "searchWorkspace", cs)) {
-      e.preventDefault();
-      toggleSidebar(true, false);
-      switchSidebarPane("search", { persist: false, autoFocus: true });
-    } else if (matchesActionShortcut(e, "toggleSidebar", cs)) {
-      // 默认键 Mod+B 在编辑区内留给加粗；自定义为其他组合时全局可用
-      const isDefaultSidebarKey = getEffectiveShortcut("toggleSidebar", cs) === "Mod+B";
-      if (!isDefaultSidebarKey || !document.activeElement?.closest(".ProseMirror")) {
-        e.preventDefault();
-        toggleSidebar();
-      }
-    } else if (matchesActionShortcut(e, "toggleSplit", cs)) {
-      e.preventDefault();
-      toggleSplitPane();
-    } else if (matchesActionShortcut(e, "toggleSource", cs)) {
-      e.preventDefault();
-      toggleSourceMode();
-    } else if (matchesActionShortcut(e, "toggleFocusMode", cs)) {
-      e.preventDefault();
-      setFocusMode(!getViewState().focusMode);
-    } else if (matchesActionShortcut(e, "toggleTypewriterMode", cs)) {
-      e.preventDefault();
-      setTypewriterMode(!getViewState().typewriterMode);
-    } else if (matchesActionShortcut(e, "cnTypography", cs)) {
-      e.preventDefault();
-      runCnTypography();
-    } else if (matchesActionShortcut(e, "toggleLightDark", cs)) {
-      e.preventDefault();
-      toggleLightDarkSkin();
-    } else if (
-      (e.key === "F2" || e.key === "Delete") &&
-      !mod &&
-      !e.shiftKey &&
-      !e.altKey &&
-      !hasOpenModalDialog() &&
-      !document.activeElement?.closest(
-        '.ProseMirror, input, textarea, select, [contenteditable="true"]',
-      ) &&
-      !getViewState().immersiveMode &&
-      !immersivePeek.isQuickMenuOpen() &&
-      !$("sidebar").classList.contains("hidden") &&
-      !$("pane-files").classList.contains("hidden") &&
-      getSelectedTree().path &&
-      getSelectedTree().kind
-    ) {
-      e.preventDefault();
-      const selected = getSelectedTree();
-      if (e.key === "F2") startInlineTreeRename(selected.path!, selected.kind!);
-      else void deleteTreeItem(selected.path!, selected.kind!);
-    } else if (matchesActionShortcut(e, "openPublish", cs)) {
-      e.preventDefault();
-      openPublishDialog("wechat");
-    } else if (matchesActionShortcut(e, "copyMarkdown", cs)) {
-      e.preventDefault();
-      void copySelectionAsMarkdown();
+      writeSource(primarySource, content);
+    } else {
+      rememberSource(getCurrentMarkdown());
+      blueEd.replaceMarkdownUndoable(content);
+      recordLoadedSource(content);
+      rememberSource(content);
+      blueEd.editor.view.focus();
     }
-  });
-}
+    // 原生插入可能没有触发输入事件，避免漏记或重复计数。
+    if (revision === tab.editRevision) tab.editRevision++;
+    tab.content = content;
+    tab.autoFailed = false;
+    reconcileEdit(tab, true);
+    renderTabBar();
+    syncSplitPane();
+    refreshWordsAndOutline();
+    resetFindHits();
+  },
+  showToast,
+  showConfirmDialog,
+});
 
+initUpdateDialog({
+  withSavedDocuments: (install) => prepareExit(install),
+  getSettings,
+  setSettings: (patch) => {
+    patchSettings(patch);
+    void bridge.settingsSet(patch);
+  },
+  showToast,
+  openSettingsAbout: () => openSettingsDialog("about"),
+});
+
+initHelpDialog({
+  showToast,
+  toggleImmersive,
+  togglePeek,
+  toggleSourceMode,
+  toggleSplitPane,
+  openFindBar,
+  setFocusMode,
+  isFocusMode: () => getViewState().focusMode,
+  setTypewriterMode,
+  isTypewriterMode: () => getViewState().typewriterMode,
+  stepEditorFontSize,
+  runCnTypography,
+  toggleSidebar,
+  toggleEditorFullWidth: () => toggleEditorFullWidth(),
+  openPublishDialog,
+  openSettingsDialog,
+  createTab: () => createTab({ title: "未命名.md", content: "" }),
+  switchSidebarPane,
+  openCmdPalette,
+  openHistoryDialog,
+  openUpdateDialog,
+});
+
+initSkinEngine({ getSettings, patchSettings, showToast } satisfies SkinEngineDeps);
+
+initExternalSync({
+  getTabs,
+  getActiveTab,
+  getActiveTabId,
+  renderTabBar,
+  getCurrentMarkdown: draftMarkdown,
+  getScrollTop: () => (usesSource() ? primarySource : richScroll).scrollTop,
+  applyDiskVersion,
+  onExternalInvalidated: (tab) => {
+    cacheDelete(tab.id);
+  },
+  isLargeFile: (tab) => !!(tab as DocTab).largeFileMode,
+  canReload: (tab) =>
+    !tabsStore.getState().isClosingWindow &&
+    !(tab as DocTab).writing &&
+    (tab !== getActiveTab() || !isComposing()),
+  confirmDiscard: async () =>
+    (await showConfirmDialog({
+      title: "放弃当前修改？",
+      message:
+        "加载磁盘版本会替换当前修改。当前稿是大文件时不会自动备份，要保留修改，请取消并另存为新文件。",
+      primaryText: "放弃修改并加载",
+      cancelText: "取消",
+      danger: true,
+    })) === "primary",
+  showToast,
+  saveActiveTab: () => saveActiveTab(false),
+  isDesktop: (tab) => bridge.isLocalFilePath((tab ?? getActiveTab())?.path),
+  hasPendingHtml: (tab) => hasPendingHtml(tab as DocTab),
+  isInteractionBlocked: (ignoreDialogId) => syncInteractionBlocked(ignoreDialogId),
+  isForegroundFocused: () => document.visibilityState === "visible" && document.hasFocus(),
+  isTabMounted: (tab) => getMountedTab() === tab && getActiveTabId() === tab.id,
+  getActivationSeq,
+  onAutoSaveUnblocked: (tab) => {
+    const target = tab as DocTab;
+    if (getTabs().includes(target) && canAutoSave(target)) scheduleAuto(target);
+  },
+} satisfies ExternalSyncDeps);
+
+initFileTree({
+  onTabRemoved: (tab) => releaseTab(tab as DocTab),
+  onFileRenamed: (tab, oldPath, newPath) => handleDocModeChanged(tab as DocTab, oldPath, newPath),
+  pauseFileChanges,
+  clearTabDraft: (tab) => clearTabDraft(tab as DocTab),
+  onSessionChange,
+  getTabs,
+  getActiveTab,
+  getActiveTabId,
+  removeTabById: (id) => removeTabById(id)?.removed,
+  notifyTabsChanged,
+  activateTabFresh: (id) => {
+    isolateEditorDuringSwitch();
+    activateTab(id, { skipSync: true });
+  },
+  createTab: () => createTab({ title: "未命名.md", content: "" }),
+  renderTabBar,
+  refreshExternalBanner,
+  openFileByPath,
+  pickFolder: pickAndOpenFolder,
+  openCloudWorkspace: openCloudWorkspaceDialog,
+  toggleSidebar,
+  switchSidebarPane,
+  showToast,
+  showConfirmDialog,
+  retainWatch,
+  releaseWatch,
+  revealSearchHit: (term, line) =>
+    revealSearchHit(
+      term,
+      line,
+      usesSource() ? getCurrentMarkdown() : (getActiveTab()?.content ?? ""),
+    ),
+  isInteractionBlocked: () => baseInteractionBlocked(),
+  onInteractionEnd: () => wakeDeferred(),
+} satisfies FileTreeDeps);
+
+initFindAndCmd({
+  getActiveSourceInput: currentSource,
+  getActiveTabId,
+  isMdxActive: () => isTabMdx(),
+  openMdxExample: openMdxExampleTab,
+  toggleImmersive,
+  togglePeek,
+  setImmersiveWing,
+  resetSplitRatio,
+  isSourceMode: usesSource,
+  isLargeFile,
+  prepare: prepareDocument,
+  revision: () => getActiveTab()?.editRevision,
+  getEditorHost: () =>
+    usesSource()
+      ? {
+          ...blueEd,
+          getHeadings: sourceHeadings,
+          scrollToPos: (pos: number) => jumpToHeadingPos(pos, "md"),
+        }
+      : {
+          ...blueEd,
+          scrollToPos: (pos: number) => jumpToHeadingPos(pos, "pm"),
+        },
+  getSettings,
+  showToast,
+  toggleSidebar,
+  setOutlineDock: (target) => setOutlineDock(target),
+  switchSidebarPane,
+  toggleSplitPane,
+  toggleSourceMode,
+  setFocusMode,
+  isFocusMode: () => getViewState().focusMode,
+  setTypewriterMode,
+  isTypewriterMode: () => getViewState().typewriterMode,
+  stepEditorFontSize,
+  resetEditorFontSize,
+  toggleEditorFullWidth: () => toggleEditorFullWidth(),
+  resetSidebarAndEditorWidths,
+  runCnTypography,
+  copySelectionAsMarkdown,
+  openFileByPath,
+  pickFolder: pickAndOpenFolder,
+  openCloudWorkspace: openCloudWorkspaceDialog,
+} satisfies FindCmdDeps);
+
+initSettingsDialog({
+  isLargeFile,
+  onAutoSaveChange: () => getTabs().forEach((tab) => scheduleAuto(tab)),
+  onSoftLineBreaksChange: setSoftLineBreaks,
+  onEnableMdxChange: setEnableMdx,
+  onOpenMdxExample: openMdxExampleTab,
+  onFocusModeChange: setFocusMode,
+  onTypewriterModeChange: setTypewriterMode,
+  setImmersiveWing,
+  onRestoreSessionChange,
+  getSettings,
+  patchSettings,
+  showToast,
+  getEditorFontSize: () => settingsStore.getState().editorFontSize,
+  applyEditorFontSize,
+  stepEditorFontSize,
+  resetEditorFontSize,
+  formatFontSizeLabel,
+  getEditorLineHeight: () => settingsStore.getState().editorLineHeight,
+  applyEditorLineHeight,
+  getEditorWidth: () => settingsStore.getState().editorWidth,
+  applyEditorWidth,
+  getDefaultEditorWidth: () => DEFAULT_EDITOR_WIDTH,
+} satisfies SettingsDialogDeps);
+
+// ---------- 启动流程 ----------
 async function bootstrap(): Promise<void> {
   sessionSaver.pause();
   const launchQueue = initLaunchQueue(async (handles) => {
@@ -2412,7 +1083,74 @@ async function bootstrap(): Promise<void> {
     },
     { once: true },
   );
-  bindEvents();
+  bindAppEvents({
+    blueEd,
+    richScroll,
+    primarySource,
+    splitSource,
+    peekTrigger,
+    splitScroll,
+    immersivePeek,
+    bindWidthResizers,
+    bindWidthPopover,
+    bindSplitPreviewLinks,
+    togglePeek,
+    toggleImmersive,
+    toggleSidebar,
+    switchSidebarPane,
+    setOutlineDock,
+    createTab,
+    closeTab,
+    saveActiveTab,
+    toggleSplitPane,
+    toggleSourceMode,
+    usesSource,
+    usesSplit,
+    isLargeFile,
+    isRawComposing: () => composing,
+    setRawComposing: (value) => {
+      composing = value;
+    },
+    isComposing,
+    isRightOnly,
+    getPendingSplit,
+    cancelSplit,
+    clearSplitTimers,
+    flushSplit,
+    prepareSplitPreviewForJump,
+    syncSplitPane,
+    updateSplitControls,
+    enterLarge,
+    reloadRight,
+    handleLargePaste,
+    recordEdit,
+    triggerAuto,
+    stopAuto,
+    scheduleAuto,
+    prepareDocument,
+    hasPendingHtml,
+    refreshWordsAndOutline,
+    hasPendingLineBreakRefresh: () => pendingLineBreakRefresh,
+    applyLineBreakDisplay,
+    markTypingActivity,
+    clearTypingState,
+    handleTypingPointerMove,
+    handleWheelZoom,
+    flushEditorFontSizeSave,
+    flushEditorLineHeightSave,
+    stepEditorFontSize,
+    resetEditorFontSize,
+    setFocusMode,
+    setTypewriterMode,
+    runCnTypography,
+    copySelectionAsMarkdown,
+    pickAndOpenFolder,
+    openCloudWorkspaceDialog,
+    pauseWindowRecheckForHidden,
+    scheduleWindowRecheck,
+    wakeDeferred,
+    showToast,
+  });
 
   // macOS 上用系统习惯的 ⌘K 展示命令面板快捷键
   if (isMac()) {
@@ -2572,7 +1310,7 @@ async function bootstrap(): Promise<void> {
     syncSplitPane,
     refreshWordsAndOutline,
     renderTabBar,
-    cacheDelete: (tabId) => cache.delete(tabId),
+    cacheDelete,
     openFileByPath,
     saveActiveTab,
     showToast,
