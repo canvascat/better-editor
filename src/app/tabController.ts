@@ -3,6 +3,7 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { APP_NAME } from "../appInfo";
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
+import type { AppEventBus } from "../core/eventBus";
 import type { createBlueEditor } from "../editor/createEditor";
 import { bridge } from "../services/bridge";
 import { editorJsonToMarkdown } from "../services/markdown";
@@ -31,7 +32,6 @@ import {
   invalidateExternalReload,
   isExternalProbePending,
   probeTabOnActivate,
-  refreshExternalBanner,
   releaseWatch,
   retainWatch,
 } from "../ui/externalSync";
@@ -42,8 +42,6 @@ import {
   highlightCurrentInTree,
   setWorkspaceDir,
 } from "../ui/fileTree";
-import { resetFindHits } from "../ui/findAndCmd";
-import { invalidateHistoryDialog } from "../ui/historyDialog";
 import {
   checkedFile,
   errorCode,
@@ -82,6 +80,7 @@ export type ActivateTabOpts = {
 };
 
 export interface TabControllerDeps {
+  bus: AppEventBus;
   blueEd: ReturnType<typeof createBlueEditor>;
   richScroll: HTMLElement;
   primarySource: HTMLTextAreaElement;
@@ -91,11 +90,7 @@ export interface TabControllerDeps {
   isLargeFile: () => boolean;
   isRawComposing: () => boolean;
   getSoftLineBreaks: () => boolean;
-  clearJumpHighlights: () => void;
-  clearMetaTimer: () => void;
-  resetSplit: () => void;
   flushSplit: () => boolean;
-  syncSplitPane: (markdown?: string) => void;
   updateSplitControls: () => void;
   getPendingSplit: () => PendingSplit | undefined;
   isRightOnly: () => boolean;
@@ -109,14 +104,11 @@ export interface TabControllerDeps {
   enqueueSave: (tab: DocTab, trigger: SaveTrigger) => Promise<boolean>;
   finishSnapshot: (tab: DocTab) => Promise<void>;
   clearTabDraft: (tab: DocTab) => void;
-  refreshWordsAndOutline: () => void;
-  queueLayoutRefresh: () => void;
   withDocLoadingDelay: <T>(task: () => Promise<T>) => Promise<T>;
   holdDocLoading: () => () => void;
   waitForNextPaint: () => Promise<void>;
   needsComplexPrompt: (tab: DocTab) => boolean;
   chooseComplexityOnce: (tab: DocTab) => Promise<"source" | "rich">;
-  onSessionChange: () => void;
   toggleSidebar: (force?: boolean, persist?: boolean) => void;
   switchSidebarPane: (pane: SidebarPane, opts?: SidebarOptions) => void;
   showToast: (msg: string) => void;
@@ -159,7 +151,7 @@ export function createTabController(deps: TabControllerDeps) {
   }
 
   function loadRichText(markdown: string, scrollTop = 0, cached?: PMNode) {
-    deps.clearJumpHighlights();
+    deps.bus.emit("jump-highlights:clear");
     const ms = blueEd.setMarkdown(markdown, scrollTop, cached);
     loadEpoch++;
     recordLoadedSource(markdown);
@@ -363,13 +355,10 @@ export function createTabController(deps: TabControllerDeps) {
   function clearView() {
     loadEpoch++;
     mountedTab = null;
-    deps.clearJumpHighlights();
-    invalidateHistoryDialog();
     lastSource = null;
-    deps.resetSplit();
     original = undefined;
     restoredSources = new WeakMap();
-    deps.clearMetaTimer();
+    deps.bus.emit("view:cleared");
   }
 
   function writeSource(src: HTMLTextAreaElement, text: string) {
@@ -483,11 +472,7 @@ export function createTabController(deps: TabControllerDeps) {
         deps.showToast(`文件较大（${mb.toFixed(1)} MB），已用源码打开，可直接编辑，请手动保存`);
     }
     renderTabBar();
-    deps.refreshWordsAndOutline();
-    deps.syncSplitPane();
-    refreshExternalBanner();
-    resetFindHits();
-    deps.queueLayoutRefresh();
+    deps.bus.emit("tab:shown", { tab });
     mountedTab = tab;
   }
 
@@ -628,7 +613,7 @@ export function createTabController(deps: TabControllerDeps) {
       if (hasWorkspaceDir()) highlightCurrentInTree();
       probeTabOnActivate(tab);
     }
-    deps.onSessionChange();
+    deps.bus.emit("session:changed");
   }
 
   function appendTab(opts: AppendTabOptions): DocTab {
@@ -770,7 +755,7 @@ export function createTabController(deps: TabControllerDeps) {
       activateTab(remaining[switchNeighbor].id, { skipSync: true });
     } else {
       renderTabBar();
-      deps.onSessionChange();
+      deps.bus.emit("session:changed");
     }
   }
 

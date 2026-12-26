@@ -1,5 +1,6 @@
 // 沉浸模式平移动画、两翼背景、舞台宽度测量/刷新与分屏拖拽绑定
 
+import type { AppEventBus } from "../core/eventBus";
 import type { createBlueEditor } from "../editor/createEditor";
 import { bridge } from "../services/bridge";
 import { checkDiagramDate, scheduleDiagramThemeRead } from "../services/mermaidTheme";
@@ -40,6 +41,7 @@ function slideTranslateX(el: HTMLElement): number {
 }
 
 export interface StageLayoutDeps {
+  bus: AppEventBus;
   blueEd: ReturnType<typeof createBlueEditor>;
   panes: HTMLElement;
   richScroll: HTMLElement;
@@ -61,7 +63,6 @@ export interface StageLayoutDeps {
   };
   captureOutlineScroll: () => void;
   syncOutlineDock: () => void;
-  clearJumpHighlights: () => void;
   resetSplit: () => void;
   setLastSource: (src: HTMLTextAreaElement | null) => void;
   showToast: (msg: string) => void;
@@ -120,7 +121,7 @@ export function createStageLayoutController(deps: StageLayoutDeps) {
     const stage = document.getElementById("editor-stage");
     if (!stage) return;
     // 窗口尺寸、侧栏/分屏栏宽变化会让固定在视口坐标上的色带错位，布局一移动就清掉旧高亮
-    deps.clearJumpHighlights();
+    deps.bus.emit("jump-highlights:clear");
     const split = deps.usesSplit();
     peekHost.style.setProperty("--peek-top", `${m.panesTop}px`);
     // 紧凑/适中版心预留 1048px 舒展开口供宽表与长代码自然舒展；宽敞版心(如 1080px)按实际正文加左右呼吸边距，避免宽屏下两翼被误禁用
@@ -159,7 +160,7 @@ export function createStageLayoutController(deps: StageLayoutDeps) {
     slide = undefined;
     slideGeometry = null;
     blueEd.cancelScroll();
-    deps.clearJumpHighlights();
+    deps.bus.emit("jump-highlights:clear");
     const anchorY = () =>
       place.src
         ? sourceMirror(place.src).offset(place.start) - place.src.scrollTop
@@ -288,7 +289,7 @@ export function createStageLayoutController(deps: StageLayoutDeps) {
       maxRatio: 0.72,
       initialRatio: getSettings().splitRatio ?? 0.5,
       onChange() {
-        deps.clearJumpHighlights();
+        deps.bus.emit("jump-highlights:clear");
       },
       onCommit(ratio) {
         patchSettings({ splitRatio: ratio });

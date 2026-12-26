@@ -25,6 +25,7 @@ import { mountWebMcpBridge } from "./app/webMcpBridge";
 import { createWindowSyncController } from "./app/windowSync";
 import { setAppShellHandlers } from "./components/appShellHandlers";
 import { mountApp, unmountApp } from "./components/mountApp";
+import { createEventBus, type AppEventMap } from "./core/eventBus";
 import { createBlueEditor } from "./editor/createEditor";
 import { refreshLineBreakDisplay } from "./editor/extensions";
 import { bridge, isMac, wasSettingsLoadFailed } from "./services/bridge";
@@ -85,7 +86,7 @@ import {
   selectSourceRange,
 } from "./ui/findAndCmd";
 import { initHelpDialog, openHelpDialog } from "./ui/helpDialog";
-import { initHistoryDialog } from "./ui/historyDialog";
+import { initHistoryDialog, invalidateHistoryDialog } from "./ui/historyDialog";
 import { createImmersivePeek, type PeekTarget } from "./ui/immersivePeek";
 import { clearJumpFlash } from "./ui/jumpFlash";
 import { errorText, isLargeDocument } from "./ui/largeFile";
@@ -136,6 +137,7 @@ let settingRevision = 0;
 let composing = false;
 let pendingLineBreakRefresh = false;
 
+const bus = createEventBus<AppEventMap>();
 const isLargeFile = () => !!getActiveTab()?.largeFileMode;
 const usesSource = (tab = getActiveTab()) =>
   !!tab?.largeFileMode || getViewState().sourceMode || tab?.viewMode === "source";
@@ -422,6 +424,7 @@ const {
   openRecentWorkspaceById,
   removeRecentWorkspaceById,
 } = createTabController({
+  bus,
   blueEd,
   richScroll,
   primarySource,
@@ -431,11 +434,7 @@ const {
   isLargeFile,
   isRawComposing: () => composing,
   getSoftLineBreaks,
-  clearJumpHighlights,
-  clearMetaTimer: () => clearMetaTimer(),
-  resetSplit: () => resetSplit(),
   flushSplit: () => flushSplit(),
-  syncSplitPane: (md) => syncSplitPane(md),
   updateSplitControls: () => updateSplitControls(),
   getPendingSplit: () => getPendingSplit(),
   isRightOnly: () => isRightOnly(),
@@ -449,14 +448,11 @@ const {
   enqueueSave: (tab, trigger) => enqueueSave(tab, trigger),
   finishSnapshot: (tab) => finishSnapshot(tab),
   clearTabDraft: (tab) => clearTabDraft(tab),
-  refreshWordsAndOutline: () => refreshWordsAndOutline(),
-  queueLayoutRefresh: () => queueLayoutRefresh(),
   withDocLoadingDelay,
   holdDocLoading,
   waitForNextPaint,
   needsComplexPrompt,
   chooseComplexityOnce,
-  onSessionChange,
   toggleSidebar: (force, persist) => toggleSidebar(force, persist),
   switchSidebarPane: (pane, opts) => switchSidebarPane(pane, opts),
   showToast,
@@ -471,6 +467,7 @@ const {
   resetSplitRatio,
   clearObserverTimer,
 } = createStageLayoutController({
+  bus,
   blueEd,
   panes,
   richScroll,
@@ -486,7 +483,6 @@ const {
   capturePlace,
   captureOutlineScroll: () => captureOutlineScroll(),
   syncOutlineDock: () => syncOutlineDock(),
-  clearJumpHighlights,
   resetSplit: () => resetSplit(),
   setLastSource,
   showToast,
@@ -524,6 +520,7 @@ const {
   isRightOnly,
   getPendingSplit,
 } = createSplitModeController({
+  bus,
   blueEd,
   primarySource,
   splitSource,
@@ -545,7 +542,6 @@ const {
   renderTabBar,
   forgetTree,
   clearView,
-  clearJumpHighlights,
   writeSource,
   displayMode,
   showActiveTab,
@@ -556,7 +552,6 @@ const {
   stopAuto: (tab) => stopAuto(tab),
   clearTabDraft: (tab) => clearTabDraft(tab),
   refreshWordsAndOutline: () => refreshWordsAndOutline(),
-  refreshLayout,
   holdDocLoading,
   waitForNextPaint,
   cacheDelete,
@@ -584,6 +579,7 @@ const {
   sourceHeadings,
   jumpToHeadingPos,
 } = createOutlineDockController({
+  bus,
   blueEd,
   primarySource,
   splitScroll,
@@ -594,10 +590,8 @@ const {
   currentSource,
   getCurrentMarkdown,
   lineStarts,
-  clearJumpHighlights,
   prepareSplitPreviewForJump,
   toggleImmersive,
-  refreshLayout,
   queueSettingWrite,
   showToast,
 });
@@ -622,10 +616,8 @@ const {
   bindWidthResizers,
   bindWidthPopover,
 } = createTypographyController({
+  bus,
   blueEd,
-  clearJumpHighlights,
-  queueLayoutRefresh,
-  refreshLayout,
   showToast,
   setConfirmedSidebarWidth,
   syncBootCache,
@@ -658,6 +650,7 @@ const {
   queueDraft,
   clearTabDraft,
 } = createSaveController({
+  bus,
   blueEd,
   primarySource,
   usesSource,
@@ -671,12 +664,9 @@ const {
   syncActiveTabContent,
   renderTabBar,
   enterLarge,
-  scheduleSplit,
   flushSplit,
   syncSplitPane,
-  scheduleMetaRefresh,
   refreshWordsAndOutline,
-  markTypingActivity,
   cacheDelete,
   getLoadEpoch,
   getOriginal,
@@ -691,12 +681,12 @@ const {
   flushEditorFontSizeSave,
   flushEditorLineHeightSave,
   flushSessionSave,
-  onSessionChange,
   showToast,
 });
 
 const { restoreStartup, recoverDrafts, openStandaloneFileHandles, openDroppedStandaloneFiles } =
   createStartupRestoreController({
+    bus,
     sessionSaver,
     getSettingRevision: () => settingRevision,
     withDocLoadingDelay,
@@ -706,7 +696,6 @@ const { restoreStartup, recoverDrafts, openStandaloneFileHandles, openDroppedSta
     openFileByPath,
     openWorkspaceFolder,
     refreshRecentWorkspaces,
-    onSessionChange,
     prepareDocument,
     isComposing,
     cacheDelete,
@@ -720,6 +709,32 @@ const { restoreStartup, recoverDrafts, openStandaloneFileHandles, openDroppedSta
     toggleSidebar,
     showToast,
   });
+
+// ---------- 订阅领域事件总线 ----------
+bus.on("jump-highlights:clear", () => clearJumpHighlights());
+bus.on("layout:refresh-requested", ({ immediate }) => {
+  if (immediate) refreshLayout();
+  else queueLayoutRefresh();
+});
+bus.on("session:changed", () => onSessionChange());
+bus.on("view:cleared", () => {
+  clearJumpHighlights();
+  invalidateHistoryDialog();
+  resetSplit();
+  clearMetaTimer();
+});
+bus.on("tab:shown", () => {
+  refreshWordsAndOutline();
+  syncSplitPane();
+  refreshExternalBanner();
+  resetFindHits();
+  queueLayoutRefresh();
+});
+bus.on("doc:edited", ({ tab, fromSource }) => {
+  markTypingActivity();
+  scheduleSplit(fromSource && !usesSource(tab) ? 1 : 0);
+  scheduleMetaRefresh();
+});
 
 // ---------- 软换行与 MDX 模式开关 ----------
 function applyLineBreakDisplay(): void {
@@ -1216,6 +1231,7 @@ async function bootstrap(): Promise<void> {
     () => {
       disposeWindowSync();
       disposeFileTree();
+      bus.clear();
       window.removeEventListener("focus", onWindowFocus);
       document.removeEventListener("click", wakeAfterRawHtml, true);
       document.removeEventListener("keydown", wakeAfterRawHtml, true);
@@ -1302,6 +1318,7 @@ async function bootstrap(): Promise<void> {
   (window as unknown as Record<string, unknown>).__blueV1 = {
     editor: blueEd,
     commands,
+    bus,
     handleOpenLink,
     openFileByPath,
     setWorkspaceDir,

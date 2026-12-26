@@ -1,5 +1,6 @@
 // 平台标记、专注/打字机模式、字号/行高调节与侧栏/版心宽度交互
 
+import type { AppEventBus } from "../core/eventBus";
 import type { createBlueEditor } from "../editor/createEditor";
 import { bridge, isMac, isWindows } from "../services/bridge";
 import {
@@ -29,10 +30,8 @@ export function applyPlatformClasses(): void {
 }
 
 export interface TypographyDeps {
+  bus: AppEventBus;
   blueEd: ReturnType<typeof createBlueEditor>;
-  clearJumpHighlights: () => void;
-  queueLayoutRefresh: () => void;
-  refreshLayout: () => void;
   showToast: (msg: string) => void;
   setConfirmedSidebarWidth: (width: number) => void;
   syncBootCache: () => void;
@@ -219,9 +218,9 @@ export function createTypographyController(deps: TypographyDeps) {
   function applySidebarWidth(px: number, persist = true): void {
     const next = setSidebarWidth(px);
     document.documentElement.style.setProperty("--sidebar-width", `${next}px`);
-    deps.clearJumpHighlights();
+    deps.bus.emit("jump-highlights:clear");
     // 写入宽度后合并刷新一次布局，拖动跨过临界宽度时立即切换大纲位置
-    deps.queueLayoutRefresh();
+    deps.bus.emit("layout:refresh-requested", { immediate: false });
     if (persist) persistSidebarWidth(next);
   }
 
@@ -235,7 +234,7 @@ export function createTypographyController(deps: TypographyDeps) {
     document.documentElement.style.setProperty("--editor-max-width", `${next}px`);
     document.body.classList.toggle("editor-full-width", nextFullWidth);
 
-    deps.refreshLayout();
+    deps.bus.emit("layout:refresh-requested", { immediate: true });
     if (persist)
       void bridge.settingsSet({
         editorWidth: next,

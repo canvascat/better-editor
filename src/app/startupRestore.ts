@@ -1,5 +1,6 @@
 // 启动会话恢复、崩溃草稿恢复、单文件句柄与拖放打开
 
+import type { AppEventBus } from "../core/eventBus";
 import { bridge, type DraftRecord } from "../services/bridge";
 import { decodeBytes } from "../services/webFs";
 import {
@@ -44,6 +45,7 @@ import { DOC_EXT_RE } from "../utils/docExt";
 import type { DraftTab } from "./saveController";
 
 export interface StartupRestoreDeps {
+  bus: AppEventBus;
   sessionSaver: ReturnType<typeof createSessionSaver>;
   getSettingRevision: () => number;
   withDocLoadingDelay: <T>(task: () => Promise<T>) => Promise<T>;
@@ -53,7 +55,6 @@ export interface StartupRestoreDeps {
   openFileByPath: (filePath: string, canOpen?: () => boolean) => Promise<DocTab | null>;
   openWorkspaceFolder: (dir: string, opts: { persist: boolean }) => Promise<void>;
   refreshRecentWorkspaces: () => Promise<void>;
-  onSessionChange: () => void;
   prepareDocument: () => boolean;
   isComposing: () => boolean;
   cacheDelete: (tabId: string) => void;
@@ -134,7 +135,7 @@ export function createStartupRestoreController(deps: StartupRestoreDeps) {
             if (target) await deps.activateTabInteractive(target.id);
             summarizeRestoreSkips(restored);
           }
-          deps.onSessionChange();
+          deps.bus.emit("session:changed");
         },
       );
     }
@@ -148,7 +149,8 @@ export function createStartupRestoreController(deps: StartupRestoreDeps) {
 
     deps.sessionSaver.resume(deps.getSettingRevision() ? null : previous);
     setBootReady(true);
-    if (deps.getSettingRevision() || shouldSaveAfterRestore(results, false)) deps.onSessionChange();
+    if (deps.getSettingRevision() || shouldSaveAfterRestore(results, false))
+      deps.bus.emit("session:changed");
   }
 
   async function recoverDrafts(): Promise<void> {
