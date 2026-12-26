@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="public/icons/icon.svg" width="64" alt="better editor">
+  <img src="public/icons/icon.svg" width="64" alt="Better Editor">
 </p>
 
-<h1 align="center">better editor</h1>
+<h1 align="center">Better Editor</h1>
 
 <p align="center">
   轻快的 Markdown 编辑器，所见即所得，写完就能排版发布<br>
@@ -25,7 +25,7 @@
 
 ## 核心特性
 
-better editor 是面向桌面端 Chromium 浏览器（Chrome / Edge）的 Markdown PWA 应用。它通过浏览器原生的 File System Access API 直接打开并读写本地文件夹，也可以连接 GitHub / Gitee / WebDAV 云端笔记仓库；无需注册，可一键安装为独立桌面窗口，断网也能写。
+Better Editor 是面向桌面端 Chromium 浏览器（Chrome / Edge）的 Markdown PWA 应用。它通过浏览器原生的 File System Access API 直接打开并读写本地文件夹，也可以连接 GitHub / Gitee / WebDAV 云端笔记仓库；无需注册，可一键安装为独立桌面窗口，断网也能写。
 
 ### 工作区
 

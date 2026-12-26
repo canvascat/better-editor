@@ -3,7 +3,18 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin, lazyPlugins } from "vite-plus";
 import { VitePWA } from "vite-plugin-pwa";
-import { displayName as APP_NAME, name as APP_ID } from "./package.json";
+import {
+  displayName as APP_NAME,
+  name as APP_ID,
+  version as APP_VERSION,
+  repository,
+} from "./package.json";
+
+const APP_REPO_URL = repository.url
+  .trim()
+  .replace(/^git\+/, "")
+  .replace(/\.git$/i, "")
+  .replace(/\/+$/, "");
 
 function resolveBase(): string {
   const raw = (process.env.VITE_BASE || process.env.BASE_PATH || "./").trim();
@@ -42,6 +53,12 @@ function katexWoff2Only(): Plugin {
 }
 
 export default defineConfig({
+  define: {
+    __APP_NAME__: JSON.stringify(APP_NAME),
+    __APP_ID__: JSON.stringify(APP_ID),
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __APP_REPO_URL__: JSON.stringify(APP_REPO_URL),
+  },
   lint: {
     options: { typeAware: true, typeCheck: true },
   },

@@ -1,8 +1,7 @@
 // PWA 离线更新管理器：基于 vite-plugin-pwa（Workbox + virtual:pwa-register）
 
 import { registerSW } from "virtual:pwa-register";
-import { version } from "../../package.json";
-import { APP_NAME } from "../appInfo";
+import { APP_NAME, APP_VERSION } from "../appInfo";
 import { bridge } from "./bridge";
 
 export type PwaUpdateState =
@@ -28,7 +27,7 @@ let updateCallback: ((info: UpdateInfo) => void) | null = null;
 let registered = false;
 
 export function getUpdateVersion(): Promise<string> {
-  return bridge.getAppVersion().catch(() => version);
+  return bridge.getAppVersion().catch(() => APP_VERSION);
 }
 
 function makeInfo(state: PwaUpdateState, currentVersion: string, message?: string): UpdateInfo {

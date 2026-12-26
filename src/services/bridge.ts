@@ -1,7 +1,6 @@
 // 桥接层：纯 Chromium PWA 实现（File System Access API + IndexedDB + localStorage）
 
-import { version } from "../../package.json";
-import { APP_ID, APP_NAME } from "../appInfo";
+import { APP_ID, APP_NAME, APP_VERSION } from "../appInfo";
 import type { SkinId, ThemeMode } from "../styles/skins";
 import { fileUrlToLocalPath, resolveLocalPath } from "../ui/paths";
 import { checkedFile, outputBytes } from "../ui/largeFile";
@@ -563,6 +562,6 @@ export const bridge = {
   },
 
   async getAppVersion(): Promise<string> {
-    return version;
+    return APP_VERSION;
   },
 };

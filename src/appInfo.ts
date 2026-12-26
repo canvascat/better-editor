@@ -1,5 +1,5 @@
-// 产品展示名与技术标识统一取自 package.json（displayName 用于界面文案，name 用于存储键名等标识）
-import { displayName, name } from "../package.json";
-
-export const APP_NAME: string = displayName;
-export const APP_ID: string = name;
+// 产品展示名、技术标识、版本与仓库地址由 vite.config.ts 的 define 从 package.json 编译期注入
+export const APP_NAME: string = __APP_NAME__;
+export const APP_ID: string = __APP_ID__;
+export const APP_VERSION: string = __APP_VERSION__;
+export const APP_REPO_URL: string = __APP_REPO_URL__;
