@@ -1,7 +1,7 @@
 {
   "name": "better-editor",
   "displayName": "Better Editor",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "极轻极快的中文所见即所得 Markdown 写作与发布台（Chromium PWA）",
   "homepage": "https://canvascat.github.io/better-editor/",
