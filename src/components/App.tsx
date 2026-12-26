@@ -1,9 +1,27 @@
 import { memo } from "react";
+import { cn } from "@/lib/utils";
+import { useViewStore } from "@/store/useStore";
 import { AppDialogs } from "./AppDialogs";
 import { EditorStage } from "./EditorStage";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
 import { TopBar } from "./TopBar";
+
+const DocLoadingBar = memo(function DocLoadingBar() {
+  const loading = useViewStore((s) => s.docLoading);
+  return (
+    <div
+      id="doc-loading-bar"
+      className={cn("doc-loading", !loading && "hidden")}
+      hidden={!loading}
+      role="status"
+      aria-live="polite"
+    >
+      <span className="doc-loading-spinner" aria-hidden="true" />
+      <span id="doc-loading-label">正在加载较长文档…</span>
+    </div>
+  );
+});
 
 // 右侧大纲停靠栏独立于舞台与 React 重绘：唯一的 #outline-list 由 syncOutlineDock() 在左右宿主间移动
 const OutlineDock = memo(function OutlineDock() {
@@ -37,16 +55,7 @@ export function App() {
         </div>
         <StatusBar />
       </div>
-      <div
-        id="doc-loading-bar"
-        className="doc-loading hidden"
-        hidden
-        role="status"
-        aria-live="polite"
-      >
-        <span className="doc-loading-spinner" aria-hidden="true" />
-        <span id="doc-loading-label">正在加载较长文档…</span>
-      </div>
+      <DocLoadingBar />
       <div id="toast" className="toast hidden" popover="manual" role="status" aria-live="polite" />
       <AppDialogs />
     </>

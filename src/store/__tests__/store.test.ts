@@ -194,6 +194,15 @@ describe("viewStore", () => {
       sidebarPane: "outline",
       outlineFitsRight: false,
       widthPopoverOpen: true,
+      docLoading: false,
+      displaySource: false,
+      displaySplit: false,
+      splitSyncScroll: true,
+      wordsText: "0 字",
+      wordsTitle: "",
+      readTimeText: "",
+      showReadTime: true,
+      perfText: "就绪",
     });
 
     viewStore.reset();
@@ -207,6 +216,15 @@ describe("viewStore", () => {
       sidebarPane: "files",
       outlineFitsRight: false,
       widthPopoverOpen: false,
+      docLoading: false,
+      displaySource: false,
+      displaySplit: false,
+      splitSyncScroll: true,
+      wordsText: "0 字",
+      wordsTitle: "",
+      readTimeText: "",
+      showReadTime: true,
+      perfText: "就绪",
     });
   });
 });

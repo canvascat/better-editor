@@ -305,8 +305,6 @@ export function createTypographyController(deps: TypographyDeps) {
     const pop = $("width-popover");
     const setOpen = (open: boolean) => {
       setWidthPopoverOpen(open);
-      pop.classList.toggle("hidden", !open);
-      btn.setAttribute("aria-expanded", String(open));
     };
 
     btn.addEventListener("click", () => setOpen(pop.classList.contains("hidden")));

@@ -20,7 +20,9 @@ import {
   setActiveTabId,
   setCloudWorkspaceOpen,
   setClosingTab,
+  setDisplayModeState,
   setRecentWorkspaces,
+  setStatusMetrics,
   tabsStore,
   workspaceStore,
   type AppendTabOptions,
@@ -370,18 +372,11 @@ export function createTabController(deps: TabControllerDeps) {
   function displayMode(tab: DocTab) {
     const source = deps.usesSource(tab);
     const split = deps.usesSplit(tab);
-    for (const [id, on] of [
-      ["btn-source", source],
-      ["btn-split", split],
-    ] as const) {
-      $(id).classList.toggle("active", on);
-      $(id).setAttribute("aria-pressed", String(on));
-    }
+    setDisplayModeState({ displaySource: source, displaySplit: split });
     richScroll.classList.toggle("hidden", source);
     primarySource.classList.toggle("hidden", !source);
     $("split-pane").classList.toggle("hidden", !split);
     $("split-resizer").hidden = !split;
-    $("split-status-controls").classList.toggle("hidden", !split);
     deps.updateSplitControls();
     applyShowReadingTime(getSettings().showReadingTime !== false);
   }
@@ -448,7 +443,7 @@ export function createTabController(deps: TabControllerDeps) {
       writeSource(primarySource, tab.content);
       if (!preserve) primarySource.setSelectionRange(0, 0);
       primarySource.scrollTop = scrollTop;
-      $("stat-perf").textContent = "源码模式";
+      setStatusMetrics({ perfText: "源码模式" });
     } else {
       const cached =
         hit &&
@@ -462,8 +457,9 @@ export function createTabController(deps: TabControllerDeps) {
           ? hit.doc
           : undefined;
       if (loadedMs !== undefined) recordLoadedSource(tab.content);
-      $("stat-perf").textContent =
-        `渲染 ${loadedMs ?? loadRichText(tab.content, scrollTop, cached)} ms`;
+      setStatusMetrics({
+        perfText: `渲染 ${loadedMs ?? loadRichText(tab.content, scrollTop, cached)} ms`,
+      });
     }
     if (tab.largeFileMode && !tab.notified) {
       tab.notified = true;

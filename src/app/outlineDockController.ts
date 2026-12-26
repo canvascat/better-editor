@@ -13,6 +13,7 @@ import {
   setOutlineFitsRight,
   setSidebarOpen,
   setSidebarPane,
+  setStatusMetrics,
   settingsStore,
   tabsStore,
   type DocTab,
@@ -153,7 +154,6 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     setSidebarOpen(next);
     sb.classList.toggle("hidden", !next);
     document.documentElement.classList.remove("boot-sidebar-hidden");
-    $("btn-sidebar").classList.toggle("active", next);
   }
 
   function toggleSidebar(force?: boolean, persist = true): void {
@@ -448,22 +448,26 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
   function refreshWordsAndOutline(): void {
     const tab = getActiveTab();
     if (tab?.largeFileMode) {
-      $("stat-words").textContent = "大文件 · 源码 · 手动保存";
-      $("stat-words").title =
-        tab.diskBytes != null
-          ? `磁盘大小 ${(tab.diskBytes / 1e6).toFixed(1)} MB`
-          : `${deps.primarySource.textLength} 个字符`;
-      $("stat-read").textContent = "";
+      setStatusMetrics({
+        wordsText: "大文件 · 源码 · 手动保存",
+        wordsTitle:
+          tab.diskBytes != null
+            ? `磁盘大小 ${(tab.diskBytes / 1e6).toFixed(1)} MB`
+            : `${deps.primarySource.textLength} 个字符`,
+        readTimeText: "",
+      });
       renderOutline();
       return;
     }
-    $("stat-words").title = "";
     const plain = deps.usesSource()
       ? $<HTMLTextAreaElement>("source-editor").value
       : deps.blueEd.editor.getText();
     const { chars, minutes } = countDocumentWords(plain);
-    $("stat-words").textContent = `${chars.toLocaleString()} 字`;
-    $("stat-read").textContent = `预计阅读 ${minutes} 分钟`;
+    setStatusMetrics({
+      wordsText: `${chars.toLocaleString()} 字`,
+      wordsTitle: "",
+      readTimeText: `预计阅读 ${minutes} 分钟`,
+    });
     if (isOutlineVisible()) {
       renderOutline();
     }
