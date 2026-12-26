@@ -4,6 +4,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { APP_NAME } from "../appInfo";
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import type { AppEventBus } from "../core/eventBus";
+import { canCloseTabNow } from "../core/sessionGuard";
 import type { createBlueEditor } from "../editor/createEditor";
 import { bridge } from "../services/bridge";
 import { editorJsonToMarkdown } from "../services/markdown";
@@ -764,9 +765,12 @@ export function createTabController(deps: TabControllerDeps) {
     }
     if (
       !tab ||
-      closingTab ||
-      isClosingWindow ||
-      fileChanges ||
+      !canCloseTabNow({
+        isClosingWindow,
+        hasClosingTab: Boolean(closingTab),
+        fileChanges,
+        isComposing: false,
+      }) ||
       (tab === getActiveTab() && !deps.flushSplit())
     )
       return;

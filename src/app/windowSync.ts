@@ -1,5 +1,6 @@
 // 外部同步交互阻塞判定、聚焦合并重检与延迟动作唤醒
 
+import { isSessionInteractionBlocked } from "../core/sessionGuard";
 import { bridge } from "../services/bridge";
 import { hasOpenModalDialog, settingsStore, tabsStore } from "../store";
 import { checkActiveOnFocus, wakeExternalSyncActions } from "../ui/externalSync";
@@ -26,15 +27,14 @@ export function createWindowSyncController(deps: WindowSyncDeps) {
 
   function baseInteractionBlocked(ignoreDialogId?: string): boolean {
     const { isClosingWindow, closingTab, fileChanges } = tabsStore.getState();
-    return (
-      !settingsStore.getState().bootReady ||
-      isClosingWindow ||
-      Boolean(closingTab) ||
-      fileChanges > 0 ||
-      deps.isComposing() ||
-      deps.isRawComposing() ||
-      hasOpenModalDialog(ignoreDialogId)
-    );
+    return isSessionInteractionBlocked({
+      bootReady: settingsStore.getState().bootReady,
+      isClosingWindow,
+      hasClosingTab: Boolean(closingTab),
+      fileChanges,
+      isComposing: deps.isComposing() || deps.isRawComposing(),
+      hasOpenModal: hasOpenModalDialog(ignoreDialogId),
+    });
   }
 
   function syncInteractionBlocked(ignoreDialogId?: string): boolean {

@@ -2,6 +2,7 @@
 
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { AppEventBus } from "../core/eventBus";
+import { canStartWindowExit, evaluateAutoSave } from "../core/sessionGuard";
 import type { createBlueEditor } from "../editor/createEditor";
 import {
   bridge,
@@ -115,30 +116,32 @@ export function createSaveController(deps: SaveControllerDeps) {
   }
 
   function canAutoSave(tab: DocTab) {
-    if (isTabReadOnly(tab)) return false;
     const isCloud = isTabCloud(tab);
-    const autoSaveEnabled = isCloud
-      ? getSettings().cloudAutoSave === true
-      : getSettings().autoSave !== false;
-    return (
-      !tab.largeFileMode &&
-      tab.dirty &&
-      !!tab.path &&
-      !tab.fileBusy &&
-      !tab.autoFailed &&
-      !tab.recoveredFromDraft &&
-      !tab.externalBlocked &&
-      !tab.externalChange &&
-      !isExternalProbePending(tab) &&
-      !tab.missingOnDisk &&
-      tab.encoding === "utf8" &&
-      !deps.hasDecodingErrors(tab) &&
-      !!tab.diskFingerprint &&
-      !wasSettingsLoadFailed() &&
-      autoSaveEnabled &&
-      !(tab === getActiveTab() && (deps.isRawComposing() || blueEd.editor.view.composing)) &&
-      !getTabs().some((other) => other !== tab && isSamePath(tab.path, other.path))
-    );
+    return evaluateAutoSave({
+      readOnly: isTabReadOnly(tab),
+      autoSaveEnabled: isCloud
+        ? getSettings().cloudAutoSave === true
+        : getSettings().autoSave !== false,
+      largeFileMode: tab.largeFileMode,
+      dirty: tab.dirty,
+      hasPath: !!tab.path,
+      fileBusy: !!tab.fileBusy,
+      autoFailed: !!tab.autoFailed,
+      recoveredFromDraft: !!tab.recoveredFromDraft,
+      externalBlocked: !!tab.externalBlocked,
+      externalChange: !!tab.externalChange,
+      externalProbePending: isExternalProbePending(tab),
+      missingOnDisk: !!tab.missingOnDisk,
+      encoding: tab.encoding ?? "",
+      hasDecodingErrors: deps.hasDecodingErrors(tab),
+      hasFingerprint: !!tab.diskFingerprint,
+      settingsLoadFailed: wasSettingsLoadFailed(),
+      isActiveAndComposing:
+        tab === getActiveTab() && (deps.isRawComposing() || blueEd.editor.view.composing),
+      hasDuplicateOpenPath: getTabs().some(
+        (other) => other !== tab && isSamePath(tab.path, other.path),
+      ),
+    }).allowed;
   }
 
   function getAutoSaveDelayMs(tab?: DocTab): number {
@@ -265,13 +268,14 @@ export function createSaveController(deps: SaveControllerDeps) {
   async function prepareExit(install?: () => Promise<void>): Promise<void> {
     const { isClosingWindow, closingTab, fileChanges } = tabsStore.getState();
     if (
-      isClosingWindow ||
-      closingTab ||
-      fileChanges ||
-      !settingsStore.getState().bootReady ||
-      deps.isRawComposing() ||
-      blueEd.editor.view.composing ||
-      isConfirmOrInputDialogOpen()
+      !canStartWindowExit({
+        bootReady: settingsStore.getState().bootReady,
+        isClosingWindow,
+        hasClosingTab: Boolean(closingTab),
+        fileChanges,
+        isComposing: deps.isRawComposing() || blueEd.editor.view.composing,
+        hasOpenModal: isConfirmOrInputDialogOpen(),
+      })
     ) {
       deps.showToast("请先完成当前操作");
       return;
