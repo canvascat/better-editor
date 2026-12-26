@@ -259,7 +259,7 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
               type="button"
               variant="ghost"
               size="icon-sm"
-              className={cn("diagram-viewer-fit size-[26px]", isFit && "is-fit")}
+              className={cn("diagram-viewer-fit size-[26px] rounded-sm", isFit && "is-fit")}
               data-viewer-zoom="fit"
               aria-label="按窗口适宽"
               title="按窗口适宽"
@@ -271,7 +271,7 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="size-[26px]"
+              className="size-[26px] rounded-sm"
               data-viewer-zoom="out"
               aria-label="缩小图表"
               title="缩小图表"
@@ -286,7 +286,7 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="size-[26px]"
+              className="size-[26px] rounded-sm"
               data-viewer-zoom="in"
               aria-label="放大图表"
               title="放大图表"
@@ -300,7 +300,7 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
               type="button"
               variant="outline"
               size="sm"
-              className="diagram-viewer-export h-[26px] px-2.5 text-[12px]"
+              className="diagram-viewer-export h-8 rounded-md px-2.5 text-[12.5px]"
               data-viewer-export="svg"
               title="导出 SVG 矢量图"
               disabled={exporting}
@@ -312,7 +312,7 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
               type="button"
               variant="outline"
               size="sm"
-              className="diagram-viewer-export h-[26px] px-2.5 text-[12px]"
+              className="diagram-viewer-export h-8 rounded-md px-2.5 text-[12.5px]"
               data-viewer-export="png"
               title="导出 PNG 图片"
               disabled={exporting}
@@ -325,8 +325,8 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
-              className="diagram-viewer-close size-[26px]"
+              size="icon"
+              className="diagram-viewer-close size-8 rounded-md"
               aria-label="关闭"
               title="关闭"
             >

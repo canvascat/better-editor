@@ -1340,11 +1340,14 @@ body.is-resizing-col {
 .diagram-viewer-zoom {
   display: inline-flex;
   align-items: center;
+  box-sizing: border-box;
+  height: 32px;
   gap: 2px;
   padding: 2px;
-  border: 1px solid var(--ui-border2);
+  border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-md);
   background: var(--ui-card);
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 }
 .diagram-viewer-zoom button.is-fit {
   color: var(--ui-accent);
