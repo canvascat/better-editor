@@ -328,7 +328,7 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
 
     const tablist = document.querySelector('[role="tablist"][aria-orientation="vertical"]');
     expect(tablist).not.toBeNull();
-    expect(tablist?.querySelectorAll(".settab")).toHaveLength(4);
+    expect(tablist?.querySelectorAll(".settab")).toHaveLength(5);
 
     const search = document.getElementById("set-search") as HTMLInputElement;
     expect(search).not.toBeNull();

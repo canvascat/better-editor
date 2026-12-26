@@ -14,4 +14,4 @@ export interface DocTab {
   missingOnDisk?: boolean;
 }
 
-export type SettingsTab = "appearance" | "writing" | "shortcuts" | "about";
+export type SettingsTab = "appearance" | "writing" | "image-host" | "shortcuts" | "about";

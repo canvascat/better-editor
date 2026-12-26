@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
+  CloudUpload,
   Contrast,
   Info,
   Keyboard,
@@ -19,10 +20,16 @@ import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
-import { bridge, wasSettingsLoadFailed } from "@/services/bridge";
+import {
+  bridge,
+  isImageHostConfigured,
+  normalizeImageHostSettings,
+  wasSettingsLoadFailed,
+} from "@/services/bridge";
 import type { SettingsDialogState } from "@/store/dialogStore";
 import { useDialogStore, useSettingsStore } from "@/store/useStore";
 import { SKINS, migrateSkinId, type SkinId } from "@/styles/skins";
@@ -100,6 +107,7 @@ interface SettingsNavItem {
 const SETTINGS_TABS: SettingsNavItem[] = [
   { id: "appearance", label: "外观与主题", icon: Contrast },
   { id: "writing", label: "写作与文件", icon: SlidersHorizontal },
+  { id: "image-host", label: "图床服务", icon: CloudUpload },
   { id: "shortcuts", label: "快捷键", icon: Keyboard },
   { id: "about", label: "更新与关于", icon: Info, dividerBefore: true },
 ];
@@ -107,6 +115,7 @@ const SETTINGS_TABS: SettingsNavItem[] = [
 const TAB_LABELS: Record<SettingsTab, string> = {
   appearance: "外观与主题",
   writing: "写作与文件",
+  "image-host": "图床服务",
   shortcuts: "快捷键",
   about: "更新与关于",
 };
@@ -318,11 +327,11 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
   },
   {
     id: "image-host",
-    title: "图床上传",
+    title: "图床服务",
     description: "配置 GitHub 仓库或 S3 兼容对象存储（R2 / OSS / COS / MinIO）",
     keywords: "图床 外链 上传 github s3 r2 oss cos minio image host",
-    tab: "writing",
-    elementId: "asset-dir-heading",
+    tab: "image-host",
+    elementId: "set-pane-image-host",
   },
   {
     id: "check-update",
@@ -412,6 +421,13 @@ function SettingsDialogBody({
   const darkSkin = normalizeDarkSkin(settings.darkSkin);
   const followSystem = settings.themeMode === "system";
   const assetMode = settings.assetDirMode ?? "per-doc";
+  const imageHostCfg = normalizeImageHostSettings(settings.imageHost);
+  const imageHostReady = isImageHostConfigured(imageHostCfg);
+  const imageHostSummary = imageHostReady
+    ? imageHostCfg.kind === "s3"
+      ? `当前使用 S3 对象存储 · ${imageHostCfg.s3.bucket}`
+      : `当前使用 GitHub · ${imageHostCfg.github.repo}`
+    : "尚未完成配置，插入图片前请先前往「图床服务」填写";
   const autoSaveDisabled = wasSettingsLoadFailed();
 
   const followRef = useRef<HTMLInputElement | null>(null);
@@ -1285,8 +1301,49 @@ function SettingsDialogBody({
                 </div>
                 <div
                   id="set-asset-image-host"
-                  className={cn("px-4 py-3", assetMode !== "image-host" && "hidden")}
+                  className={cn(
+                    "flex items-center justify-between gap-4 px-4 py-3 max-sm:flex-col max-sm:items-start max-sm:gap-2",
+                    assetMode !== "image-host" && "hidden",
+                  )}
                 >
+                  <span className="text-[12.5px] text-[var(--ui-text2)]">{imageHostSummary}</span>
+                  <Button
+                    id="btn-goto-image-host-tab"
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => switchSettingsTab("image-host")}
+                  >
+                    前往图床服务配置
+                  </Button>
+                </div>
+              </SettingsGroupCard>
+            </section>
+
+            <section
+              id="set-pane-image-host"
+              className={cn(
+                SET_PANE_CLASS,
+                (isSearching || dialog.tab !== "image-host") && "hidden",
+              )}
+            >
+              <h2 className={SET_PAGE_TITLE_CLASS}>图床服务</h2>
+              <SettingsGroupCard>
+                <SettingsRow
+                  title="插入图片时直传图床"
+                  titleId="set-image-host-enabled-label"
+                  description="开启后，粘贴或拖入图片将直接上传到下方图床并插入外链；关闭则改回本地目录保存。"
+                >
+                  <Switch
+                    id="set-image-host-enabled"
+                    aria-labelledby="set-image-host-enabled-label"
+                    checked={assetMode === "image-host"}
+                    onCheckedChange={(on) => handleAssetModeChange(on ? "image-host" : "per-doc")}
+                  />
+                </SettingsRow>
+              </SettingsGroupCard>
+              <SettingsGroupCard>
+                <div className="p-4">
                   <ImageHostSettingsPanel value={settings.imageHost} openSeq={dialog.openSeq} />
                 </div>
               </SettingsGroupCard>
