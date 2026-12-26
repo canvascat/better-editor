@@ -12,6 +12,7 @@ import {
   renderSplitPreview,
 } from "../markdown";
 import { hasActiveImageValidationScope } from "../htmlSanitizer";
+import { highlightCodeBlocks } from "../codeHighlighter";
 import { buildPlatformHtml } from "../publish";
 
 function parseFragment(html: string): DocumentFragment {
@@ -1412,6 +1413,99 @@ describe("任务清单在分屏预览与纯净 HTML 中的渲染", () => {
     expect(fragment.querySelector(".math-block")?.getAttribute("data-type")).toBe("math-block");
     expect(fragment.querySelector("pre > code .hljs-keyword")?.textContent).toBe("const");
     expect(fragment.querySelector("pre > code .hljs-string")?.textContent).toBe("'hi'");
+  });
+
+  it("已完成父任务含未完成子任务时，.task-body 不包含子列表且保持节点顺序", () => {
+    const nestedMd = ["- [x] 父任务", "  - [ ] 子任务", "- [x] 另一项"].join("\n");
+    const { fragment } = renderSplitPreview(nestedMd, undefined, true);
+    const rootList = fragment.querySelector('ul[data-type="taskList"]')!;
+    const parent = rootList.querySelector(':scope > li[data-checked="true"]')!;
+    const body = parent.querySelector(":scope > div > .task-body");
+    expect(body).not.toBeNull();
+    expect(body?.textContent).toContain("父任务");
+    expect(body?.textContent).not.toContain("子任务");
+    expect(body?.querySelector("ul, ol")).toBeNull();
+    const nestedList = parent.querySelector(':scope > div > ul[data-type="taskList"]');
+    expect(nestedList).not.toBeNull();
+    const child = nestedList!.querySelector(":scope > li")!;
+    expect(child.getAttribute("data-checked")).toBe("false");
+    expect(child.querySelector(":scope > div > .task-body")?.textContent?.trim()).toBe("子任务");
+    const text = (parent.textContent || "").replace(/\s+/g, "");
+    expect(text.indexOf("父任务")).toBeLessThan(text.indexOf("子任务"));
+  });
+
+  it("已完成任务内嵌引用块与代码块时，.task-body 只包本任务段落且保持节点顺序", () => {
+    const richMd = [
+      "- [x] 首段",
+      "",
+      "  > 引用说明",
+      "  >",
+      "  > - [ ] 引用里的子任务",
+      "",
+      "  ```js",
+      "  const a = 1;",
+      "  ```",
+      "",
+      "  后续段落",
+    ].join("\n");
+    const { fragment } = renderSplitPreview(richMd, undefined, true);
+    const exported = parseFragment(markdownToCleanHtml(richMd, { upgradeTasks: true }));
+    for (const root of [fragment, exported]) {
+      const parent = root.querySelector('ul[data-type="taskList"] > li[data-checked="true"]')!;
+      const content = parent.querySelector(":scope > div")!;
+      const bodies = [...content.querySelectorAll(":scope > .task-body")];
+      expect(bodies).toHaveLength(2);
+      expect(bodies[0].textContent?.trim()).toBe("首段");
+      expect(bodies[1].textContent?.trim()).toBe("后续段落");
+      for (const body of bodies) {
+        expect(body.querySelector("blockquote, pre, ul, ol, table")).toBeNull();
+      }
+      const quote = content.querySelector(":scope > blockquote")!;
+      const pre = content.querySelector(":scope > pre")!;
+      expect(quote.closest(".task-body")).toBeNull();
+      expect(pre.closest(".task-body")).toBeNull();
+      const child = quote.querySelector('ul[data-type="taskList"] > li[data-checked="false"]')!;
+      expect(child.closest(".task-body")).toBeNull();
+      const order = [...content.children].map((el) =>
+        el.matches(".task-body") ? `body:${el.textContent?.trim()}` : el.tagName,
+      );
+      expect(order).toEqual(["body:首段", "BLOCKQUOTE", "PRE", "body:后续段落"]);
+    }
+  });
+
+  it("代码高亮遵守累计块数与字符预算，超限块保留原始纯文本", () => {
+    const host = document.createElement("div");
+    for (let i = 0; i < 4; i++) {
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.className = "language-js";
+      code.textContent = `const v${i} = ${i};`;
+      pre.append(code);
+      host.append(pre);
+    }
+    highlightCodeBlocks(host, { maxBlocks: 2 });
+    const codes = [...host.querySelectorAll("pre > code")];
+    expect(codes[0].querySelector(".hljs-keyword")?.textContent).toBe("const");
+    expect(codes[1].querySelector(".hljs-keyword")?.textContent).toBe("const");
+    expect(codes[2].querySelector(".hljs-keyword")).toBeNull();
+    expect(codes[2].textContent).toBe("const v2 = 2;");
+    expect(codes[3].querySelector(".hljs-keyword")).toBeNull();
+
+    const hostChars = document.createElement("div");
+    for (let i = 0; i < 3; i++) {
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.className = "language-js";
+      code.textContent = "const a = 1;";
+      pre.append(code);
+      hostChars.append(pre);
+    }
+    highlightCodeBlocks(hostChars, { maxTotalChars: 24 });
+    const charCodes = [...hostChars.querySelectorAll("pre > code")];
+    expect(charCodes[0].querySelector(".hljs-keyword")).not.toBeNull();
+    expect(charCodes[1].querySelector(".hljs-keyword")).not.toBeNull();
+    expect(charCodes[2].querySelector(".hljs-keyword")).toBeNull();
+    expect(charCodes[2].textContent).toBe("const a = 1;");
   });
 });
 

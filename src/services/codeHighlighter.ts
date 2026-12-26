@@ -5,6 +5,9 @@ export const lowlight = createLowlight(common);
 lowlight.registerAlias("plaintext", "mermaid");
 
 const MAX_HIGHLIGHT_CHARS = 50_000;
+// 单次渲染累计预算：超大文档里代码块很多时，超出预算的块保留转义纯文本，避免刷新卡顿。
+const MAX_HIGHLIGHT_BLOCKS = 80;
+const MAX_HIGHLIGHT_TOTAL_CHARS = 80_000;
 const PLAIN_TEXT_LANGUAGES = new Set(["", "text", "txt", "plain", "plaintext", "log", "mermaid"]);
 const LANGUAGE_ALIASES: Record<string, string> = {
   py3: "python",
@@ -114,12 +117,20 @@ export interface HighlightCodeOptions {
   inlinePalette?: Record<string, string>;
   /** 跳过指定代码块（例如已替换为图片或待渲染的 Mermaid 图表） */
   skip?: (pre: HTMLPreElement) => boolean;
+  /** 单次渲染最大高亮代码块数（默认 80） */
+  maxBlocks?: number;
+  /** 单次渲染累计最大高亮字符数（默认 80_000） */
+  maxTotalChars?: number;
 }
 
 /** 为容器内的 `pre > code` 应用语法高亮 */
 export function highlightCodeBlocks(root: ParentNode, opts: HighlightCodeOptions = {}): void {
   const doc = root.ownerDocument;
   if (!doc) return;
+  const maxBlocks = opts.maxBlocks ?? MAX_HIGHLIGHT_BLOCKS;
+  const maxTotalChars = opts.maxTotalChars ?? MAX_HIGHLIGHT_TOTAL_CHARS;
+  let highlightedBlocks = 0;
+  let highlightedChars = 0;
   root.querySelectorAll("pre > code").forEach((code) => {
     const pre = code.parentElement as HTMLPreElement | null;
     if (!pre || opts.skip?.(pre)) return;
@@ -128,6 +139,9 @@ export function highlightCodeBlocks(root: ParentNode, opts: HighlightCodeOptions
     if (!lang) return;
     const text = code.textContent ?? "";
     if (!text || text.length > MAX_HIGHLIGHT_CHARS) return;
+    if (highlightedBlocks >= maxBlocks || highlightedChars + text.length > maxTotalChars) return;
+    highlightedBlocks++;
+    highlightedChars += text.length;
     try {
       const tree = lowlight.highlight(lang, text);
       code.replaceChildren(buildFragment(doc, tree.children, opts.inlinePalette));
