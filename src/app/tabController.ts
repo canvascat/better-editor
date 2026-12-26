@@ -29,7 +29,7 @@ import {
   type AppendTabOptions,
   type DocTab,
 } from "../store";
-import { showConfirmDialog } from "../ui/dialogs";
+import { showConfirmDialog, showInputDialog } from "../ui/dialogs";
 import { $ } from "../ui/dom";
 import {
   invalidateExternalReload,
@@ -979,6 +979,45 @@ export function createTabController(deps: TabControllerDeps) {
     }
   }
 
+  async function createBrowserWorkspaceDialog(): Promise<void> {
+    const name = await showInputDialog({
+      title: "创建工作区",
+      label: "工作区名称（保存在当前浏览器中，编辑后实时保存）",
+      value: "我的工作区",
+      placeholder: "例如：日常笔记、写作项目",
+      validate: (val) => (val.trim() ? null : "请输入工作区名称"),
+    });
+    if (name === null) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    try {
+      const meta = await bridge.createBrowserWorkspace(trimmed);
+      await openWorkspaceFolder(meta.rootPath, { persist: false });
+      deps.showToast(`已创建工作区「${meta.name}」`);
+    } catch (err) {
+      deps.showToast(`创建工作区失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  async function exportBrowserWorkspaceToLocal(): Promise<void> {
+    if (bridge.getActiveWorkspaceKind() !== "browser") {
+      deps.showToast("当前不是浏览器工作区");
+      return;
+    }
+    if (!bridge.isFsApiSupported()) {
+      deps.showToast("当前浏览器不支持导出到本地文件夹，请使用桌面版 Chrome 或 Edge");
+      return;
+    }
+    try {
+      const res = await bridge.exportBrowserWorkspaceToLocalFolder();
+      if (res) {
+        deps.showToast(`已导出 ${res.fileCount} 个文件到本地文件夹「${res.dirName}」`);
+      }
+    } catch (err) {
+      deps.showToast(`导出工作区失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   function openCloudWorkspaceDialog(): void {
     ensureAppDialogsMounted();
     flushReactUpdate(() => {
@@ -1005,6 +1044,21 @@ export function createTabController(deps: TabControllerDeps) {
   }
 
   async function removeRecentWorkspaceById(id: string): Promise<void> {
+    const target = workspaceStore.getState().recentWorkspaces.find((item) => item.id === id);
+    if (target?.kind === "browser") {
+      const choice = await showConfirmDialog({
+        title: `删除工作区「${target.name}」？`,
+        message:
+          "该工作区保存在当前浏览器中，删除后其中的文档、图片与历史快照将永久清空且无法恢复。建议重要内容先导出备份。",
+        primaryText: "确认删除",
+        cancelText: "取消",
+        danger: true,
+      });
+      if (choice !== "primary") return;
+      if (bridge.getActiveWorkspace()?.id === id) {
+        closeWorkspaceDir();
+      }
+    }
     await bridge.removeRecentWorkspace(id);
     if (workspaceStore.getState().pendingWorkspace?.id === id) {
       clearPendingWorkspace();
@@ -1065,6 +1119,8 @@ export function createTabController(deps: TabControllerDeps) {
     openWorkspaceFolder,
     closeCurrentFolder,
     pickAndOpenFolder,
+    createBrowserWorkspaceDialog,
+    exportBrowserWorkspaceToLocal,
     openCloudWorkspaceDialog,
     openRecentWorkspaceById,
     removeRecentWorkspaceById,

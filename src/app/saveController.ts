@@ -145,10 +145,14 @@ export function createSaveController(deps: SaveControllerDeps) {
   }
 
   function getAutoSaveDelayMs(tab?: DocTab): number {
-    const isCloud = tab ? isTabCloud(tab) : isCloudWorkspaceKind(bridge.getActiveWorkspaceKind());
-    if (isCloud) {
+    const isStandalone = tab ? bridge.isStandaloneFilePath(tab.path) : false;
+    const kind = bridge.getActiveWorkspaceKind();
+    if (!isStandalone && isCloudWorkspaceKind(kind)) {
       const sec = getSettings().cloudAutoSaveIntervalSec ?? 60;
       return Math.min(600, Math.max(15, sec)) * 1000;
+    }
+    if (!isStandalone && kind === "browser") {
+      return 400;
     }
     return 2000;
   }

@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from "react";
-import { Check, ChevronsUpDown, Cloud, FolderOpen, History, X } from "lucide-react";
+import { BookOpen, Check, ChevronsUpDown, Cloud, FolderOpen, History, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -24,6 +24,7 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
   const recentWorkspaces = useWorkspaceStore((s) => s.recentWorkspaces);
   const {
     onPickFolder,
+    onCreateBrowserWorkspace,
     onOpenCloudWorkspace,
     onCloseFolder,
     onOpenRecentWorkspace,
@@ -196,8 +197,12 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
                     variant="ghost"
                     size="icon-sm"
                     data-remove-recent-ws={item.id}
-                    title="从历史工作区移除"
-                    aria-label={`从历史工作区移除 ${item.name}`}
+                    title={item.kind === "browser" ? "删除该工作区" : "从历史工作区移除"}
+                    aria-label={
+                      item.kind === "browser"
+                        ? `删除工作区 ${item.name}`
+                        : `从历史工作区移除 ${item.name}`
+                    }
                     className="mr-1 size-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -218,6 +223,21 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
         />
 
         <div className="flex flex-col gap-0.5 pt-0.5">
+          <Button
+            id="btn-create-workspace"
+            variant="ghost"
+            className="w-full justify-start text-left"
+            aria-label="创建工作区"
+            title="创建浏览器内工作区，实时保存，无需连接本地文件夹"
+            onClick={() => {
+              setOpen(false);
+              onCreateBrowserWorkspace();
+            }}
+          >
+            <BookOpen className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span className="min-w-0 flex-1">创建工作区…</span>
+          </Button>
+
           {fsSupported && (
             <Button
               id="btn-open-folder"

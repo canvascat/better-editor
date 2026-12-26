@@ -309,6 +309,8 @@ export const bridge = {
   listRecentWorkspaces: (limit?: number) => workspaceManager.listRecentWorkspaces(limit),
   openRecentWorkspace: (id: string) => workspaceManager.openRecentWorkspace(id),
   removeRecentWorkspace: (id: string) => workspaceManager.removeRecentWorkspace(id),
+  createBrowserWorkspace: (name?: string) => workspaceManager.createBrowserWorkspace(name),
+  exportBrowserWorkspaceToLocalFolder: () => workspaceManager.exportBrowserWorkspaceToLocalFolder(),
   connectGitHubWorkspace: (config: import("./workspaceProvider").GitHubWorkspaceConfig) =>
     workspaceManager.connectGitHubWorkspace(config),
   connectGiteeWorkspace: (config: import("./workspaceProvider").GiteeWorkspaceConfig) =>

@@ -103,6 +103,8 @@ export interface FindCmdDeps {
   copySelectionAsMarkdown: () => Promise<void>;
   openFileByPath: (path: string) => Promise<unknown>;
   pickFolder: () => Promise<void>;
+  createBrowserWorkspace?: () => Promise<void> | void;
+  exportBrowserWorkspaceToLocal?: () => Promise<void> | void;
   openCloudWorkspace?: () => void;
 }
 
@@ -538,6 +540,26 @@ export function collectCommands(): CmdEntry[] {
   const themeMode = getThemeMode();
   const fsSupported = bridge.isFsApiSupported();
   const base: CmdEntry[] = [
+    ...(d().createBrowserWorkspace
+      ? [
+          {
+            title: "创建工作区",
+            sub: "直接保存在当前浏览器中，无需连接本地文件夹，实时自动保存",
+            run: () => void d().createBrowserWorkspace?.(),
+          } satisfies CmdEntry,
+        ]
+      : []),
+    ...(bridge.getActiveWorkspaceKind() === "browser" &&
+    fsSupported &&
+    d().exportBrowserWorkspaceToLocal
+      ? [
+          {
+            title: "导出工作区到本地文件夹",
+            sub: "把当前浏览器工作区的文档与图片完整复制到本地文件夹",
+            run: () => void d().exportBrowserWorkspaceToLocal?.(),
+          } satisfies CmdEntry,
+        ]
+      : []),
     ...(fsSupported
       ? [
           {

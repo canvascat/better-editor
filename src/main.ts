@@ -420,6 +420,8 @@ const {
   openWorkspaceFolder,
   closeCurrentFolder,
   pickAndOpenFolder,
+  createBrowserWorkspaceDialog,
+  exportBrowserWorkspaceToLocal,
   openCloudWorkspaceDialog,
   openRecentWorkspaceById,
   removeRecentWorkspaceById,
@@ -821,6 +823,8 @@ const commands = createAppCommands({
   openFileByPath,
   openMdxExample: openMdxExampleTab,
   pickFolder: pickAndOpenFolder,
+  createBrowserWorkspace: createBrowserWorkspaceDialog,
+  exportBrowserWorkspaceToLocal,
   openCloudWorkspace: openCloudWorkspaceDialog,
   closeFolder: closeCurrentFolder,
   openRecentWorkspace: openRecentWorkspaceById,
@@ -996,6 +1000,7 @@ initFileTree({
   refreshExternalBanner,
   openFileByPath,
   pickFolder: pickAndOpenFolder,
+  createBrowserWorkspace: createBrowserWorkspaceDialog,
   openCloudWorkspace: openCloudWorkspaceDialog,
   toggleSidebar,
   switchSidebarPane,
@@ -1207,7 +1212,8 @@ async function bootstrap(): Promise<void> {
 
   const stopFileEvents = await bridge.onExternalFileChanged((ev) => void onDesktopFileEvent(ev));
   const stopDirEvents = await bridge.onExternalDirChanged((dirs) => {
-    if (hasWorkspaceDir() && bridge.getActiveWorkspaceKind() === "local") {
+    const kind = bridge.getActiveWorkspaceKind();
+    if (hasWorkspaceDir() && (kind === "local" || kind === "browser")) {
       requestSilentTreeRefresh(dirs);
     }
   });

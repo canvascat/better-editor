@@ -913,7 +913,13 @@ function buildTools(deps: WebMcpDeps): ModelContextTool[] {
           }
           const reason = readOptionalString(input, "reason")?.trim();
           const kindLabel =
-            ws.workspaceKind === "local" ? "本地文件夹" : ws.workspaceKind ? "云端仓库" : "本地";
+            ws.workspaceKind === "local"
+              ? "本地文件夹"
+              : ws.workspaceKind === "browser"
+                ? "浏览器工作区"
+                : ws.workspaceKind
+                  ? "云端仓库"
+                  : "本地";
           const targetDesc = active.path ?? `未命名文件「${active.title}」（将弹窗选择位置）`;
           const reasonLine = reason ? `\n\n说明：${reason}` : "";
           const confirmed = await confirmWithUser(client, deps, {

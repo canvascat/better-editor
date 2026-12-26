@@ -21,6 +21,8 @@ export interface AppCommandHandlersDeps {
   openFileByPath: (filePath: string) => Promise<unknown>;
   openMdxExample: () => void;
   pickFolder: () => Promise<void>;
+  createBrowserWorkspace: () => Promise<void>;
+  exportBrowserWorkspaceToLocal: () => Promise<void>;
   openCloudWorkspace: () => void;
   closeFolder: () => void;
   openRecentWorkspace: (id: string) => Promise<void>;
@@ -63,6 +65,8 @@ export function createAppCommands(deps: AppCommandHandlersDeps): AppCommands {
 
     // 工作区
     "workspace.pickFolder": () => deps.pickFolder(),
+    "workspace.createBrowser": () => deps.createBrowserWorkspace(),
+    "workspace.exportBrowserToLocal": () => deps.exportBrowserWorkspaceToLocal(),
     "workspace.openCloud": () => deps.openCloudWorkspace(),
     "workspace.closeFolder": () => deps.closeFolder(),
     "workspace.openRecent": (id) => deps.openRecentWorkspace(id),
@@ -176,6 +180,8 @@ export function buildFindCmdDeps(commands: AppCommands, host: FindCmdHostDeps): 
     copySelectionAsMarkdown: () => commands.execute("edit.copyMarkdown"),
     openFileByPath: (filePath) => commands.execute("file.openByPath", filePath),
     pickFolder: () => commands.execute("workspace.pickFolder"),
+    createBrowserWorkspace: () => commands.execute("workspace.createBrowser"),
+    exportBrowserWorkspaceToLocal: () => commands.execute("workspace.exportBrowserToLocal"),
     openCloudWorkspace: () => commands.execute("workspace.openCloud"),
   };
 }
@@ -199,6 +205,9 @@ export function buildAppShellCommandHandlers(
     },
     onPickFolder: () => {
       void commands.execute("workspace.pickFolder");
+    },
+    onCreateBrowserWorkspace: () => {
+      void commands.execute("workspace.createBrowser");
     },
     onOpenCloudWorkspace: () => commands.execute("workspace.openCloud"),
     onCloseFolder: () => commands.execute("workspace.closeFolder"),

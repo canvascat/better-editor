@@ -46,8 +46,33 @@ export interface WebDavWorkspaceRecord {
   updatedAt: number;
 }
 
+export interface BrowserWorkspaceRecord {
+  id: string;
+  kind: "browser";
+  name: string;
+  rootPath: string;
+  updatedAt: number;
+}
+
+export interface BrowserEntryRecord {
+  /** `${spaceId}:${relPath}`，relPath 为不带首尾斜杠的相对路径 */
+  key: string;
+  spaceId: string;
+  relPath: string;
+  kind: "dir" | "file";
+  content?: string;
+  bytes?: Uint8Array;
+  mime?: string;
+  eol?: "LF" | "CRLF";
+  encoding?: string;
+  fingerprint?: string;
+  size: number;
+  updatedAt: number;
+}
+
 export type WorkspaceRecord =
   | LocalWorkspaceRecord
+  | BrowserWorkspaceRecord
   | GitHubWorkspaceRecord
   | GiteeWorkspaceRecord
   | WebDavWorkspaceRecord;
@@ -75,11 +100,12 @@ export interface StoredDraftRecord {
 }
 
 const DB_NAME = `${APP_ID}-pwa`;
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_WORKSPACES = "workspaces";
 const STORE_META = "meta";
 const STORE_HISTORY = "history";
 const STORE_DRAFTS = "drafts";
+const STORE_BROWSER_ENTRIES = "browser_entries";
 
 const META_LAST_WS_ID = "lastWorkspaceId";
 const HISTORY_MAX_COUNT = 50;
@@ -112,6 +138,10 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_DRAFTS)) {
         db.createObjectStore(STORE_DRAFTS, { keyPath: "id" });
       }
+      if (!db.objectStoreNames.contains(STORE_BROWSER_ENTRIES)) {
+        const entries = db.createObjectStore(STORE_BROWSER_ENTRIES, { keyPath: "key" });
+        entries.createIndex("by_spaceId", "spaceId", { unique: false });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => {
@@ -143,6 +173,11 @@ const memMeta = new Map<string, unknown>();
 const memHistory: HistorySnapRecord[] = [];
 let memHistorySeq = 1;
 const memDrafts = new Map<string, StoredDraftRecord>();
+const memBrowserEntries = new Map<string, BrowserEntryRecord>();
+
+function cloneBrowserEntry(rec: BrowserEntryRecord): BrowserEntryRecord {
+  return rec.bytes ? { ...rec, bytes: new Uint8Array(rec.bytes) } : { ...rec };
+}
 
 export function _resetMemoryStorageForTests(): void {
   memWorkspaces.clear();
@@ -150,6 +185,7 @@ export function _resetMemoryStorageForTests(): void {
   memHistory.length = 0;
   memHistorySeq = 1;
   memDrafts.clear();
+  memBrowserEntries.clear();
 }
 
 // ---------- 工作区句柄持久化 ----------
@@ -396,4 +432,110 @@ export async function draftList(): Promise<StoredDraftRecord[]> {
   const tx = db.transaction(STORE_DRAFTS, "readonly");
   const rows = (await reqToPromise(tx.objectStore(STORE_DRAFTS).getAll())) as StoredDraftRecord[];
   return rows.sort((a, b) => b.savedAt - a.savedAt);
+}
+
+// ---------- 浏览器内工作区条目（Browser Entries） ----------
+export function makeBrowserEntryKey(spaceId: string, relPath: string): string {
+  return `${spaceId}:${relPath}`;
+}
+
+export async function listBrowserEntries(spaceId: string): Promise<BrowserEntryRecord[]> {
+  if (!hasIndexedDb()) {
+    const out: BrowserEntryRecord[] = [];
+    for (const entry of memBrowserEntries.values()) {
+      if (entry.spaceId === spaceId) out.push(cloneBrowserEntry(entry));
+    }
+    return out;
+  }
+  const db = await openDb();
+  const tx = db.transaction(STORE_BROWSER_ENTRIES, "readonly");
+  const idx = tx.objectStore(STORE_BROWSER_ENTRIES).index("by_spaceId");
+  const rows = (await reqToPromise(idx.getAll(spaceId))) as BrowserEntryRecord[];
+  return rows;
+}
+
+export async function getBrowserEntry(
+  spaceId: string,
+  relPath: string,
+): Promise<BrowserEntryRecord | null> {
+  const key = makeBrowserEntryKey(spaceId, relPath);
+  if (!hasIndexedDb()) {
+    const found = memBrowserEntries.get(key);
+    return found ? cloneBrowserEntry(found) : null;
+  }
+  const db = await openDb();
+  const tx = db.transaction(STORE_BROWSER_ENTRIES, "readonly");
+  const row = (await reqToPromise(tx.objectStore(STORE_BROWSER_ENTRIES).get(key))) as
+    | BrowserEntryRecord
+    | undefined;
+  return row ?? null;
+}
+
+export async function putBrowserEntry(entry: BrowserEntryRecord): Promise<void> {
+  await putBrowserEntries([entry]);
+}
+
+export async function putBrowserEntries(entries: BrowserEntryRecord[]): Promise<void> {
+  if (!entries.length) return;
+  if (!hasIndexedDb()) {
+    for (const entry of entries) {
+      memBrowserEntries.set(entry.key, cloneBrowserEntry(entry));
+    }
+    return;
+  }
+  const db = await openDb();
+  const tx = db.transaction(STORE_BROWSER_ENTRIES, "readwrite");
+  const store = tx.objectStore(STORE_BROWSER_ENTRIES);
+  for (const entry of entries) {
+    store.put(entry);
+  }
+  await txDone(tx);
+}
+
+export async function deleteBrowserEntryKeys(keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  if (!hasIndexedDb()) {
+    for (const key of keys) memBrowserEntries.delete(key);
+    return;
+  }
+  const db = await openDb();
+  const tx = db.transaction(STORE_BROWSER_ENTRIES, "readwrite");
+  const store = tx.objectStore(STORE_BROWSER_ENTRIES);
+  for (const key of keys) store.delete(key);
+  await txDone(tx);
+}
+
+export async function deleteBrowserWorkspaceEntries(spaceId: string): Promise<void> {
+  if (!hasIndexedDb()) {
+    for (const [key, entry] of memBrowserEntries) {
+      if (entry.spaceId === spaceId) memBrowserEntries.delete(key);
+    }
+    return;
+  }
+  const db = await openDb();
+  const tx = db.transaction(STORE_BROWSER_ENTRIES, "readwrite");
+  const store = tx.objectStore(STORE_BROWSER_ENTRIES);
+  const idx = store.index("by_spaceId");
+  const keys = (await reqToPromise(idx.getAllKeys(spaceId))) as IDBValidKey[];
+  for (const key of keys) store.delete(key);
+  await txDone(tx);
+}
+
+export async function deleteHistoryByPrefix(docKeyPrefix: string): Promise<void> {
+  if (!hasIndexedDb()) {
+    for (let i = memHistory.length - 1; i >= 0; i--) {
+      if (memHistory[i].docKey.startsWith(docKeyPrefix)) memHistory.splice(i, 1);
+    }
+    return;
+  }
+  const db = await openDb();
+  const tx = db.transaction(STORE_HISTORY, "readwrite");
+  const store = tx.objectStore(STORE_HISTORY);
+  const all = (await reqToPromise(store.getAll())) as HistorySnapRecord[];
+  for (const r of all) {
+    if (r.docKey.startsWith(docKeyPrefix) && r.id !== undefined) {
+      store.delete(r.id);
+    }
+  }
+  await txDone(tx);
 }

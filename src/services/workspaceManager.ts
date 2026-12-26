@@ -1,5 +1,6 @@
 // 统一工作区管理器：按 WorkspaceKind 分流到本地目录或云端提供者（GitHub / Gitee / WebDAV 等）
 
+import * as browserFs from "./browserFs";
 import * as giteeFs from "./giteeFs";
 import * as githubFs from "./githubFs";
 import * as standaloneFiles from "./standaloneFiles";
@@ -20,6 +21,7 @@ import type {
 
 const providers: Record<WorkspaceKind, WorkspaceProvider> = {
   local: webFs.localWorkspaceProvider,
+  browser: browserFs.browserWorkspaceProvider,
   github: githubFs.githubWorkspaceProvider,
   gitee: giteeFs.giteeWorkspaceProvider,
   webdav: webdavFs.webdavWorkspaceProvider,
@@ -64,6 +66,22 @@ export async function openDroppedDirectoryHandle(
   return root;
 }
 
+export async function createBrowserWorkspace(name?: string): Promise<ActiveWorkspaceMeta> {
+  const prev = activeProvider;
+  const meta = await browserFs.createBrowserWorkspace(name);
+  if (prev !== providers.browser) prev.deactivate();
+  activeProvider = providers.browser;
+  pendingKind = null;
+  return meta;
+}
+
+export async function exportBrowserWorkspaceToLocalFolder(): Promise<{
+  fileCount: number;
+  dirName: string;
+} | null> {
+  return browserFs.exportActiveBrowserWorkspaceToLocalFolder();
+}
+
 export async function connectGitHubWorkspace(
   config: GitHubWorkspaceConfig,
 ): Promise<ActiveWorkspaceMeta> {
@@ -100,6 +118,11 @@ export async function connectWebDavWorkspace(
 export async function checkSavedWorkspace(): Promise<webFs.SavedWorkspaceCheck> {
   const record = await storage.getLastWorkspaceRecord().catch(() => null);
   if (!record) return { status: "none" };
+  if (record.kind === "browser") {
+    const meta = await browserFs.openWorkspaceRecord(record);
+    activateProvider("browser");
+    return { status: "granted", id: meta.id, name: meta.name, rootPath: meta.rootPath };
+  }
   if (record.kind === "github") {
     const res = await githubFs.checkSavedGitHubWorkspace(record);
     if (res.status === "granted") activateProvider("github");
@@ -160,6 +183,17 @@ export async function listRecentWorkspaces(limit = 10): Promise<RecentWorkspaceI
     ? records
     : records.filter((rec) => rec.kind && rec.kind !== "local");
   return visibleRecords.slice(0, Math.max(0, limit)).map((rec) => {
+    if (rec.kind === "browser") {
+      return {
+        id: rec.id,
+        kind: "browser" as const,
+        name: rec.name,
+        rootPath: rec.rootPath,
+        readOnly: false,
+        subtitle: "浏览器内 · 实时保存",
+        updatedAt: rec.updatedAt,
+      };
+    }
     if (rec.kind === "github") {
       const repoPath = rec.github.subpath
         ? `${rec.github.owner}/${rec.github.repo}/${rec.github.subpath}`
@@ -224,6 +258,11 @@ export async function openRecentWorkspace(id: string): Promise<string | null> {
   if (!record) {
     throw new Error("该历史工作区记录已失效");
   }
+  if (record.kind === "browser") {
+    const meta = await browserFs.openWorkspaceRecord(record);
+    activateProvider("browser");
+    return meta.rootPath;
+  }
   if (record.kind === "github") {
     const root = await githubFs.openRecentGitHubWorkspace(id);
     activateProvider("github");
@@ -252,6 +291,17 @@ export async function removeRecentWorkspace(id: string): Promise<void> {
   githubFs.clearPendingGitHubWorkspace(id);
   giteeFs.clearPendingGiteeWorkspace(id);
   webdavFs.clearPendingWebDavWorkspace(id);
+  const record = await storage.getWorkspaceRecord(id).catch(() => null);
+  if (record?.kind === "browser") {
+    await browserFs.deleteBrowserWorkspace(id);
+    if (
+      activeProvider === providers.browser &&
+      !browserFs.browserWorkspaceProvider.getActiveWorkspace()
+    ) {
+      activeProvider = providers.local;
+    }
+    return;
+  }
   await storage.deleteWorkspaceRecord(id).catch(() => {});
 }
 
@@ -334,7 +384,12 @@ export const statFileFingerprint = (path: string) =>
 export const isLocalFilePath = (path: string | null | undefined) => {
   if (!path) return false;
   if (standaloneFiles.isStandaloneFilePath(path)) return true;
-  return activeProvider.kind === "local";
+  if (activeProvider.kind === "local") return true;
+  if (activeProvider.kind === "browser") {
+    const ws = activeProvider.getActiveWorkspace();
+    return Boolean(ws && path.startsWith(ws.rootPath + "/"));
+  }
+  return false;
 };
 export const checkWatchedFiles = async () => {
   await Promise.all([activeProvider.checkWatchedFiles(), standaloneFiles.checkWatchedFiles()]);
@@ -354,6 +409,7 @@ export const historyClear = (docPath: string) =>
     : activeProvider.historyClear(docPath);
 
 export function _resetWorkspaceManagerForTests(): void {
+  browserFs.deactivate();
   activeProvider = providers.local;
   pendingKind = null;
   standaloneFiles._resetStandaloneFilesForTests();
