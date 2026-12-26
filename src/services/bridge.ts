@@ -136,6 +136,8 @@ export interface AppSettings {
   /** 左侧目录 / 大纲栏宽度（px，默认 248，范围 180 ~ 520） */
   sidebarWidth?: number;
   sidebarPane?: "files" | "outline" | "search";
+  /** 大纲停靠位置：左侧栏页签（默认）或右侧独立栏 */
+  outlineDock?: "left" | "right";
   /** 正文版心宽度（px，默认 780，范围 560 ~ 1600） */
   editorWidth?: number;
   editorMaxWidth?: number;

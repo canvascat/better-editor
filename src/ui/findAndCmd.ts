@@ -17,7 +17,12 @@ import { bridge, wasSettingsLoadFailed, type AppSettings } from "../services/bri
 import { SKINS, getSkinMeta } from "../styles/skins";
 import { $ } from "./dom";
 import { hitIndexForLine } from "./tabSafety";
-import type { SidebarPane, SidebarOptions } from "./sidebarState";
+import {
+  normalizeOutlineDock,
+  type OutlineDock,
+  type SidebarPane,
+  type SidebarOptions,
+} from "./sidebarState";
 import {
   closeTreeContextMenu,
   closeWorkspaceDir,
@@ -77,6 +82,8 @@ export interface FindCmdDeps {
   getSettings: () => AppSettings;
   showToast: (msg: string) => void;
   toggleSidebar: (force?: boolean, persist?: boolean) => void;
+  /** 把大纲停靠到左侧或右侧；只在执行对应命令时读取，渲染命令列表时不调用 */
+  setOutlineDock?: (target: OutlineDock) => void;
   switchSidebarPane: (pane: SidebarPane, opts?: SidebarOptions) => void;
   toggleSplitPane: (force?: boolean) => void;
   toggleSourceMode: () => void;
@@ -759,6 +766,18 @@ export function collectCommands(): CmdEntry[] {
       sub: "按章节或段落跳转",
       kbd: formatActionShortcut("toggleOutline", cs) || undefined,
       run: d().togglePeek,
+    },
+    {
+      title:
+        normalizeOutlineDock(settings.outlineDock) === "right" ? "大纲收回左侧" : "大纲停靠到右侧",
+      sub:
+        normalizeOutlineDock(settings.outlineDock) === "right"
+          ? "移回左侧栏并显示大纲，空间不够时也会取消自动停靠"
+          : "把大纲移到正文右边，一边看文件或搜索一边看章节",
+      run: () =>
+        d().setOutlineDock?.(
+          normalizeOutlineDock(settings.outlineDock) === "right" ? "left" : "right",
+        ),
     },
     {
       title: "沉浸背景：晨雾",

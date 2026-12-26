@@ -43,8 +43,13 @@ import { initPwaUpdater } from "./services/updater";
 import { initWebMcp } from "./services/webMcp";
 import {
   DEFAULT_SIDEBAR_WIDTH,
+  OUTLINE_DOCK_WIDTH,
+  OUTLINE_MIN_STAGE_WIDTH,
+  normalizeOutlineDock,
   normalizeSidebarPane,
+  resolveOutlineDock,
   sidebarDragPreference,
+  type OutlineDock,
   type SidebarPane,
   type SidebarOptions,
 } from "./ui/sidebarState";
@@ -206,6 +211,7 @@ import {
   setEditorWidth,
   setFocusMode as setFocusModeState,
   setImmersiveMode,
+  setOutlineFitsRight,
   setSessionOwner,
   setSidebarOpen,
   setSidebarPane,
@@ -431,21 +437,35 @@ function isHeavyRichMount(
 }
 
 const BOOT_SIDEBAR_KEY = `${APP_ID}:boot-sidebar`;
+const BOOT_OUTLINE_DOCK_KEY = `${APP_ID}:boot-outline-dock`;
+const BOOT_SIDEBAR_WIDTH_KEY = `${APP_ID}:boot-sidebar-width`;
+/** 最近一次已成功保存（或启动成功读取）的大纲停靠方向与左栏宽度，供首帧缓存使用 */
+let confirmedOutlineDock: OutlineDock = "left";
+let confirmedSidebarWidth = DEFAULT_SIDEBAR_WIDTH;
 
 /** 同步写入首帧防闪缓存，供 public/boot.js 下次启动时在样式与主脚本生效前读取 */
 function syncBootCache(): void {
+  // 配置读取失败时跳过写入，保留原文件与上次可用缓存
+  if (wasSettingsLoadFailed()) return;
   try {
     const s = getSettings();
     // 侧边栏以持久化设置为准：Ctrl+Shift+F 等临时展开不改设置，不会污染下次启动的首帧状态
     localStorage.setItem(BOOT_SIDEBAR_KEY, s.sidebar !== false ? "1" : "0");
+    localStorage.setItem(
+      BOOT_OUTLINE_DOCK_KEY,
+      confirmedOutlineDock === "right" ? "right" : "left",
+    );
+    localStorage.setItem(BOOT_SIDEBAR_WIDTH_KEY, String(confirmedSidebarWidth));
   } catch {
     // 无痕或存储受限环境下跳过，首帧防闪失效但不影响启动
   }
 }
 
-/** 移除首帧防闪标记，交回真实界面状态控制 */
+/** 移除首帧防闪标记与临时宽度变量，交回真实界面状态控制 */
 function clearBootClasses(): void {
-  document.documentElement.classList.remove("boot-sidebar-hidden");
+  const root = document.documentElement;
+  root.classList.remove("boot-sidebar-hidden", "boot-outline-right");
+  root.style.removeProperty("--boot-sidebar-width");
 }
 
 // ---------- 挂载单一 React 根组件并初始化编辑器 ----------
@@ -745,19 +765,65 @@ const togglePeek = () => {
   }
 };
 
-// 舞台向两侧展开，排版容器保留侧栏占用的宽度。整栏只平移，不逐帧改变折行位置。
+// 舞台向两侧展开，排版容器保留侧栏与右侧大纲预留的宽度。整栏只平移，不逐帧改变折行位置。
 let slide: Animation | undefined;
-function toggleImmersive() {
+let immersiveSeq = 0;
+let slideGeometry: { left: number; width: number } | null = null;
+
+/** 从计算后的 transform 里取出水平位移；用于判断动画途中的舞台自然位置是否变化 */
+function slideTranslateX(el: HTMLElement): number {
+  const transform = getComputedStyle(el).transform;
+  if (!transform || transform === "none") return 0;
+  if (transform.startsWith("matrix(")) {
+    const parts = transform.slice(7, -1).split(",").map(Number);
+    return Number.isFinite(parts[4]) ? parts[4] : 0;
+  }
+  if (transform.startsWith("matrix3d(")) {
+    const parts = transform.slice(9, -1).split(",").map(Number);
+    return Number.isFinite(parts[12]) ? parts[12] : 0;
+  }
+  return 0;
+}
+
+function cancelSlideForLayoutChange(): void {
+  if (!slide) return;
+  slide.cancel?.();
+  slide = undefined;
+  slideGeometry = null;
+  blueEd.refreshFloatingTools();
+  splitScroll.invalidate();
+}
+
+/** 正常切换产生的观察回调若目标几何未变就不打断动画；窗口、分屏或停靠让几何变化时取消旧动画 */
+function reconcileSlideWithLayout(): void {
+  if (!slide || !slideGeometry) return;
+  const rect = panes.getBoundingClientRect();
+  const naturalLeft = rect.left - slideTranslateX(panes);
+  if (
+    Math.abs(naturalLeft - slideGeometry.left) > 0.5 ||
+    Math.abs(rect.width - slideGeometry.width) > 0.5
+  ) {
+    cancelSlideForLayoutChange();
+  }
+}
+
+function toggleImmersive(animate = true, beforeApply?: () => void) {
   if (composing || blueEd.editor.view.composing) return;
+  captureOutlineScroll();
+  const seq = ++immersiveSeq;
   const place = capturePlace();
   const left = panes.getBoundingClientRect().left;
   slide?.cancel();
+  slide = undefined;
+  slideGeometry = null;
   blueEd.cancelScroll();
+  clearJumpHighlights();
   const anchorY = () =>
     place.src
       ? sourceMirror(place.src).offset(place.start) - place.src.scrollTop
       : blueEd.editor.view.coordsAtPos(place.selection.from).top;
   const y = isLargeFile() ? 0 : anchorY();
+  beforeApply?.();
   const nextImmersive = !getViewState().immersiveMode;
   setImmersiveMode(nextImmersive);
   document.body.classList.toggle("immersive-mode", nextImmersive);
@@ -768,6 +834,7 @@ function toggleImmersive() {
   immersiveBtn.setAttribute("aria-label", label);
   immersiveBtn.title = nextImmersive ? "退出沉浸模式 (F11)" : "切换沉浸模式 (F11)";
   immersiveBtn.setAttribute("aria-pressed", String(nextImmersive));
+  syncOutlineDock();
   const correct = () => {
     if (
       isLargeFile() ||
@@ -782,12 +849,17 @@ function toggleImmersive() {
   correct();
   const dx = left - panes.getBoundingClientRect().left;
   syncStage();
-  if (dx && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+  if (animate && dx && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+    const target = panes.getBoundingClientRect();
+    slideGeometry = { left: target.left, width: target.width };
     slide = panes.animate([{ transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }], {
       duration: 180,
       easing: "cubic-bezier(.22, 1, .36, 1)",
     });
     slide.onfinish = () => {
+      if (seq !== immersiveSeq) return;
+      slide = undefined;
+      slideGeometry = null;
       syncStage();
       blueEd.refreshFloatingTools();
     };
@@ -795,6 +867,7 @@ function toggleImmersive() {
   const scroll = place.src ?? richScroll;
   const top = scroll.scrollTop;
   requestAnimationFrame(() => {
+    if (seq !== immersiveSeq) return;
     if (scroll.scrollTop === top) correct();
   });
 }
@@ -867,16 +940,35 @@ function applyStage(m: LayoutMetrics) {
 /** 立即同步刷新布局，供宽度滑块、沉浸切换等需要当场测量的调用使用 */
 function refreshLayout() {
   layoutQueued = false;
+  if (observerLayoutTimer) {
+    window.clearTimeout(observerLayoutTimer);
+    observerLayoutTimer = 0;
+  }
+  syncOutlineDock();
   applyStage(measureStage());
+  reconcileSlideWithLayout();
 }
 let layoutQueued = false;
-/** 合并同一轮任务里的重复布局刷新（打开文档、切标签、尺寸观察者同一帧内多次触发） */
+let observerLayoutTimer = 0;
+/** 合并同一轮任务里的重复布局刷新（打开文档、切标签、窗口尺寸变化同一轮内多次触发） */
 function queueLayoutRefresh(): void {
   if (layoutQueued) return;
   layoutQueued = true;
   queueMicrotask(() => {
     if (layoutQueued) refreshLayout();
   });
+}
+/**
+ * ResizeObserver 回调不能走微任务：微任务仍在浏览器同一帧的观察投递轮次内执行，
+ * 此时刷新布局改写被观察容器的尺寸会触发 “ResizeObserver loop completed with undelivered notifications”。
+ * 改投到下一个宏任务，同一轮多次通知只排一次；若已被同步刷新消化则自动取消，不重复刷新。
+ */
+function queueObserverLayoutRefresh(): void {
+  if (observerLayoutTimer) return;
+  observerLayoutTimer = window.setTimeout(() => {
+    observerLayoutTimer = 0;
+    refreshLayout();
+  }, 0);
 }
 let splitResizer: ReturnType<typeof attachSplitResizer>;
 function bindStage() {
@@ -896,8 +988,15 @@ function bindStage() {
     },
   });
   const onQueueLayout = () => queueLayoutRefresh();
-  const resize = new ResizeObserver(onQueueLayout);
-  for (const el of [panes, $("editor-stage"), $("primary-pane"), $("external-change-banner")])
+  const resize = new ResizeObserver(() => queueObserverLayoutRefresh());
+  for (const el of [
+    panes,
+    $("editor-stage"),
+    $("primary-pane"),
+    $("external-change-banner"),
+    $("workspace"),
+    $("sidebar"),
+  ])
     resize.observe(el);
   window.addEventListener("resize", onQueueLayout);
   const wco = (navigator as Navigator & { windowControlsOverlay?: EventTarget })
@@ -1163,6 +1262,7 @@ initFindAndCmd({
   getSettings,
   showToast,
   toggleSidebar,
+  setOutlineDock,
   switchSidebarPane,
   toggleSplitPane,
   toggleSourceMode,
@@ -1339,7 +1439,20 @@ function applySidebarWidth(px: number, persist = true): void {
   const next = setSidebarWidth(px);
   document.documentElement.style.setProperty("--sidebar-width", `${next}px`);
   clearJumpHighlights();
-  if (persist) void bridge.settingsSet({ sidebarWidth: next });
+  // 写入宽度后合并刷新一次布局，拖动跨过临界宽度时立即切换大纲位置
+  queueLayoutRefresh();
+  if (persist) persistSidebarWidth(next);
+}
+
+/** 宽度保存成功后更新已确认值并同步首帧缓存；拖动途中只调布局不写缓存 */
+function persistSidebarWidth(next: number): void {
+  void bridge
+    .settingsSet({ sidebarWidth: next })
+    .then(() => {
+      confirmedSidebarWidth = next;
+      syncBootCache();
+    })
+    .catch(() => {});
 }
 
 function applyEditorWidth(px: number, opts: { persist?: boolean; fullWidth?: boolean } = {}): void {
@@ -1401,7 +1514,7 @@ function bindWidthResizers(): void {
       document.body.classList.remove("is-resizing-col");
       sidebarHandle.classList.remove("dragging");
       const currentWidth = settingsStore.getState().sidebarWidth;
-      if (moved && currentWidth !== saved) void bridge.settingsSet({ sidebarWidth: currentWidth });
+      if (moved && currentWidth !== saved) persistSidebarWidth(currentWidth);
     };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", finish);
@@ -1444,13 +1557,51 @@ function bindWidthPopover(): void {
   });
 }
 
+// ---------- 侧栏显隐、页签意图与右侧大纲停靠 ----------
+/** 用户上一次手动选中的左栏页签（持久化），与本次实际显示的页分开 */
+let requestedSidebarPane: SidebarPane = "files";
+/** 当前实际显示的左栏页签，由 paintSidebarPane 按停靠状态算出 */
+let currentSidebarPane: SidebarPane = "files";
+/** 右侧大纲布局状态：只在内存中推算，不写入配置 */
+let outlineFitsRight = false;
+let outlineRightVisible = false;
+/** 上一轮已应用的大纲可见性，用于判断不可见→可见 */
+let outlineVisibleApplied = false;
+/** 启动早期观察回调先不挪动列表，等真实设置与布局接管后再同步 */
+let dockLayoutReady = false;
+/** 列表换过宿主且尚未重绘，始终可见时据此检查快照是否过期 */
+let outlineHostMoved = false;
+/** 同一篇文档大纲列表的滚动位置；隐藏或移动时保留，显示后再还原 */
+let outlineScrollTop = 0;
+let outlineScrollTab = "";
+
+function captureOutlineScroll(): void {
+  if (!outlineVisibleApplied || !isOutlineVisible()) return;
+  const tab = getActiveTab();
+  if (!tab || outlineScrollTab !== tab.id) return;
+  const ul = document.getElementById("outline-list");
+  if (!ul) return;
+  const inLayout = ul.offsetParent !== null || ul.clientHeight > 0;
+  const domVisible = !ul.closest(".hidden") && !document.body.classList.contains("immersive-mode");
+  if (!inLayout && !domVisible) return;
+  outlineScrollTop = ul.scrollTop;
+}
+
+function applySidebarVisibility(next: boolean): void {
+  captureOutlineScroll();
+  const sb = $("sidebar");
+  setSidebarOpen(next);
+  sb.classList.toggle("hidden", !next);
+  document.documentElement.classList.remove("boot-sidebar-hidden");
+  $("btn-sidebar").classList.toggle("active", next);
+}
+
 function toggleSidebar(force?: boolean, persist = true): void {
+  captureOutlineScroll();
   const sb = $("sidebar");
   if (getViewState().immersiveMode) toggleImmersive();
   const next = force !== undefined ? force : sb.classList.contains("hidden");
-  setSidebarOpen(next);
-  sb.classList.toggle("hidden", !next);
-  $("btn-sidebar").classList.toggle("active", next);
+  applySidebarVisibility(next);
   refreshLayout();
   if (persist) {
     patchSettings({ sidebar: next });
@@ -1459,24 +1610,266 @@ function toggleSidebar(force?: boolean, persist = true): void {
   }
 }
 
-function switchSidebarPane(pane: SidebarPane, opts: SidebarOptions = {}): void {
-  const { persist = false, autoFocus = true } = opts;
+function setDockInert(inert: boolean): void {
+  const dock = $("outline-dock");
+  (dock as HTMLElement & { inert: boolean }).inert = inert;
+  if (dock.hasAttribute("inert") !== inert) dock.toggleAttribute("inert", inert);
+}
+
+/** 按停靠状态算出左侧实际显示的页并同步 store 与 DOM，不记偏好、不聚焦 */
+function paintSidebarPane(): void {
+  const pane: SidebarPane =
+    outlineFitsRight && requestedSidebarPane === "outline" ? "files" : requestedSidebarPane;
+  currentSidebarPane = pane;
+  setOutlineFitsRight(outlineFitsRight);
   setSidebarPane(pane);
-  if (persist === true) {
-    patchSettings({ sidebarPane: pane });
-    void bridge.settingsSet({ sidebarPane: pane });
-  }
-  document.querySelectorAll(".stab").forEach((btn) => {
-    const active = (btn as HTMLElement).dataset.pane === pane;
+  const hideOutlineTab = outlineFitsRight;
+  document.querySelectorAll<HTMLButtonElement>(".stab").forEach((btn) => {
+    if (btn.dataset.pane === "outline" && hideOutlineTab) {
+      btn.classList.add("hidden");
+      btn.classList.remove("active");
+      btn.setAttribute("aria-selected", "false");
+      btn.tabIndex = -1;
+      return;
+    }
+    btn.classList.remove("hidden");
+    const active = btn.dataset.pane === pane;
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", String(active));
-    (btn as HTMLElement).tabIndex = active ? 0 : -1;
+    btn.tabIndex = active ? 0 : -1;
   });
   $("pane-files").classList.toggle("hidden", pane !== "files");
   $("pane-outline").classList.toggle("hidden", pane !== "outline");
   $("pane-search").classList.toggle("hidden", pane !== "search");
-  if (pane === "outline") renderOutline();
+}
+
+function switchSidebarPane(pane: SidebarPane, opts: SidebarOptions = {}): void {
+  const { persist = false, autoFocus = true } = opts;
+  captureOutlineScroll();
+  requestedSidebarPane = pane;
+  if (persist === true) {
+    patchSettings({ sidebarPane: pane });
+    void bridge.settingsSet({ sidebarPane: pane });
+  }
+  const wasVisible = outlineVisibleApplied;
+  paintSidebarPane();
+  const nowVisible = isOutlineVisible();
+  if (nowVisible && (!wasVisible || requestedSidebarPane === "outline")) renderOutline();
+  outlineVisibleApplied = nowVisible;
   if (pane === "search" && autoFocus) $<HTMLInputElement>("ws-search-input").focus();
+}
+
+/** 统一的大纲可见性判断 */
+function isOutlineVisible(): boolean {
+  if (!getActiveTab()) return false;
+  if (getViewState().immersiveMode) return false;
+  if (!dockLayoutReady) {
+    return !$("sidebar").classList.contains("hidden") && currentSidebarPane === "outline";
+  }
+  return (
+    outlineRightVisible ||
+    (!$("sidebar").classList.contains("hidden") && currentSidebarPane === "outline")
+  );
+}
+
+function isHiddenOrInert(el: HTMLElement): boolean {
+  let node: HTMLElement | null = el;
+  while (node && node !== document.body) {
+    if (node.classList.contains("hidden")) return true;
+    if ((node as HTMLElement & { inert?: boolean }).inert === true || node.hasAttribute("inert"))
+      return true;
+    node = node.parentElement;
+  }
+  return false;
+}
+
+/** 自动布局让原焦点控件消失时，按优先级转到仍可见的操作 */
+function focusAfterOutlineLayout(): void {
+  let target: HTMLElement | null = null;
+  if (getViewState().immersiveMode) {
+    target = $("btn-immersive");
+  } else if (outlineRightVisible && !isHiddenOrInert($("outline-dock"))) {
+    target = $("btn-outline-left");
+  } else if (
+    !$("pane-outline").classList.contains("hidden") &&
+    !$("sidebar").classList.contains("hidden")
+  ) {
+    target = $("btn-outline-right");
+  } else {
+    const tab = !$("sidebar").classList.contains("hidden")
+      ? document.querySelector<HTMLElement>(`.stab[data-pane="${currentSidebarPane}"]:not(.hidden)`)
+      : null;
+    target = tab ?? $("btn-sidebar");
+  }
+  target?.focus?.({ preventScroll: true });
+}
+
+/**
+ * 集中同步右侧大纲：先量工作区与左栏宽度算目标状态，再移动唯一的列表、设置显隐与 inert、
+ * 绘制左栏实际页，最后按可见性变化决定是否重绘与修复焦点。
+ */
+function syncOutlineDock(): void {
+  if (!dockLayoutReady) return;
+  const workspace = document.getElementById("workspace");
+  const sidebar = document.getElementById("sidebar");
+  const dock = document.getElementById("outline-dock");
+  const ul = document.getElementById("outline-list");
+  if (!workspace || !sidebar || !dock || !ul) return;
+  captureOutlineScroll();
+  const drawer = window.matchMedia?.("(max-width: 610px)").matches === true;
+  const workspaceWidth = workspace.getBoundingClientRect().width;
+  const leftWidth =
+    sidebar.classList.contains("hidden") || drawer ? 0 : sidebar.getBoundingClientRect().width;
+  const next = resolveOutlineDock(getSettings().outlineDock, {
+    workspaceWidth,
+    leftWidth,
+    drawer,
+    split: usesSplit(),
+    immersive: getViewState().immersiveMode,
+  });
+  const prevFits = outlineFitsRight;
+  const prevRightVisible = outlineRightVisible;
+  const wasVisible = outlineVisibleApplied;
+  const activeBefore =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const tab = getActiveTab();
+  const host = next.fitsRight ? dock : $("pane-outline");
+  const hostChanged = ul.parentElement !== host;
+  const rightChanged = prevRightVisible !== next.rightVisible;
+  const crossed = prevFits !== next.fitsRight;
+  if (hostChanged || rightChanged || crossed) clearJumpHighlights();
+  outlineFitsRight = next.fitsRight;
+  outlineRightVisible = next.rightVisible;
+  const rightButton = $("btn-outline-right");
+  const avoided = normalizeOutlineDock(getSettings().outlineDock) === "right" && !next.rightVisible;
+  const avoidTip = "已选择右侧，空间够用时自动移过去。可在命令面板收回左侧";
+  const rightTitle = avoided ? avoidTip : "停靠到右侧";
+  if (rightButton.title !== rightTitle) rightButton.title = rightTitle;
+  if (rightButton.getAttribute("aria-description") !== (avoided ? avoidTip : "")) {
+    rightButton.setAttribute("aria-description", avoided ? avoidTip : "");
+  }
+  const reserve = next.fitsRight ? "var(--outline-dock-width)" : "0px";
+  if (workspace.style.getPropertyValue("--outline-reserve") !== reserve) {
+    workspace.style.setProperty("--outline-reserve", reserve);
+  }
+  if (hostChanged) {
+    host.appendChild(ul);
+    outlineHostMoved = true;
+  }
+  paintSidebarPane();
+  const hasDoc = !!tab;
+  if (next.rightVisible) {
+    if (dock.classList.contains("hidden")) dock.classList.remove("hidden");
+    const hiddenContent = !hasDoc;
+    const visibility = hiddenContent ? "hidden" : "";
+    if (dock.style.visibility !== visibility) dock.style.visibility = visibility;
+    setDockInert(hiddenContent);
+  } else {
+    if (!dock.classList.contains("hidden")) dock.classList.add("hidden");
+    if (dock.style.visibility) dock.style.visibility = "";
+    setDockInert(true);
+  }
+  const nowVisible = isOutlineVisible();
+  outlineVisibleApplied = nowVisible;
+  if (nowVisible) {
+    if (!wasVisible || (outlineHostMoved && outlineIsStale())) renderOutline();
+    outlineHostMoved = false;
+    if (tab && outlineScrollTab === tab.id) ul.scrollTop = outlineScrollTop;
+  }
+  if (
+    activeBefore &&
+    activeBefore !== document.body &&
+    activeBefore !== document.documentElement &&
+    isHiddenOrInert(activeBefore)
+  ) {
+    focusAfterOutlineLayout();
+  }
+}
+
+function outlineDockBlockedNotice(): string | null {
+  if (normalizeOutlineDock(getSettings().outlineDock) !== "right") return null;
+  if (getViewState().immersiveMode) return "已选择右侧大纲。退出沉浸后，空间够用时会显示。";
+  if (outlineRightVisible) return null;
+  if (usesSplit()) return "已选择右侧大纲。关闭分屏后，空间够用时会显示。";
+  const drawer = window.matchMedia?.("(max-width: 610px)").matches === true;
+  const workspaceWidth = $("workspace").getBoundingClientRect().width;
+  const sidebar = $("sidebar");
+  if (
+    !drawer &&
+    !sidebar.classList.contains("hidden") &&
+    workspaceWidth - OUTLINE_DOCK_WIDTH >= OUTLINE_MIN_STAGE_WIDTH
+  ) {
+    return "大纲暂留左侧。收起左栏或拉宽窗口后会移到右侧。";
+  }
+  return "窗口较窄，大纲暂留左侧。拉宽窗口后会移到右侧。";
+}
+
+let outlineDockSaveSeq = 0;
+type OutlineDockSource = "left-button" | "right-button" | "command";
+
+function saveOutlineDockPreference(
+  target: OutlineDock,
+  changed: boolean,
+  notice: string | null,
+): void {
+  if (!changed || wasSettingsLoadFailed()) return;
+  const seq = ++outlineDockSaveSeq;
+  settingWrite = settingWrite
+    .then(async () => {
+      await bridge.settingsSet({ outlineDock: target });
+      confirmedOutlineDock = target;
+      syncBootCache();
+    })
+    .catch(() => {
+      if (seq !== outlineDockSaveSeq) return;
+      showToast(notice ? `${notice}设置没能保存，重启后可能恢复` : "设置没能保存，重启后可能恢复");
+    });
+}
+
+function setOutlineDock(target: OutlineDock, source: OutlineDockSource = "command"): void {
+  if (!settingsStore.getState().bootReady || tabsStore.getState().isClosingWindow) return;
+  if (isComposing()) {
+    showToast("请先完成输入");
+    return;
+  }
+  captureOutlineScroll();
+  const next = normalizeOutlineDock(target);
+  const prev = normalizeOutlineDock(getSettings().outlineDock);
+  const changed = prev !== next;
+  const loadFailed = wasSettingsLoadFailed();
+  if (next === "right") {
+    clearJumpHighlights();
+    patchSettings({ outlineDock: "right" });
+    refreshLayout();
+    const notice = outlineDockBlockedNotice();
+    if (
+      source === "left-button" &&
+      outlineRightVisible &&
+      !$("outline-dock").classList.contains("hidden")
+    ) {
+      $("btn-outline-left").focus({ preventScroll: true });
+    }
+    if (notice) showToast(notice + (loadFailed ? "这次调整只在当前窗口生效" : ""));
+    else if (loadFailed) showToast("已停靠到右侧，设置读取失败，这次调整只在当前窗口生效");
+    saveOutlineDockPreference("right", changed, notice);
+    return;
+  }
+  clearJumpHighlights();
+  const wasImmersive = getViewState().immersiveMode;
+  const applyFinalState = () => {
+    patchSettings({ outlineDock: "left" });
+    requestedSidebarPane = "outline";
+    applySidebarVisibility(true);
+  };
+  if (wasImmersive) {
+    toggleImmersive(false, applyFinalState);
+  } else {
+    applyFinalState();
+    refreshLayout();
+  }
+  saveOutlineDockPreference("left", changed, null);
+  if (loadFailed) showToast("已收回左侧，设置读取失败，这次调整只在当前窗口生效");
+  $("tab-outline").focus({ preventScroll: true });
 }
 
 // ---------- 标签页管理 ----------
@@ -3568,7 +3961,7 @@ function refreshWordsAndOutline(): void {
   const { chars, minutes } = countDocumentWords(plain);
   $("stat-words").textContent = `${chars.toLocaleString()} 字`;
   $("stat-read").textContent = `预计阅读 ${minutes} 分钟`;
-  if (!$("pane-outline").classList.contains("hidden")) {
+  if (isOutlineVisible()) {
     renderOutline();
   }
 }
@@ -3656,6 +4049,11 @@ function relocateOutlineHeading(
 
 function renderOutline(): void {
   const ul = $("outline-list");
+  const tab = getActiveTab();
+  if (tab && outlineScrollTab !== tab.id) {
+    outlineScrollTab = tab.id;
+    outlineScrollTop = 0;
+  }
   ul.innerHTML = "";
   outlineSnapshot = undefined;
   if (isLargeFile()) {
@@ -3669,7 +4067,6 @@ function renderOutline(): void {
     const key = outlineKey(h);
     totals.set(key, (totals.get(key) ?? 0) + 1);
   }
-  const tab = getActiveTab();
   const snap: OutlineSnapshot | undefined = tab
     ? {
         tabId: tab.id,
@@ -3903,28 +4300,33 @@ function bindEvents(): void {
   $("btn-version").addEventListener("click", () => void openUpdateDialog(true));
 
   const sidebarTabs = [...document.querySelectorAll<HTMLElement>(".stab")];
-  sidebarTabs.forEach((btn, index) => {
+  sidebarTabs.forEach((btn) => {
     btn.setAttribute("aria-controls", `pane-${btn.dataset.pane}`);
     btn.addEventListener("keydown", (e) => {
       if (e.isComposing || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
       e.preventDefault();
-      const count = sidebarTabs.length;
+      const visibleTabs = sidebarTabs.filter((t) => !t.classList.contains("hidden"));
+      const idx = visibleTabs.indexOf(btn);
+      if (idx < 0 || !visibleTabs.length) return;
+      const count = visibleTabs.length;
       const next =
         e.key === "Home"
           ? 0
           : e.key === "End"
             ? count - 1
-            : (index + count + (e.key === "ArrowLeft" ? -1 : 1)) % count;
-      switchSidebarPane(normalizeSidebarPane(sidebarTabs[next].dataset.pane), {
+            : (idx + count + (e.key === "ArrowLeft" ? -1 : 1)) % count;
+      switchSidebarPane(normalizeSidebarPane(visibleTabs[next].dataset.pane), {
         persist: true,
         autoFocus: false,
       });
-      sidebarTabs[next].focus();
+      visibleTabs[next].focus();
     });
     btn.addEventListener("click", () =>
       switchSidebarPane(normalizeSidebarPane(btn.dataset.pane), { persist: true, autoFocus: true }),
     );
   });
+  $("btn-outline-right").addEventListener("click", () => setOutlineDock("right", "left-button"));
+  $("btn-outline-left").addEventListener("click", () => setOutlineDock("left", "right-button"));
 
   // 每次合成都持有独立对象，上一轮的延迟回调不能提交下一轮的输入。
   let composition: { tab: DocTab; el: EventTarget; revision: number } | undefined;
@@ -4681,6 +5083,10 @@ async function bootstrap(): Promise<void> {
   window.addEventListener(
     "pagehide",
     () => {
+      if (observerLayoutTimer) {
+        window.clearTimeout(observerLayoutTimer);
+        observerLayoutTimer = 0;
+      }
       setExternalBannerReactMode(false);
       unmountApp();
     },
@@ -4702,6 +5108,11 @@ async function bootstrap(): Promise<void> {
     showToast("设置读取失败，本次已暂停自动保存");
   }
   hydrateSettings(loaded);
+  confirmedOutlineDock = normalizeOutlineDock(loaded.outlineDock);
+  confirmedSidebarWidth =
+    typeof loaded.sidebarWidth === "number"
+      ? Math.round(Math.max(180, Math.min(520, loaded.sidebarWidth)))
+      : DEFAULT_SIDEBAR_WIDTH;
   applyLineBreakDisplay();
   const settings = getSettings();
   applyShowReadingTime(settings.showReadingTime !== false);
@@ -4746,7 +5157,8 @@ async function bootstrap(): Promise<void> {
   });
   await restoreStartup();
   const openedFromLaunch = await launchQueue.markReady();
-  // 真实状态已应用：刷新首帧防闪缓存并撤下启动标记，再做布局同步。
+  // 真实状态已应用：启用右侧大纲布局同步，刷新首帧防闪缓存并撤下启动标记，再做布局同步。
+  dockLayoutReady = true;
   syncBootCache();
   clearBootClasses();
   refreshLayout();

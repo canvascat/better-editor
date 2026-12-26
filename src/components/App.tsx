@@ -1,8 +1,29 @@
+import { memo } from "react";
 import { AppDialogs } from "./AppDialogs";
 import { EditorStage } from "./EditorStage";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
 import { TopBar } from "./TopBar";
+
+// 右侧大纲停靠栏独立于舞台与 React 重绘：唯一的 #outline-list 由 syncOutlineDock() 在左右宿主间移动
+const OutlineDock = memo(function OutlineDock() {
+  return (
+    <aside
+      id="outline-dock"
+      className="hidden"
+      tabIndex={-1}
+      aria-labelledby="outline-dock-title"
+      inert
+    >
+      <div className="outline-head">
+        <h2 id="outline-dock-title">大纲</h2>
+        <button type="button" id="btn-outline-left">
+          收回左侧
+        </button>
+      </div>
+    </aside>
+  );
+});
 
 export function App() {
   return (
@@ -12,6 +33,7 @@ export function App() {
         <div id="workspace" className="flex min-h-0 flex-1">
           <Sidebar />
           <EditorStage />
+          <OutlineDock />
         </div>
         <StatusBar />
       </div>
