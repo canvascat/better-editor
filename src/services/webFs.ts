@@ -5,7 +5,11 @@ import { DOC_EXTS } from "../utils/docExt";
 import { isPathInside, isSamePath } from "../ui/paths";
 import { isLargeDocument, MAX_FILE_BYTES, outputBytes } from "../ui/largeFile";
 import * as storage from "./pwaStorage";
-import type { RecentWorkspaceItem, WorkspaceProvider } from "./workspaceProvider";
+import type {
+  FileFingerprintResp,
+  RecentWorkspaceItem,
+  WorkspaceProvider,
+} from "./workspaceProvider";
 
 export type { RecentWorkspaceItem };
 
@@ -93,8 +97,11 @@ interface WatchedEntry {
 }
 const watchedFiles = new Map<string, WatchedEntry>();
 const externalListeners = new Set<(ev: WebExternalChangeEvent) => void>();
+const externalDirListeners = new Set<(dirs: string[]) => void>();
+const IGNORED_WATCH_DIRS = new Set([".git", "node_modules", "target", "dist", ".assets"]);
 let fsObserver: FileSystemObserver | null = null;
 let observerTimer: number | undefined;
+let pendingObserverDirs = new Set<string>();
 let checkInFlight = false;
 
 // 写后防误报记录（路径 → 最近一次内部写入指纹与修改时间）
@@ -241,6 +248,7 @@ function stopObserver(): void {
     window.clearTimeout(observerTimer);
     observerTimer = undefined;
   }
+  pendingObserverDirs.clear();
   try {
     fsObserver?.disconnect();
   } catch {
@@ -249,16 +257,40 @@ function stopObserver(): void {
   fsObserver = null;
 }
 
+function shouldIgnoreWatchSegments(segs: string[]): boolean {
+  return segs.some((seg) => IGNORED_WATCH_DIRS.has(seg));
+}
+
+function collectObserverParentDir(
+  ws: ActiveWorkspace,
+  record: FileSystemChangeRecord,
+): string | null {
+  const parts = Array.isArray(record.relativePathComponents) ? record.relativePathComponents : [];
+  if (!parts.length) return ws.rootPath;
+  if (shouldIgnoreWatchSegments(parts)) return null;
+  const parentParts = parts.slice(0, -1);
+  if (!parentParts.length) return ws.rootPath;
+  return `${normalizeVirtualPath(ws.rootPath)}/${parentParts.join("/")}`;
+}
+
 function startObserver(ws: ActiveWorkspace): void {
   stopObserver();
   if (typeof window === "undefined" || typeof window.FileSystemObserver !== "function") return;
   try {
-    const observer = new window.FileSystemObserver(() => {
-      // 合并短时间内的批量文件系统事件，统一复核已打开文件
+    const observer = new window.FileSystemObserver((records) => {
+      for (const record of records ?? []) {
+        const dir = collectObserverParentDir(ws, record);
+        if (dir) pendingObserverDirs.add(dir);
+      }
+      if (!records?.length) pendingObserverDirs.add(ws.rootPath);
+      // 合并短时间内的批量文件系统事件，统一复核已打开文件与目录变更
       if (observerTimer !== undefined) window.clearTimeout(observerTimer);
       observerTimer = window.setTimeout(() => {
         observerTimer = undefined;
+        const dirs = Array.from(pendingObserverDirs);
+        pendingObserverDirs.clear();
         void checkWatchedFiles();
+        if (dirs.length) emitExternalDirs(dirs);
       }, 180);
     });
     void observer.observe(ws.handle, { recursive: true }).catch(() => {
@@ -1297,8 +1329,38 @@ export function onExternalFileChanged(cb: (ev: WebExternalChangeEvent) => void):
   return () => externalListeners.delete(cb);
 }
 
+export function onExternalDirChanged(cb: (dirs: string[]) => void): () => void {
+  externalDirListeners.add(cb);
+  return () => externalDirListeners.delete(cb);
+}
+
 function emitExternal(ev: WebExternalChangeEvent): void {
   for (const cb of externalListeners) cb(ev);
+}
+
+function emitExternalDirs(dirs: string[]): void {
+  for (const cb of externalDirListeners) cb(dirs);
+}
+
+export async function statFileFingerprint(path: string): Promise<FileFingerprintResp | null> {
+  if (!activeWorkspace || !path) return null;
+  const ws = activeWorkspace;
+  try {
+    const segs = getSegmentsInWorkspace(ws, normalizeVirtualPath(path));
+    const fh = await getFileHandle(ws.handle, segs, false);
+    const file = await fh.getFile();
+    if (file.size > MAX_FILE_BYTES) {
+      return { exists: true, tooLarge: true, diskBytes: file.size, fingerprint: null };
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const fingerprint = await computeFingerprint(bytes);
+    return { exists: true, tooLarge: false, diskBytes: file.size, fingerprint };
+  } catch (err) {
+    if (isNotFoundError(err)) {
+      return { exists: false, tooLarge: false, diskBytes: 0, fingerprint: null };
+    }
+    return null;
+  }
 }
 
 export async function checkWatchedFiles(): Promise<void> {
@@ -1474,6 +1536,8 @@ export const localWorkspaceProvider: WorkspaceProvider = {
   watchFile,
   unwatchFile,
   onExternalFileChanged,
+  onExternalDirChanged,
+  statFileFingerprint,
   checkWatchedFiles,
   historyList,
   historyRead,

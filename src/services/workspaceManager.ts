@@ -319,6 +319,23 @@ export const onExternalFileChanged = (cb: (ev: ProviderExternalChangeEvent) => v
     for (const unsub of unsubs) unsub();
   };
 };
+export const onExternalDirChanged = (cb: (dirs: string[]) => void) => {
+  const unsubs = Object.values(providers)
+    .map((p) => p.onExternalDirChanged?.(cb))
+    .filter((fn): fn is () => void => Boolean(fn));
+  return () => {
+    for (const unsub of unsubs) unsub();
+  };
+};
+export const statFileFingerprint = (path: string) =>
+  standaloneFiles.isStandaloneFilePath(path)
+    ? standaloneFiles.statFileFingerprint(path)
+    : (activeProvider.statFileFingerprint?.(path) ?? Promise.resolve(null));
+export const isLocalFilePath = (path: string | null | undefined) => {
+  if (!path) return false;
+  if (standaloneFiles.isStandaloneFilePath(path)) return true;
+  return activeProvider.kind === "local";
+};
 export const checkWatchedFiles = async () => {
   await Promise.all([activeProvider.checkWatchedFiles(), standaloneFiles.checkWatchedFiles()]);
 };

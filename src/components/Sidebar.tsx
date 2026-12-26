@@ -14,7 +14,11 @@ import { cn } from "@/lib/utils";
 import { bridge } from "@/services/bridge";
 import { resetTreeContextMenuState, setTreeContextMenuState } from "@/store/dialogStore";
 import { useDialogStore, useViewStore, useWorkspaceStore } from "@/store/useStore";
-import { prepareTreeContextMenu, runTreeContextMenuAction } from "@/ui/fileTree";
+import {
+  notifyTreeInteractionEnd,
+  prepareTreeContextMenu,
+  runTreeContextMenuAction,
+} from "@/ui/fileTree";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 const SIDEBAR_TABS = [
@@ -79,7 +83,10 @@ function FileTreePane() {
     <ContextMenu
       onOpenChange={(open) => {
         if (open) setTreeContextMenuState({ open: true });
-        else resetTreeContextMenuState();
+        else {
+          resetTreeContextMenuState();
+          notifyTreeInteractionEnd();
+        }
       }}
     >
       <ContextMenuTrigger asChild disabled={!workspaceDir || workspaceReadOnly}>

@@ -355,7 +355,7 @@ it("M2 和 M12 首次保存与另存为只重读目标目录，保存后停止�
     await tick();
     input("input-field", relName);
     $("input-btn-ok").click();
-    await tick();
+    await tick(200);
     expect($("file-tree").textContent).toContain(relName.split("/").pop()!);
   }
   expect(list.mock.calls).toEqual([[root], [sub]]);

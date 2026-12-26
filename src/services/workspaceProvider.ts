@@ -79,6 +79,13 @@ export interface ProviderExternalChangeEvent {
   timestamp: number;
 }
 
+export interface FileFingerprintResp {
+  exists: boolean;
+  tooLarge: boolean;
+  diskBytes: number;
+  fingerprint: string | null;
+}
+
 export interface ProviderDirEntryItem {
   name: string;
   path: string;
@@ -142,6 +149,8 @@ export interface WorkspaceProvider {
   watchFile(path: string): void;
   unwatchFile(path: string): void;
   onExternalFileChanged(cb: (ev: ProviderExternalChangeEvent) => void): () => void;
+  onExternalDirChanged?(cb: (dirs: string[]) => void): () => void;
+  statFileFingerprint?(path: string): Promise<FileFingerprintResp | null>;
   checkWatchedFiles(): Promise<void>;
 
   historyList(docPath: string): Promise<ProviderHistorySnapMeta[]>;

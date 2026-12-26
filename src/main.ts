@@ -78,16 +78,25 @@ import { showConfirmDialog, showInputDialog } from "./ui/dialogs";
 import { $ } from "./ui/dom";
 import {
   bindExternalChangeBanner,
-  handleExternalFileChange,
+  checkActiveOnFocus,
   handleExternalPrimaryAction,
   ignoreExternalChange,
   initExternalSync,
   invalidateExternalReload,
+  isExternalProbePending,
+  noteSaveConflictPending,
+  notifySaveSettled as notifyExternalSaveSettled,
+  onDesktopFileEvent,
+  probeTabOnActivate,
   refreshExternalBanner,
+  refreshReferencedWatches,
   releaseWatch,
+  requestVerifyAfterSave,
+  resetExternalSyncState,
   retainWatch,
   setExternalBannerReactMode,
   showExternalConflictDiff,
+  wakeExternalSyncActions,
   type ExternalSyncDeps,
   type SyncTab,
 } from "./ui/externalSync";
@@ -96,9 +105,13 @@ import {
   clearPendingWorkspace,
   closeWorkspaceDir,
   deleteTreeItem,
+  disposeFileTree,
+  flushDeferredTreeRefresh,
   getSelectedTree,
   getWorkspaceDir,
   hasWorkspaceDir,
+  isTreeLocalBusy,
+  requestSilentTreeRefresh,
   restoreWorkspaceDir,
   highlightCurrentInTree,
   initFileTree,
@@ -249,6 +262,8 @@ const usesSplit = (tab = getActiveTab()) =>
 /** 每次激活意图的单调递增编号；新激活/新建/关闭或打开文档都会递增，作废尚未落地的旧等待任务 */
 let activationSeq = 0;
 let loadEpoch = 0;
+/** 最近一次成功挂载到编辑器的标签：自动冲突对比只对已挂载的活动页弹出 */
+let mountedTab: DocTab | null = null;
 const cache = new Map<
   string,
   {
@@ -1191,13 +1206,24 @@ initExternalSync({
   confirmDiscard: async () =>
     (await showConfirmDialog({
       title: "放弃当前修改？",
-      message: "大文件不会自动备份。要保留修改，请取消并另存为新文件。",
+      message:
+        "加载磁盘版本会替换当前修改。当前稿是大文件时不会自动备份，要保留修改，请取消并另存为新文件。",
       primaryText: "放弃修改并加载",
       cancelText: "取消",
       danger: true,
     })) === "primary",
   showToast,
   saveActiveTab: () => saveActiveTab(false),
+  isDesktop: (tab) => bridge.isLocalFilePath((tab ?? getActiveTab())?.path),
+  hasPendingHtml: (tab) => hasPendingHtml(tab as DocTab),
+  isInteractionBlocked: (ignoreDialogId) => syncInteractionBlocked(ignoreDialogId),
+  isForegroundFocused: () => document.visibilityState === "visible" && document.hasFocus(),
+  isTabMounted: (tab) => mountedTab === tab && getActiveTabId() === tab.id,
+  getActivationSeq: () => activationSeq,
+  onAutoSaveUnblocked: (tab) => {
+    const target = tab as DocTab;
+    if (getTabs().includes(target) && canAutoSave(target)) scheduleAuto(target);
+  },
 } satisfies ExternalSyncDeps);
 
 initFileTree({
@@ -1233,6 +1259,8 @@ initFileTree({
       line,
       usesSource() ? getCurrentMarkdown() : (getActiveTab()?.content ?? ""),
     ),
+  isInteractionBlocked: () => baseInteractionBlocked(),
+  onInteractionEnd: () => wakeDeferred(),
 } satisfies FileTreeDeps);
 
 initFindAndCmd({
@@ -2000,6 +2028,7 @@ function cacheable(tab: DocTab) {
     !tab.recoveredFromDraft &&
     !tab.externalBlocked &&
     !tab.externalChange &&
+    !isExternalProbePending(tab) &&
     !tab.missingOnDisk &&
     !tab.fileBusy &&
     !tab.writing &&
@@ -2028,6 +2057,7 @@ function rememberTab(tab: DocTab) {
 }
 function clearView() {
   loadEpoch++;
+  mountedTab = null;
   clearJumpHighlights();
   invalidateHistoryDialog();
   lastSource = null;
@@ -2150,6 +2180,7 @@ function showActiveTab(
   refreshExternalBanner();
   resetFindHits();
   queueLayoutRefresh();
+  mountedTab = tab;
 }
 type ActivateTabOpts = {
   skipSync?: boolean;
@@ -2292,6 +2323,7 @@ function activateTab(id: string, opts?: ActivateTabOpts): void {
       showToast("为保留原文件编码，已暂停自动保存。手动保存时可确认转换。");
     }
     if (hasWorkspaceDir()) highlightCurrentInTree();
+    probeTabOnActivate(tab);
   }
   onSessionChange();
 }
@@ -2593,6 +2625,7 @@ function canAutoSave(tab: DocTab) {
     !tab.recoveredFromDraft &&
     !tab.externalBlocked &&
     !tab.externalChange &&
+    !isExternalProbePending(tab) &&
     !tab.missingOnDisk &&
     tab.encoding === "utf8" &&
     !hasDecodingErrors(tab) &&
@@ -2847,7 +2880,10 @@ async function enqueueSave(tab: DocTab, trigger: SaveTrigger): Promise<boolean> 
   try {
     return await pending;
   } finally {
-    if (tab.saveQueue === pending) tab.saveQueue = undefined;
+    if (tab.saveQueue === pending) {
+      tab.saveQueue = undefined;
+      notifyExternalSaveSettled(tab);
+    }
   }
 }
 
@@ -2867,6 +2903,7 @@ function flagSaveConflict(tab: DocTab, missing: boolean) {
   tab.externalChange = missing ? "removed" : "modified";
   refreshExternalBanner();
   renderTabBar();
+  requestVerifyAfterSave(tab);
 }
 
 async function pickWorkspaceSavePath(
@@ -3111,10 +3148,25 @@ async function saveTab(tab: DocTab, trigger: SaveTrigger): Promise<boolean> {
   }
   tab.path = targetPath;
   tab.title = basename(targetPath);
-  if (tab.externalEventSeq === sequence) {
+  if (oldPath !== targetPath) {
     tab.externalChange = null;
     tab.externalBlocked = false;
     tab.missingOnDisk = false;
+    resetExternalSyncState(tab);
+    if (bridge.isLocalFilePath(targetPath)) requestVerifyAfterSave(tab);
+  } else if (bridge.isLocalFilePath(targetPath) && mode === "manual") {
+    tab.externalChange = null;
+    tab.externalBlocked = false;
+    tab.missingOnDisk = false;
+    resetExternalSyncState(tab);
+    if (tab.externalEventSeq !== sequence) noteSaveConflictPending(tab);
+  } else if (tab.externalEventSeq === sequence) {
+    tab.externalChange = null;
+    tab.externalBlocked = false;
+    tab.missingOnDisk = false;
+    resetExternalSyncState(tab);
+  } else if (bridge.isLocalFilePath(targetPath)) {
+    noteSaveConflictPending(tab);
   }
   const composingNow = getActiveTab() === tab && isComposing();
   if (getActiveTab() === tab && !composingNow && tab.editRevision !== editRevision)
@@ -3166,7 +3218,7 @@ async function saveTab(tab: DocTab, trigger: SaveTrigger): Promise<boolean> {
     showToast(`「${tab.title}」正文已保存，时光机留档失败，关闭时会重试`);
   else
     showToast(tab.dirty ? `已保存「${tab.title}」的上一版，新改动尚未保存` : `已保存 ${tab.title}`);
-  if (hasWorkspaceDir()) void refreshFileTree(targetPath);
+  if (hasWorkspaceDir()) requestSilentTreeRefresh([dirname(targetPath)]);
   if (trigger === "save-as" || oldPath !== targetPath) onSessionChange();
   return !tab.dirty;
 }
@@ -3429,6 +3481,7 @@ function applyDiskVersion(
   manual: boolean,
   before: string,
   scrollTop = 0,
+  silent = false,
 ) {
   const tab = raw as DocTab,
     active = tab === getActiveTab();
@@ -3500,7 +3553,7 @@ function applyDiskVersion(
   renderTabBar();
   if (active && (hasDecodingErrors(tab) || file.encoding !== "utf8"))
     showToast("原文件编码需要保留，建议另存为新文件");
-  else if (active && !large && (manual || redraw))
+  else if (active && !large && (manual || redraw) && !silent)
     showToast(manual ? "已加载磁盘最新版本" : `「${tab.title}」已在外部更新，已自动刷新`);
 }
 function enterLarge(tab: DocTab, text: string, src?: HTMLTextAreaElement, sizeHint?: number) {
@@ -4425,6 +4478,7 @@ function bindEvents(): void {
           refreshWordsAndOutline();
         if (pendingLineBreakRefresh) applyLineBreakDisplay();
         scheduleAuto(tab);
+        wakeDeferred();
       };
       // textarea 的末次 input 可能晚于微任务，下一任务再切换视图。
       if (el === splitSource) window.setTimeout(finish, 0);
@@ -4535,8 +4589,15 @@ function bindEvents(): void {
   const saveOnBlur = () => getTabs().forEach(triggerAuto);
   window.addEventListener("blur", saveOnBlur);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) saveOnBlur();
-    else checkDiagramDate();
+    if (document.hidden) {
+      saveOnBlur();
+      pauseWindowRecheckForHidden();
+    } else {
+      checkDiagramDate();
+      refreshReferencedWatches();
+      wakeDeferred();
+      scheduleWindowRecheck();
+    }
   });
   // 浏览器预览仍保留关闭提示，桌面端由窗口关闭请求统一处理。
   window.addEventListener("beforeunload", (e) => {
@@ -5053,6 +5114,97 @@ async function openDroppedStandaloneFiles(entries: DroppedFileEntry[]): Promise<
   if (notes.length) showToast(notes.join("；"));
 }
 
+// ---------- 外部同步与聚焦核对协调 ----------
+function baseInteractionBlocked(ignoreDialogId?: string): boolean {
+  const { isClosingWindow, closingTab, fileChanges } = tabsStore.getState();
+  return (
+    !settingsStore.getState().bootReady ||
+    isClosingWindow ||
+    Boolean(closingTab) ||
+    fileChanges > 0 ||
+    isComposing() ||
+    composing ||
+    hasOpenModalDialog(ignoreDialogId)
+  );
+}
+
+function syncInteractionBlocked(ignoreDialogId?: string): boolean {
+  return baseInteractionBlocked(ignoreDialogId) || isTreeLocalBusy();
+}
+
+const FOCUS_COALESCE_MS = 100;
+const FOCUS_MIN_INTERVAL_MS = 750;
+let focusTriggerTimer = 0;
+let focusLastStartedAt = -Infinity;
+let windowRecheckPending = false;
+let syncSubscriptionsDisposed = false;
+
+function cancelWindowRecheck(): void {
+  if (focusTriggerTimer) {
+    window.clearTimeout(focusTriggerTimer);
+    focusTriggerTimer = 0;
+  }
+}
+
+function pauseWindowRecheckForHidden(): void {
+  if (syncSubscriptionsDisposed) return;
+  cancelWindowRecheck();
+  windowRecheckPending = true;
+}
+
+function windowRecheckReady(): boolean {
+  return (
+    settingsStore.getState().bootReady &&
+    !tabsStore.getState().isClosingWindow &&
+    document.visibilityState !== "hidden"
+  );
+}
+
+function scheduleWindowRecheck(): void {
+  if (syncSubscriptionsDisposed) return;
+  if (document.visibilityState === "hidden") {
+    pauseWindowRecheckForHidden();
+    return;
+  }
+  windowRecheckPending = true;
+  if (focusTriggerTimer) return;
+  const now = performance.now();
+  const wait = Math.max(FOCUS_COALESCE_MS, focusLastStartedAt + FOCUS_MIN_INTERVAL_MS - now);
+  focusTriggerTimer = window.setTimeout(() => {
+    focusTriggerTimer = 0;
+    if (syncSubscriptionsDisposed) return;
+    if (document.visibilityState === "hidden" || !windowRecheckReady()) {
+      windowRecheckPending = true;
+      return;
+    }
+    focusLastStartedAt = performance.now();
+    void runWindowRecheck();
+  }, wait);
+}
+
+async function runWindowRecheck(): Promise<void> {
+  if (syncSubscriptionsDisposed) return;
+  if (document.visibilityState === "hidden" || !windowRecheckReady()) {
+    windowRecheckPending = true;
+    return;
+  }
+  windowRecheckPending = false;
+  await bridge.checkWatchedFiles().catch(() => {});
+  const docCheck = checkActiveOnFocus().catch(() => {});
+  if (hasWorkspaceDir() && bridge.getActiveWorkspaceKind() === "local") {
+    requestSilentTreeRefresh();
+  }
+  await docCheck;
+}
+
+function wakeDeferred(): void {
+  flushDeferredTreeRefresh();
+  wakeExternalSyncActions();
+  if (windowRecheckPending && !focusTriggerTimer && windowRecheckReady()) {
+    scheduleWindowRecheck();
+  }
+}
+
 async function bootstrap(): Promise<void> {
   sessionSaver.pause();
   const launchQueue = initLaunchQueue(async (handles) => {
@@ -5150,11 +5302,41 @@ async function bootstrap(): Promise<void> {
     fullWidth: settings.editorFullWidth === true,
   });
 
-  await bridge.onExternalFileChanged((ev) => void handleExternalFileChange(ev));
-  window.addEventListener("focus", () => void bridge.checkWatchedFiles());
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) void bridge.checkWatchedFiles();
+  const stopFileEvents = await bridge.onExternalFileChanged((ev) => void onDesktopFileEvent(ev));
+  const stopDirEvents = await bridge.onExternalDirChanged((dirs) => {
+    if (hasWorkspaceDir() && bridge.getActiveWorkspaceKind() === "local") {
+      requestSilentTreeRefresh(dirs);
+    }
   });
+  const onWindowFocus = () => {
+    if (document.hidden) return;
+    refreshReferencedWatches();
+    wakeDeferred();
+    scheduleWindowRecheck();
+  };
+  window.addEventListener("focus", onWindowFocus);
+  // HTML 块提交或取消后唤醒挂起的外部同步与刷新
+  const wakeAfterRawHtml = (e: Event) => {
+    const target = e.target as HTMLElement | null;
+    if (!target?.closest?.(".raw-html-block")) return;
+    window.setTimeout(() => wakeDeferred(), 0);
+  };
+  document.addEventListener("click", wakeAfterRawHtml, true);
+  document.addEventListener("keydown", wakeAfterRawHtml, true);
+  window.addEventListener(
+    "pagehide",
+    () => {
+      syncSubscriptionsDisposed = true;
+      cancelWindowRecheck();
+      disposeFileTree();
+      window.removeEventListener("focus", onWindowFocus);
+      document.removeEventListener("click", wakeAfterRawHtml, true);
+      document.removeEventListener("keydown", wakeAfterRawHtml, true);
+      stopFileEvents();
+      stopDirEvents();
+    },
+    { once: true },
+  );
   await restoreStartup();
   const openedFromLaunch = await launchQueue.markReady();
   // 真实状态已应用：启用右侧大纲布局同步，刷新首帧防闪缓存并撤下启动标记，再做布局同步。
