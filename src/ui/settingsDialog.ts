@@ -3,6 +3,7 @@
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import {
   bridge,
+  isImageHostConfigured,
   normalizeImageHostSettings,
   wasSettingsLoadFailed,
   type AppSettings,
@@ -385,16 +386,28 @@ export function handleRestoreSessionChange(on: boolean): void {
 }
 
 export function handleAssetModeChange(mode: "per-doc" | "shared" | "image-host"): void {
+  if (mode === "image-host" && !isImageHostConfigured(d().getSettings().imageHost)) {
+    switchSettingsTab("image-host");
+    d().showToast("请先完成并保存图床配置，再开启图床外链");
+    return;
+  }
   flushReactUpdate(() => {
     savePreference({ assetDirMode: mode });
   });
 }
 
 export function handleImageHostSave(config: ImageHostSettings): void {
+  const normalized = normalizeImageHostSettings(config);
+  const configured = isImageHostConfigured(normalized);
+  const shouldDisable = !configured && d().getSettings().assetDirMode === "image-host";
   flushReactUpdate(() => {
-    savePreference({ imageHost: normalizeImageHostSettings(config) });
+    savePreference(
+      shouldDisable
+        ? { imageHost: normalized, assetDirMode: "per-doc" }
+        : { imageHost: normalized },
+    );
   });
-  d().showToast("已保存图床配置");
+  d().showToast(shouldDisable ? "图床配置不完整，已自动关闭图床外链" : "已保存图床配置");
 }
 
 export function handleAssetNameCommit(raw: string): string | null {
