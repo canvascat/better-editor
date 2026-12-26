@@ -69,6 +69,10 @@ export interface FileTreeDeps {
   releaseWatch: (path: string | null) => Promise<void>;
   /** 搜索命中后交给页内查找定位 */
   revealSearchHit: (term: string, line: number) => void;
+  /** 主控侧全局阻塞判定（组字、弹窗、切页保存等），为真时静默刷新暂缓 */
+  isInteractionBlocked?: () => boolean;
+  /** 目录树本地交互结束回调，用于唤醒挂起的外部同步与刷新 */
+  onInteractionEnd?: () => void;
 }
 
 let deps: FileTreeDeps | null = null;
@@ -87,6 +91,184 @@ let treeRequest = 0;
 let searchRequest = 0;
 /** 新建输入框请求编号：同一工作区里重复点击新建时，旧请求自动作废，避免两个输入框互相打架 */
 let inlineCreateRequest = 0;
+
+// ---------- 静默局部刷新：无变化零重绘、保留滚动与选中、交互期间暂缓 ----------
+const SILENT_REFRESH_DEBOUNCE_MS = 120;
+const MAX_SILENT_DIRS = 32;
+const IGNORED_TREE_DIRS = new Set([".git", "node_modules", "target", "dist", ".assets"]);
+const lastShown = new Map<string, string>();
+let silentRefreshTimer = 0;
+let silentRefreshRunning = false;
+let silentRefreshQueued = false;
+const pendingSilentDirs = new Set<string>();
+let silentAllVisible = false;
+let deferredSilentRefresh = false;
+let activeInlineCreates = 0;
+let activeInlineRenames = 0;
+let activeFileOps = 0;
+
+function dirSnapshotSignature(res: { dirs: DirEntryItem[]; files: DirEntryItem[] }): string {
+  const dList = res.dirs.map((x) => `${x.name}\0${x.path}`).join("\n");
+  const fList = res.files.map((x) => `${x.name}\0${x.path}`).join("\n");
+  return `D:${dList}|F:${fList}`;
+}
+
+function isIgnoredTreeDir(path: string): boolean {
+  const name = basename(path);
+  return IGNORED_TREE_DIRS.has(name);
+}
+
+/** 目录树自身是否正在进行不可打断的本地交互（行内新建、重命名、删除、右键菜单） */
+export function isTreeLocalBusy(): boolean {
+  return (
+    activeInlineCreates > 0 ||
+    activeInlineRenames > 0 ||
+    activeFileOps > 0 ||
+    dialogStore.getState().treeMenu.open
+  );
+}
+
+function collectVisibleDirs(root: string): string[] {
+  const dirs: string[] = [root];
+  const expanded = Array.from(workspaceStore.getState().expandedDirs).sort(
+    (a, b) => a.length - b.length,
+  );
+  for (const p of expanded) {
+    if (dirs.length >= MAX_SILENT_DIRS) break;
+    if (isSamePath(p, root) || !isPathInside(p, root) || isIgnoredTreeDir(p)) continue;
+    dirs.push(p);
+  }
+  return dirs;
+}
+
+function clearSilentRefreshTimers(): void {
+  if (silentRefreshTimer) {
+    window.clearTimeout(silentRefreshTimer);
+    silentRefreshTimer = 0;
+  }
+}
+
+export function disposeFileTree(): void {
+  clearSilentRefreshTimers();
+  pendingSilentDirs.clear();
+  silentAllVisible = false;
+  deferredSilentRefresh = false;
+  silentRefreshQueued = false;
+  lastShown.clear();
+}
+
+export function notifyTreeInteractionEnd(): void {
+  if (isTreeLocalBusy()) return;
+  flushDeferredTreeRefresh();
+  deps?.onInteractionEnd?.();
+}
+
+export function flushDeferredTreeRefresh(): void {
+  if (!deferredSilentRefresh && !pendingSilentDirs.size && !silentAllVisible) return;
+  if (isTreeLocalBusy() || deps?.isInteractionBlocked?.()) return;
+  deferredSilentRefresh = false;
+  scheduleSilentRefreshTimer();
+}
+
+function scheduleSilentRefreshTimer(): void {
+  if (silentRefreshTimer) return;
+  silentRefreshTimer = window.setTimeout(() => {
+    silentRefreshTimer = 0;
+    void runSilentTreeRefresh();
+  }, SILENT_REFRESH_DEBOUNCE_MS);
+}
+
+/** 排队静默刷新目录树：无变化不重绘，有变化保留滚动条与选中项，交互中暂缓 */
+export function requestSilentTreeRefresh(dirs?: string[]): void {
+  const { workspaceDir: root } = workspaceStore.getState();
+  if (!root) return;
+  if (!dirs || !dirs.length) {
+    silentAllVisible = true;
+  } else {
+    for (const dir of dirs) {
+      if (!dir) continue;
+      if (isSamePath(dir, root) || (isPathInside(dir, root) && !isIgnoredTreeDir(dir))) {
+        pendingSilentDirs.add(dir);
+      }
+    }
+    if (!pendingSilentDirs.size && !silentAllVisible) return;
+  }
+  if (isTreeLocalBusy() || deps?.isInteractionBlocked?.()) {
+    deferredSilentRefresh = true;
+    return;
+  }
+  scheduleSilentRefreshTimer();
+}
+
+async function runSilentTreeRefresh(): Promise<void> {
+  const { workspaceDir: root, workspaceVersion: version } = workspaceStore.getState();
+  if (!root) {
+    pendingSilentDirs.clear();
+    silentAllVisible = false;
+    deferredSilentRefresh = false;
+    return;
+  }
+  if (isTreeLocalBusy() || deps?.isInteractionBlocked?.()) {
+    deferredSilentRefresh = true;
+    return;
+  }
+  if (silentRefreshRunning) {
+    silentRefreshQueued = true;
+    return;
+  }
+  const checkAll = silentAllVisible;
+  const targets = checkAll ? collectVisibleDirs(root) : Array.from(pendingSilentDirs);
+  silentAllVisible = false;
+  pendingSilentDirs.clear();
+  if (!targets.length) return;
+
+  const visibleSet = new Set(collectVisibleDirs(root));
+  const checkDirs = targets.filter((dir) => visibleSet.has(dir)).slice(0, MAX_SILENT_DIRS);
+  if (!checkDirs.length) return;
+
+  silentRefreshRunning = true;
+  try {
+    let changed = false;
+    for (const dir of checkDirs) {
+      const res = await bridge.listDir(dir).catch(() => undefined);
+      if (
+        version !== workspaceStore.getState().workspaceVersion ||
+        root !== workspaceStore.getState().workspaceDir
+      ) {
+        return;
+      }
+      if (!res) continue;
+      const sig = dirSnapshotSignature(res);
+      if (lastShown.get(dir) !== sig) {
+        changed = true;
+        setDirCacheEntry(dir, res);
+        lastShown.set(dir, sig);
+      }
+    }
+    if (!changed) return;
+    if (isTreeLocalBusy() || deps?.isInteractionBlocked?.()) {
+      deferredSilentRefresh = true;
+      for (const dir of checkDirs) pendingSilentDirs.add(dir);
+      return;
+    }
+    const pane = document.getElementById("pane-files");
+    const prevScroll = pane ? pane.scrollTop : 0;
+    await refreshFileTree();
+    if (
+      pane &&
+      version === workspaceStore.getState().workspaceVersion &&
+      root === workspaceStore.getState().workspaceDir
+    ) {
+      pane.scrollTop = prevScroll;
+    }
+  } finally {
+    silentRefreshRunning = false;
+    if (silentRefreshQueued) {
+      silentRefreshQueued = false;
+      if (silentAllVisible || pendingSilentDirs.size) scheduleSilentRefreshTimer();
+    }
+  }
+}
 
 export function invalidateAssetParent(docPath: string): void {
   invalidateDirCacheBySamePath(dirname(docPath));
@@ -199,6 +381,7 @@ function syncWorkspaceHead(): void {
 
 function selectWorkspace(dir: string) {
   closeTreeContextMenu();
+  disposeFileTree();
   const ws = bridge.getActiveWorkspace();
   setWorkspaceRoot(
     dir,
@@ -234,6 +417,7 @@ export function closeWorkspaceDir(): void {
   searchRequest++;
   inlineCreateRequest++;
   closeTreeContextMenu();
+  disposeFileTree();
   setWorkspaceRoot(null);
   pendingResumeHandler = null;
   closeWorkspaceRestoreModal();
@@ -320,7 +504,12 @@ async function appendTreeNodes(tree: TreeRefresh, dir: string, depth: number): P
   if (!entries) {
     entries = await bridge.listDir(dir).catch(() => undefined);
     if (!tree.current()) return;
-    if (entries) setDirCacheEntry(dir, entries);
+    if (entries) {
+      setDirCacheEntry(dir, entries);
+      lastShown.set(dir, dirSnapshotSignature(entries));
+    }
+  } else {
+    lastShown.set(dir, dirSnapshotSignature(entries));
   }
   if (!entries) {
     const tip = emptyTip("暂时打不开这个文件夹", "请检查连接，或重新选择文件夹");
@@ -531,10 +720,16 @@ export async function startInlineTreeCreate(
   }
 
   let settled = false;
+  activeInlineCreates++;
+  const releaseCreate = () => {
+    activeInlineCreates = Math.max(0, activeInlineCreates - 1);
+    notifyTreeInteractionEnd();
+  };
   const cancel = () => {
     if (settled) return;
     settled = true;
     row.remove();
+    releaseCreate();
     if (!ul.children.length) void refreshFileTree();
   };
   const commit = async () => {
@@ -543,6 +738,7 @@ export async function startInlineTreeCreate(
     if (!stillCurrent()) {
       settled = true;
       row.remove();
+      releaseCreate();
       return;
     }
     const raw = input.value.trim();
@@ -550,6 +746,7 @@ export async function startInlineTreeCreate(
     if (err) {
       settled = true;
       row.remove();
+      releaseCreate();
       d().showToast(err);
       if (!ul.children.length) void refreshFileTree();
       return;
@@ -585,6 +782,8 @@ export async function startInlineTreeCreate(
       if (!stillCurrent()) return;
       d().showToast(`新建失败: ${String(createErr)}`);
       await refreshFileTree();
+    } finally {
+      releaseCreate();
     }
   };
 
@@ -640,16 +839,23 @@ export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): v
   nameSpan.replaceWith(input);
 
   let settled = false;
+  activeInlineRenames++;
+  const releaseRename = () => {
+    activeInlineRenames = Math.max(0, activeInlineRenames - 1);
+    notifyTreeInteractionEnd();
+  };
   const restore = () => {
     if (settled) return;
     settled = true;
     input.replaceWith(nameSpan);
+    releaseRename();
   };
   const commit = async () => {
     if (settled) return;
     if (!stillCurrent()) {
       settled = true;
       if (input.isConnected) input.replaceWith(nameSpan);
+      releaseRename();
       return;
     }
     const nextName = input.value.trim();
@@ -675,11 +881,13 @@ export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): v
     const resume = await d().pauseFileChanges(affected);
     if (!resume) {
       if (input.isConnected) input.replaceWith(nameSpan);
+      releaseRename();
       return;
     }
     if (!stillCurrent()) {
       resume();
       if (input.isConnected) input.replaceWith(nameSpan);
+      releaseRename();
       return;
     }
     // 重命名前先撤销监听，避免系统把旧路径的删除事件误报成外部改动
@@ -687,6 +895,7 @@ export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): v
     if (!stillCurrent()) {
       for (const tab of affected) d().retainWatch(tab.path);
       resume();
+      releaseRename();
       return;
     }
     let watchesRestored = false;
@@ -715,6 +924,7 @@ export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): v
       d().renderTabBar();
       if (!stillCurrent()) return;
       clearDirCache();
+      lastShown.clear();
       setTreeSelection(newPath, kind);
       await refreshFileTree();
       d().showToast(`已重命名为 ${basename(newPath)}`);
@@ -724,6 +934,7 @@ export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): v
       if (stillCurrent()) d().showToast(`重命名失败: ${String(renameErr)}`);
     } finally {
       resume();
+      releaseRename();
     }
   };
 
@@ -785,6 +996,7 @@ export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Pr
   if (choice !== "primary" || version !== workspaceStore.getState().workspaceVersion) return;
 
   const tabs = d().getTabs();
+  activeFileOps++;
   const affected = tabs.filter((tab) =>
     tab.path
       ? kind === "dir"
@@ -793,7 +1005,11 @@ export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Pr
       : false,
   );
   const resume = await d().pauseFileChanges(affected);
-  if (!resume) return;
+  if (!resume) {
+    activeFileOps = Math.max(0, activeFileOps - 1);
+    notifyTreeInteractionEnd();
+    return;
+  }
   let deleted = false;
   try {
     if (version !== workspaceStore.getState().workspaceVersion) return;
@@ -808,8 +1024,10 @@ export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Pr
     if (kind === "dir") {
       pruneExpandedDirsInside(itemPath);
       clearDirCache();
+      lastShown.clear();
     } else {
       deleteDirCacheEntry(dirname(itemPath));
+      lastShown.delete(dirname(itemPath));
     }
 
     const toCloseIds: string[] = [];
@@ -863,7 +1081,9 @@ export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Pr
     if (!deleted) for (const tab of affected) d().retainWatch(tab.path);
     d().showToast(`删除失败: ${String(err)}`);
   } finally {
+    activeFileOps = Math.max(0, activeFileOps - 1);
     resume();
+    notifyTreeInteractionEnd();
   }
 }
 

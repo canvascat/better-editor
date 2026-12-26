@@ -45,6 +45,7 @@ export interface ConflictDialogState {
   oldText: string;
   newText: string;
   onLoad: (() => void) | null;
+  onClose?: (() => void) | null;
 }
 
 export interface HistorySnapEntry {
@@ -294,10 +295,12 @@ export function setConflictDialogState(patch: Partial<ConflictDialogState>): voi
   }));
 }
 
-export function closeConflictDialog(): void {
+export function closeConflictDialog(invokeClose = true): void {
+  const prev = dialogStore.getState().conflict;
   dialogStore.setState({
-    conflict: { open: false, title: "", oldText: "", newText: "", onLoad: null },
+    conflict: { open: false, title: "", oldText: "", newText: "", onLoad: null, onClose: null },
   });
+  if (invokeClose) prev.onClose?.();
 }
 
 export function setHistoryDialogState(patch: Partial<HistoryDialogState>): void {
@@ -444,7 +447,7 @@ export function isConfirmOrInputDialogOpen(): boolean {
   return Boolean(confirm || input);
 }
 
-export function hasOpenModalDialog(): boolean {
+export function hasOpenModalDialog(ignoreDialogId?: string): boolean {
   const {
     confirm,
     input,
@@ -465,7 +468,7 @@ export function hasOpenModalDialog(): boolean {
     helpOpen ||
     cloudWorkspaceOpen ||
     progress.open ||
-    conflict.open ||
+    (conflict.open && ignoreDialogId !== "conflict-dialog") ||
     history.open ||
     cmd.open ||
     publish.open ||
@@ -475,5 +478,12 @@ export function hasOpenModalDialog(): boolean {
   ) {
     return true;
   }
-  return Boolean(document.querySelector('dialog[open], [role="dialog"][data-state="open"]'));
+  const openDomDialogs = document.querySelectorAll(
+    'dialog[open], [role="dialog"][data-state="open"]',
+  );
+  for (const el of openDomDialogs) {
+    if (ignoreDialogId && el.id === ignoreDialogId) continue;
+    return true;
+  }
+  return false;
 }

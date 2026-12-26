@@ -18,6 +18,7 @@ export type {
 export { isCloudWorkspaceKind } from "./workspaceProvider";
 export type {
   ActiveWorkspaceMeta,
+  FileFingerprintResp,
   GiteeWorkspaceConfig,
   GitHubWorkspaceConfig,
   RecentWorkspaceItem,
@@ -370,6 +371,18 @@ export const bridge = {
 
   async onExternalFileChanged(cb: (ev: ExternalFileChangeEvent) => void): Promise<() => void> {
     return workspaceManager.onExternalFileChanged(cb);
+  },
+
+  async onExternalDirChanged(cb: (dirs: string[]) => void): Promise<() => void> {
+    return workspaceManager.onExternalDirChanged(cb);
+  },
+
+  async statFileFingerprint(path: string) {
+    return workspaceManager.statFileFingerprint(path);
+  },
+
+  isLocalFilePath(path: string | null | undefined): boolean {
+    return workspaceManager.isLocalFilePath(path);
   },
 
   async listDir(dir: string): Promise<ListDirResp> {

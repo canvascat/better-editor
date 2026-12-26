@@ -50,14 +50,14 @@ export function ConflictDialog() {
             选择「加载磁盘版本」会用磁盘内容替换当前正文（可按 Ctrl+Z 撤销）。
           </span>
           <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={closeConflictDialog}>
+            <Button variant="outline" onClick={() => closeConflictDialog()}>
               保留我的修改
             </Button>
             <Button
               id="conflict-btn-load"
               onClick={() => {
                 const onLoad = conflict.onLoad;
-                closeConflictDialog();
+                closeConflictDialog(false);
                 onLoad?.();
               }}
             >

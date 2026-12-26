@@ -2,6 +2,7 @@
 
 import { MAX_FILE_BYTES, outputBytes } from "../ui/largeFile";
 import * as webFs from "./webFs";
+import type { FileFingerprintResp } from "./workspaceProvider";
 
 export const STANDALONE_PREFIX = "/__single__/";
 const STANDALONE_PATH_RE = /^\/__single__\/[^/]+\/.+/;
@@ -314,6 +315,26 @@ export function unwatchFile(path: string): void {
 export function onExternalFileChanged(cb: (ev: webFs.WebExternalChangeEvent) => void): () => void {
   externalListeners.add(cb);
   return () => externalListeners.delete(cb);
+}
+
+export async function statFileFingerprint(path: string): Promise<FileFingerprintResp | null> {
+  const norm = normalizePath(path);
+  const entry = entries.get(norm);
+  if (!entry) return null;
+  try {
+    const file = await entry.handle.getFile();
+    if (file.size > MAX_FILE_BYTES) {
+      return { exists: true, tooLarge: true, diskBytes: file.size, fingerprint: null };
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const fingerprint = await webFs.computeFingerprint(bytes);
+    return { exists: true, tooLarge: false, diskBytes: file.size, fingerprint };
+  } catch (err) {
+    if (isNotFoundError(err)) {
+      return { exists: false, tooLarge: false, diskBytes: 0, fingerprint: null };
+    }
+    return null;
+  }
 }
 
 export async function checkWatchedFiles(): Promise<void> {
