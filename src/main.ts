@@ -648,6 +648,19 @@ function currentSource() {
       ? splitSource
       : null;
 }
+/**
+ * 取当前应该读取选区的源码框：
+ * - 纯源码 / 左源码右预览：主源码框；
+ * - 左富文本右源码：焦点在右源码框，或右源码框仍留有选区时取右源码框；
+ * - 其余情况（包括左富文本正在编辑/选中）交给左侧富文本选区，避免分屏时读错另一侧。
+ */
+function selectionSource(): HTMLTextAreaElement | null {
+  if (usesSource()) return primarySource;
+  if (!usesSplit()) return null;
+  if (document.activeElement === splitSource) return splitSource;
+  const src = currentSource();
+  return src === splitSource && src.selectionStart !== src.selectionEnd ? src : null;
+}
 function capturePlace() {
   const src = currentSource();
   const { doc, selection } = blueEd.editor.state;
@@ -936,7 +949,8 @@ initPublishDialog({
   getMarkdown: committedMarkdown,
   getActiveTab: () => getActiveTab() ?? { title: "未命名.md", path: null },
   getSelectionText: () => {
-    if (usesSource()) return sourceSelectionText();
+    const src = selectionSource();
+    if (src) return src.value.slice(src.selectionStart, src.selectionEnd);
     const { from, to, empty } = blueEd.editor.state.selection;
     return empty ? "" : blueEd.editor.state.doc.textBetween(from, to, "\n");
   },
@@ -3523,6 +3537,10 @@ function renderOutline(): void {
 
 // ---------- 其他高频动作 ----------
 function runCnTypography(): void {
+  if (isComposing()) {
+    showToast("请先完成输入");
+    return;
+  }
   if (isLargeFile()) {
     showToast(singleSourceTip);
     return;
@@ -3537,22 +3555,35 @@ function runCnTypography(): void {
   );
 }
 
-async function copySelectionAsMarkdown(): Promise<void> {
-  if (usesSource()) {
-    const selected = sourceSelectionText();
-    if (!selected) return;
-    await navigator.clipboard.writeText(selected);
+/** 写入剪贴板并给出结果提示，失败时不再静默吞掉 */
+async function copyTextToClipboard(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
     showToast("已复制选区为 Markdown 源码");
+  } catch (err) {
+    console.error("写入剪贴板失败：", err);
+    showToast("复制失败，请检查剪贴板权限后重试");
+  }
+}
+
+async function copySelectionAsMarkdown(): Promise<void> {
+  const src = selectionSource();
+  if (src) {
+    const selected = src.value.slice(src.selectionStart, src.selectionEnd);
+    if (!selected) return;
+    await copyTextToClipboard(selected);
     return;
   }
   const { from, to, empty } = blueEd.editor.state.selection;
   if (empty) return;
   const slice = blueEd.editor.state.doc.slice(from, to);
-  const md = editorJsonToMarkdown({ type: "doc", content: slice.content.toJSON() as never });
-  if (md.trim()) {
-    await navigator.clipboard.writeText(md.trimEnd());
-    showToast("已复制选区为 Markdown 源码");
-  }
+  const nodes = slice.content.toJSON() as unknown[];
+  // 选区落在单个段落内部时 slice 里只有行内节点，补一层段落才能被 Markdown 序列化器识别
+  const content = slice.content.firstChild?.isInline
+    ? [{ type: "paragraph", content: nodes }]
+    : nodes;
+  const md = editorJsonToMarkdown({ type: "doc", content: content as never });
+  if (md.trim()) await copyTextToClipboard(md.trimEnd());
 }
 
 async function refreshRecentWorkspaces(): Promise<void> {
