@@ -1,7 +1,13 @@
 // 设置中心（外观 / 写作 / 关于）
 
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
-import { bridge, wasSettingsLoadFailed, type AppSettings } from "../services/bridge";
+import {
+  bridge,
+  normalizeImageHostSettings,
+  wasSettingsLoadFailed,
+  type AppSettings,
+  type ImageHostSettings,
+} from "../services/bridge";
 import {
   applyUserFonts,
   FontListError,
@@ -378,10 +384,17 @@ export function handleRestoreSessionChange(on: boolean): void {
   flushIfOpen(() => d().onRestoreSessionChange(on));
 }
 
-export function handleAssetModeChange(mode: "per-doc" | "shared"): void {
+export function handleAssetModeChange(mode: "per-doc" | "shared" | "image-host"): void {
   flushReactUpdate(() => {
     savePreference({ assetDirMode: mode });
   });
+}
+
+export function handleImageHostSave(config: ImageHostSettings): void {
+  flushReactUpdate(() => {
+    savePreference({ imageHost: normalizeImageHostSettings(config) });
+  });
+  d().showToast("已保存图床配置");
 }
 
 export function handleAssetNameCommit(raw: string): string | null {

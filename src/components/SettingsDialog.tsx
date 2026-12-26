@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { APP_NAME } from "@/appInfo";
+import { ImageHostSettingsPanel } from "@/components/ImageHostSettingsPanel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -309,9 +310,17 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
   },
   {
     id: "asset-dir",
-    title: "图片保存目录",
-    description: "按文档分开或同目录共用图片文件夹",
+    title: "图片保存方式",
+    description: "按文档分开、同目录共用或直传图床外链",
     keywords: "图片 保存 目录 附件 assets",
+    tab: "writing",
+    elementId: "asset-dir-heading",
+  },
+  {
+    id: "image-host",
+    title: "图床上传",
+    description: "配置 GitHub 仓库或 S3 兼容对象存储（R2 / OSS / COS / MinIO）",
+    keywords: "图床 外链 上传 github s3 r2 oss cos minio image host",
     tab: "writing",
     elementId: "asset-dir-heading",
   },
@@ -1217,7 +1226,7 @@ function SettingsDialogBody({
                   </NativeSelect>
                 </div>
                 <SettingsRow
-                  title="图片保存目录"
+                  title="图片保存方式"
                   titleId="asset-dir-heading"
                   description="仅对新插入的图片生效，不影响已有图片链接。"
                   descriptionId="asset-hint"
@@ -1236,6 +1245,13 @@ function SettingsDialogBody({
                       onClick={() => handleAssetModeChange("shared")}
                     >
                       同目录共用
+                    </ToggleGroupItem>
+                    <ToggleGroupItem
+                      data-asset-mode="image-host"
+                      active={assetMode === "image-host"}
+                      onClick={() => handleAssetModeChange("image-host")}
+                    >
+                      图床外链
                     </ToggleGroupItem>
                   </ToggleGroup>
                 </SettingsRow>
@@ -1266,6 +1282,12 @@ function SettingsDialogBody({
                     className="input-error m-0 mt-1.5 min-h-4 text-right text-[12px] text-[var(--ui-danger)] empty:hidden max-sm:text-left"
                     role="alert"
                   />
+                </div>
+                <div
+                  id="set-asset-image-host"
+                  className={cn("px-4 py-3", assetMode !== "image-host" && "hidden")}
+                >
+                  <ImageHostSettingsPanel value={settings.imageHost} openSeq={dialog.openSeq} />
                 </div>
               </SettingsGroupCard>
             </section>

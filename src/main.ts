@@ -272,6 +272,7 @@ const blueEd = createBlueEditor({
     return {
       assetDirMode: settings.assetDirMode ?? "per-doc",
       assetDirName: settings.assetDirName || "assets",
+      ...(settings.imageHost ? { imageHost: settings.imageHost } : {}),
     };
   },
   onSharedAsset: invalidateAssetParent,
