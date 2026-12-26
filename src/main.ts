@@ -116,6 +116,7 @@ import {
   selectSourceRange,
   type FindCmdDeps,
 } from "./ui/findAndCmd";
+import { clearJumpFlash, flashJumpTargets, flashSourceLine } from "./ui/jumpFlash";
 import { bindHelpDialogEvents, initHelpDialog, openHelpDialog } from "./ui/helpDialog";
 import {
   bindHistoryDialogEvents,
@@ -598,6 +599,11 @@ const splitScroll = createSplitScroll(
   ["wysiwyg-scroll", "source-editor", "split-source", "split-preview"].map((id) => $(id)),
   blueEd.cancelScroll,
 );
+// 同时清除两侧的大纲跳转高亮：DOM 侧（分屏预览标题 / 源码色带）与所见即所得编辑器内的临时装饰
+function clearJumpHighlights(): void {
+  clearJumpFlash();
+  blueEd.clearJumpFlash();
+}
 let original: { doc: typeof blueEd.editor.state.doc; markdown: string } | undefined;
 
 function recordLoadedSource(markdown: string) {
@@ -611,6 +617,7 @@ function recordLoadedSource(markdown: string) {
 }
 
 function loadRichText(markdown: string, scrollTop = 0, cached?: PMNode) {
+  clearJumpHighlights();
   const ms = blueEd.setMarkdown(markdown, scrollTop, cached);
   loadEpoch++;
   recordLoadedSource(markdown);
@@ -703,12 +710,23 @@ function resolvePeekIndex(targets: PeekTarget[]) {
 }
 function jumpPeek(target: PeekTarget) {
   const src = currentSource();
+  if (target.kind !== "heading") {
+    // 无标题文档回退到普通段落：照常定位，但不触发标题高亮，与所见即所得保持一致
+    clearJumpHighlights();
+    if (src) {
+      const pos = lineStarts(src.value)[target.sourceLine] ?? src.value.length;
+      selectSourceRange(pos, pos, src);
+    } else if (target.headingPos != null) {
+      blueEd.scrollToPos(target.headingPos);
+    }
+    return;
+  }
   if (!src) {
-    if (target.headingPos != null) blueEd.scrollToPos(target.headingPos);
+    if (target.headingPos != null) jumpToHeadingPos(target.headingPos, "pm");
     return;
   }
   const pos = lineStarts(src.value)[target.sourceLine] ?? src.value.length;
-  selectSourceRange(pos, pos, src);
+  jumpToHeadingPos(pos, "md");
 }
 const immersivePeek = createImmersivePeek({
   container: peekHost,
@@ -720,8 +738,11 @@ const immersivePeek = createImmersivePeek({
   matchesToggle: (e) => matchesActionShortcut(e, "toggleOutline", getSettings().customShortcuts),
 });
 const togglePeek = () => {
-  if (!isLargeFile() && !composing && !blueEd.editor.view.composing)
+  if (!isLargeFile() && !composing && !blueEd.editor.view.composing) {
+    // 分屏预览还没跟上最新编辑时，打开大纲前先同步刷新，避免按旧行号点亮错误标题
+    if (!immersivePeek.isQuickMenuOpen() && usesSplit()) prepareSplitPreviewForJump();
     immersivePeek.toggleQuickMenu();
+  }
 };
 
 // 舞台向两侧展开，排版容器保留侧栏占用的宽度。整栏只平移，不逐帧改变折行位置。
@@ -822,6 +843,8 @@ function measureStage(): LayoutMetrics {
   return { source, width, hostWidth: host.width, panesTop, richWidth, editorDomWidth };
 }
 function applyStage(m: LayoutMetrics) {
+  // 窗口尺寸、侧栏/分屏栏宽变化会让固定在视口坐标上的色带错位，布局一移动就清掉旧高亮
+  clearJumpHighlights();
   const stage = $("editor-stage");
   const split = usesSplit();
   peekHost.style.setProperty("--peek-top", `${m.panesTop}px`);
@@ -863,6 +886,9 @@ function bindStage() {
     minRatio: 0.28,
     maxRatio: 0.72,
     initialRatio: getSettings().splitRatio ?? 0.5,
+    onChange() {
+      clearJumpHighlights();
+    },
     onCommit(ratio) {
       patchSettings({ splitRatio: ratio });
       void bridge.settingsSet({ splitRatio: ratio });
@@ -1128,9 +1154,12 @@ initFindAndCmd({
       ? {
           ...blueEd,
           getHeadings: sourceHeadings,
-          scrollToPos: (pos: number) => selectSourceRange(pos, pos),
+          scrollToPos: (pos: number) => jumpToHeadingPos(pos, "md"),
         }
-      : blueEd,
+      : {
+          ...blueEd,
+          scrollToPos: (pos: number) => jumpToHeadingPos(pos, "pm"),
+        },
   getSettings,
   showToast,
   toggleSidebar,
@@ -1309,6 +1338,7 @@ function resetEditorFontSize(): void {
 function applySidebarWidth(px: number, persist = true): void {
   const next = setSidebarWidth(px);
   document.documentElement.style.setProperty("--sidebar-width", `${next}px`);
+  clearJumpHighlights();
   if (persist) void bridge.settingsSet({ sidebarWidth: next });
 }
 
@@ -1605,6 +1635,7 @@ function rememberTab(tab: DocTab) {
 }
 function clearView() {
   loadEpoch++;
+  clearJumpHighlights();
   invalidateHistoryDialog();
   lastSource = null;
   resetSplit();
@@ -3310,12 +3341,16 @@ let splitTimer = 0,
   splitDeadline = 0,
   composing = false,
   rightOnly = false;
+// 分屏预览最近一次渲染时对应的标签与编辑版本；与当前不一致说明预览还没跟上最新编辑
+let previewRevision = -1,
+  previewTabId = "";
 function clearSplitTimers() {
   window.clearTimeout(splitTimer);
   window.clearTimeout(splitDeadline);
   splitTimer = splitDeadline = 0;
 }
 function resetSplit() {
+  clearJumpHighlights();
   splitDiagrams?.dispose();
   splitDiagrams = null;
   immersivePeek.closeQuickMenu();
@@ -3324,6 +3359,8 @@ function resetSplit() {
   rightOnly = richScroll.inert = false;
   writeSource(splitSource, "");
   splitScroll.stop();
+  previewRevision = -1;
+  previewTabId = "";
   serialized = serializedDoc = undefined;
 }
 function updateSplitControls() {
@@ -3408,6 +3445,33 @@ function updateRight(text: string) {
   src.scrollTop = scrollTop;
   src.scrollLeft = scrollLeft;
 }
+/** 分屏右侧预览是否落后于当前文稿（只有左源码右预览的分屏才有右侧预览） */
+function splitPreviewStale(): boolean {
+  if (!usesSplit() || !usesSource()) return false;
+  const tab = getActiveTab();
+  return (
+    !!tab && (!!pendingSplit || previewTabId !== tab.id || previewRevision !== tab.editRevision)
+  );
+}
+/**
+ * 跳转或打开快捷大纲前调用：右侧预览落后时先同步刷新预览与行号锚点；
+ * 输入法组字中不打断输入，直接返回 false 让调用方跳过右侧预览高亮
+ */
+function prepareSplitPreviewForJump(): boolean {
+  if (!usesSplit()) return false;
+  // 左富文本右源码没有右侧预览：只把待处理的编辑同步到右栏，不再重复整篇同步
+  if (!usesSource()) {
+    if (pendingSplit && !isComposing()) flushSplit();
+    return false;
+  }
+  if (!splitPreviewStale()) return true;
+  if (isComposing()) return false;
+  if (pendingSplit) flushSplit();
+  // 待刷新任务被取消（例如版本已变）时仍按最新文稿同步一次，避免停在旧预览上
+  if (splitPreviewStale() && !isComposing()) syncSplitPane();
+  return usesSplit() && usesSource() && !splitPreviewStale();
+}
+
 function syncSplitPane(markdown?: string): void {
   if (!usesSplit() || isComposing() || rightOnly) return;
   if (pendingSplit) {
@@ -3428,6 +3492,8 @@ function syncSplitPane(markdown?: string): void {
   prev.classList.toggle("hidden", !showPreview);
   if (!showPreview) {
     updateRight(md);
+    previewRevision = -1;
+    previewTabId = "";
   } else {
     const path = getActiveTab()?.path ?? null;
     const rendered = renderSplitPreview(
@@ -3448,6 +3514,8 @@ function syncSplitPane(markdown?: string): void {
     splitDiagrams = next;
     prev.replaceChildren(rendered.fragment);
     next.start();
+    previewRevision = getActiveTab()?.editRevision ?? -1;
+    previewTabId = tabId;
     // 为预览区图片绑定异步加载与失败占位提示
     hydratePreviewImages(
       prev,
@@ -3455,7 +3523,11 @@ function syncSplitPane(markdown?: string): void {
       () => splitDiagrams === next && usesSplit() && usesSource() && getActiveTabId() === tabId,
     );
   }
-  if (getSettings().splitSyncScroll === false) return;
+  if (getSettings().splitSyncScroll === false) {
+    // 关闭同步滚动只停两侧联动，预览行号锚点仍要随渲染更新，供大纲跳转高亮查询
+    splitScroll.setPreview(showPreview ? anchors : []);
+    return;
+  }
   const lines = showPreview
     ? []
     : original?.doc === blueEd.editor.state.doc
@@ -3510,29 +3582,128 @@ function sourceHeadings() {
     .map((t) => ({ level: t.level, text: t.label, pos: starts[t.sourceLine] }));
 }
 
+// mode 标明 pos 的坐标系：'md' 是源文偏移，'pm' 是编辑器文档位置
+function jumpToHeadingPos(pos: number, mode: "md" | "pm"): void {
+  clearJumpHighlights();
+  const src = mode === "md" ? currentSource() : null;
+  if (src) {
+    if (isLargeFile()) {
+      selectSourceRange(pos, pos, src);
+      return;
+    }
+    const previewReady = usesSplit() ? prepareSplitPreviewForJump() : false;
+    selectSourceRange(pos, pos, src);
+    const line = src.value.slice(0, pos).split("\n").length - 1;
+    const targets: (Element | { el: Element; ephemeral: true } | null)[] = [];
+    const band = flashSourceLine(src, pos);
+    if (band) targets.push({ el: band, ephemeral: true });
+    if (previewReady) {
+      const preview = splitScroll.previewAnchor(line);
+      if (preview) targets.push(preview);
+    }
+    flashJumpTargets(targets);
+    return;
+  }
+  blueEd.scrollToPos(pos);
+  blueEd.flashHeading(pos);
+}
+
+type OutlineHeading = { level: number; text: string; pos: number };
+type OutlineSnapshot = {
+  tabId: string;
+  revision: number;
+  source: boolean;
+  heads: OutlineHeading[];
+  totals: Map<string, number>;
+  doc?: unknown;
+  sourceText?: string;
+};
+let outlineSnapshot: OutlineSnapshot | undefined;
+const outlineKey = (h: Pick<OutlineHeading, "level" | "text">) => `${h.level}\0${h.text}`;
+
+function outlineIsStale(): boolean {
+  const tab = getActiveTab();
+  if (!outlineSnapshot || !tab || outlineSnapshot.tabId !== tab.id) return true;
+  if (outlineSnapshot.revision !== tab.editRevision) return true;
+  const source = usesSource();
+  if (outlineSnapshot.source !== source) return true;
+  if (source) return outlineSnapshot.sourceText !== (currentSource()?.value ?? "");
+  return outlineSnapshot.doc !== blueEd.editor.state.doc;
+}
+
+function relocateOutlineHeading(
+  oldSnap: OutlineSnapshot,
+  index: number,
+  clicked: OutlineHeading,
+): OutlineHeading | null {
+  refreshWordsAndOutline();
+  const newSnap = outlineSnapshot;
+  if (!newSnap || newSnap.tabId !== oldSnap.tabId || newSnap.source !== oldSnap.source) return null;
+  const key = outlineKey(clicked);
+  if (oldSnap.totals.get(key) !== 1 || newSnap.totals.get(key) !== 1) return null;
+  if (newSnap.heads.length !== oldSnap.heads.length) return null;
+  for (let i = 0; i < oldSnap.heads.length; i++) {
+    const before = oldSnap.heads[i],
+      after = newSnap.heads[i];
+    if (before.level !== after.level || before.text !== after.text) return null;
+  }
+  const oldHead = oldSnap.heads[index],
+    moved = newSnap.heads[index];
+  if (!oldHead || oldHead.level !== clicked.level || oldHead.text !== clicked.text) return null;
+  if (!moved || moved.level !== clicked.level || moved.text !== clicked.text) return null;
+  return moved;
+}
+
 function renderOutline(): void {
   const ul = $("outline-list");
   ul.innerHTML = "";
+  outlineSnapshot = undefined;
   if (isLargeFile()) {
     ul.innerHTML = '<li class="empty-tip">大文件已暂停大纲</li>';
     return;
   }
   const source = usesSource();
-  const heads = source ? sourceHeadings() : blueEd.getHeadings();
+  const heads: OutlineHeading[] = source ? sourceHeadings() : blueEd.getHeadings();
+  const totals = new Map<string, number>();
+  for (const h of heads) {
+    const key = outlineKey(h);
+    totals.set(key, (totals.get(key) ?? 0) + 1);
+  }
+  const tab = getActiveTab();
+  const snap: OutlineSnapshot | undefined = tab
+    ? {
+        tabId: tab.id,
+        revision: tab.editRevision,
+        source,
+        heads,
+        totals,
+        doc: source ? undefined : blueEd.editor.state.doc,
+        sourceText: source ? (currentSource()?.value ?? "") : undefined,
+      }
+    : undefined;
+  outlineSnapshot = snap;
   if (!heads.length) {
     ul.innerHTML = '<li class="empty-tip">当前文档暂无标题</li>';
     return;
   }
-  for (const h of heads) {
+  heads.forEach((h, index) => {
     const li = document.createElement("li");
     li.className = `lv${Math.min(4, h.level)}`;
     li.textContent = h.text;
     li.title = h.text;
-    li.addEventListener("click", () =>
-      source ? selectSourceRange(h.pos, h.pos) : blueEd.scrollToPos(h.pos),
-    );
+    li.addEventListener("click", () => {
+      let target: OutlineHeading | null;
+      if (!outlineIsStale() && snap === outlineSnapshot) target = h;
+      else if (snap) target = relocateOutlineHeading(snap, index, h);
+      else {
+        refreshWordsAndOutline();
+        target = null;
+      }
+      if (!target) return;
+      jumpToHeadingPos(target.pos, usesSource() ? "md" : "pm");
+    });
     ul.appendChild(li);
-  }
+  });
 }
 
 // ---------- 其他高频动作 ----------
@@ -3839,6 +4010,8 @@ function bindEvents(): void {
             (pending.revision !== tab.editRevision || !usesSplit(tab) || usesSource(tab)))
         )
           return;
+        // 右栏组字结束后左栏富文本会重载成新文档，先记下旧文档引用用于判断是否真的换了文档
+        const prevDoc = el === splitSource ? blueEd.editor.state.doc : undefined;
         if (el instanceof HTMLTextAreaElement) {
           if (tab.content !== el.value) onSourceInput(el);
           else if (!tab.largeFileMode && isLargeDocument(el.value, tab.diskBytes))
@@ -3846,6 +4019,8 @@ function bindEvents(): void {
           else if (el === splitSource && pendingSplit?.side === 1) reloadRight(tab);
         }
         flushSplit();
+        if (el === splitSource && !rightOnly && blueEd.editor.state.doc !== prevDoc)
+          refreshWordsAndOutline();
         if (pendingLineBreakRefresh) applyLineBreakDisplay();
         scheduleAuto(tab);
       };
@@ -4041,6 +4216,15 @@ function bindEvents(): void {
         (isFindBarFocused() || blueEd.editor.view.composing)
       )
         return;
+      if (
+        matchesActionShortcut(e, "toggleOutline", cs) &&
+        !e.repeat &&
+        !immersivePeek.isQuickMenuOpen() &&
+        !isLargeFile() &&
+        usesSplit()
+      ) {
+        prepareSplitPreviewForJump();
+      }
       if (!isLargeFile() && immersivePeek.handleKeyDown(e)) return;
       if (matchesActionShortcut(e, "toggleImmersive", cs)) {
         e.preventDefault();
