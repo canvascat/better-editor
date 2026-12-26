@@ -508,6 +508,22 @@ function changeHeading(level: 0 | 1 | 2 | 3 | 4 | 5 | 6): void {
   else editor.chain().focus().setHeading({ level }).run();
 }
 
+/** 命令面板切换引用块：保护规则与标题命令一致，源码或分屏右栏源码中不误改左侧富文本正文 */
+function toggleBlockquoteFromPalette(): void {
+  if (d().isSourceMode() || activeSource()) {
+    d().showToast("请切回左侧正文后再切换引用块");
+    return;
+  }
+  const { editor } = d().getEditorHost();
+  if (!editor || editor.isDestroyed || !editor.isEditable) return;
+  // 与浮条一致：表格单元格内不允许切换引用块，避免保存重开后格式丢失。
+  if (editor.isActive("table")) {
+    d().showToast("表格内暂不支持切换引用块");
+    return;
+  }
+  editor.chain().focus().toggleBlockquote().run();
+}
+
 export function collectCommands(): CmdEntry[] {
   const settings = d().getSettings();
   const cs = settings.customShortcuts;
@@ -682,7 +698,14 @@ export function collectCommands(): CmdEntry[] {
     {
       title: "转为正文段落",
       sub: "取消标题级别，恢复普通正文样式",
+      kbd: formatShortcutCombo("Mod+Alt+0"),
       run: () => changeHeading(0),
+    },
+    {
+      title: "引用块",
+      sub: "把当前段落或选中的几段话变成引用，再执行一次取消",
+      kbd: formatShortcutCombo("Mod+Shift+B"),
+      run: () => toggleBlockquoteFromPalette(),
     },
     {
       title: fsSupported ? "搜索整个文件夹" : "搜索当前工作区",
@@ -799,7 +822,7 @@ export function collectCommands(): CmdEntry[] {
     },
     {
       title: "复制选区为 Markdown",
-      sub: "输出选区的精确 Markdown 源码",
+      sub: `输出选区的精确 Markdown 源码；仅源码模式下响应 ${formatShortcutCombo("Mod+Alt+C")}，富文本正文里该键被代码块快捷键占用`,
       kbd: formatActionShortcut("copyMarkdown", cs) || undefined,
       run: () => void d().copySelectionAsMarkdown(),
     },

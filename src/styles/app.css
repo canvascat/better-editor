@@ -1521,19 +1521,28 @@ body.is-resizing-col {
   opacity: 1;
 }
 
-/* 纯 Markdown 连续徽章/小图段落：忽略行内软换行，横向排成一行 */
+/* 纯 Markdown 连续徽章/小图段落：忽略行内软换行，横向排成一行，限高 28px 且只缩不放 */
 .ProseMirror p.blue-img-row [data-blue-soft="1"] {
   display: none;
 }
 .ProseMirror p.blue-img-row .resizable-img-wrap {
-  margin: 0;
+  margin: 0 4px 4px 0;
+  vertical-align: middle;
 }
 .ProseMirror p.blue-img-row .resizable-img-wrap + .resizable-img-wrap {
   margin-left: 0.5em;
 }
+.ProseMirror p.blue-img-row .resizable-img-wrap img {
+  width: auto;
+  height: auto;
+  max-height: 28px;
+}
 .split-preview p.blue-img-row img {
   display: inline-block;
   vertical-align: middle;
+  width: auto;
+  height: auto;
+  max-height: 28px;
   margin: 0 4px 4px 0;
 }
 
