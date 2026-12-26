@@ -10,54 +10,42 @@ import {
   checkedFile,
   errorCode,
   errorText,
-  inspectDocumentComplexity,
   isLargeDocument,
   singleSourceTip,
   utf8Bytes,
 } from "./ui/largeFile";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { AllSelection, TextSelection } from "@tiptap/pm/state";
 import { createBlueEditor } from "./editor/createEditor";
 import { refreshLineBreakDisplay } from "./editor/extensions";
-import {
-  bridge,
-  isMac,
-  resolveImageDisplaySrc,
-  wasSettingsLoadFailed,
-  type ReadFileResp,
-} from "./services/bridge";
+import { bridge, isMac, wasSettingsLoadFailed } from "./services/bridge";
 import { initPwaUpdater } from "./services/updater";
 import {
-  createDocLoadingController,
   applyComplexityChoice,
+  createDocLoadingController,
   isHeavyRichMount,
   tabComplexity,
 } from "./app/docLoading";
 import { createDocLinksController } from "./app/docLinks";
 import { createOutlineDockController } from "./app/outlineDockController";
 import { createSaveController } from "./app/saveController";
+import { createSplitModeController, PASTE_TIP } from "./app/splitModeController";
+import { createStageLayoutController } from "./app/stageLayout";
 import { createStartupRestoreController } from "./app/startupRestore";
 import { applyPlatformClasses, createTypographyController } from "./app/typographyPrefs";
 import { mountWebMcpBridge } from "./app/webMcpBridge";
+import { createWindowSyncController } from "./app/windowSync";
 import {
   DEFAULT_SIDEBAR_WIDTH,
   normalizeOutlineDock,
   normalizeSidebarPane,
 } from "./ui/sidebarState";
-import {
-  editorJsonToMarkdown,
-  matchSourceBlocks,
-  renderSplitPreview,
-  serializeWithLines,
-  type PreviewAnchor,
-} from "./services/markdown";
+import { editorJsonToMarkdown, matchSourceBlocks } from "./services/markdown";
 import { isMdxPath } from "./utils/docExt";
-import { attachSplitResizer, createSplitScroll } from "./ui/splitScroll";
-import { prepareSplitDiagrams, type SplitDiagrams } from "./ui/splitDiagrams";
-import { checkDiagramDate, scheduleDiagramThemeRead } from "./services/mermaidTheme";
+import { createSplitScroll } from "./ui/splitScroll";
+import { checkDiagramDate } from "./services/mermaidTheme";
 import { createImmersivePeek, type PeekTarget } from "./ui/immersivePeek";
 import { getEffectiveShortcut, matchesActionShortcut } from "./ui/shortcuts";
-import { markSourceChanged, sourceMirror } from "./ui/sourceMirror";
+import { markSourceChanged } from "./ui/sourceMirror";
 import { applyCnTypographyToEditor } from "./services/typography";
 import { setAppShellHandlers } from "./components/appShellHandlers";
 import { mountApp, unmountApp } from "./components/mountApp";
@@ -67,7 +55,6 @@ import { showConfirmDialog, showInputDialog } from "./ui/dialogs";
 import { $ } from "./ui/dom";
 import {
   bindExternalChangeBanner,
-  checkActiveOnFocus,
   handleExternalPrimaryAction,
   ignoreExternalChange,
   initExternalSync,
@@ -81,9 +68,7 @@ import {
   retainWatch,
   setExternalBannerReactMode,
   showExternalConflictDiff,
-  wakeExternalSyncActions,
   type ExternalSyncDeps,
-  type SyncTab,
 } from "./ui/externalSync";
 import {
   bindFileTreeEvents,
@@ -91,11 +76,9 @@ import {
   closeWorkspaceDir,
   deleteTreeItem,
   disposeFileTree,
-  flushDeferredTreeRefresh,
   getSelectedTree,
   getWorkspaceDir,
   hasWorkspaceDir,
-  isTreeLocalBusy,
   requestSilentTreeRefresh,
   highlightCurrentInTree,
   initFileTree,
@@ -150,7 +133,6 @@ import {
   initSkinEngine,
   resetCustomAppearance,
   sampleWindowChrome,
-  scheduleSyncWindowChrome,
   setThemeMode,
   toggleLightDarkSkin,
   type SkinEngineDeps,
@@ -163,7 +145,6 @@ import {
   openUpdateDialog,
 } from "./ui/updateDialog";
 import { initNativeFileDrop } from "./ui/nativeFileDrop";
-import { hydratePreviewImages } from "./ui/imageFallback";
 import { initLaunchQueue } from "./ui/launchQueue";
 import { presentToast } from "./ui/projectShare";
 import { isSamePath } from "./ui/paths";
@@ -188,11 +169,8 @@ import {
   setActiveTabId,
   setCloudWorkspaceOpen,
   setClosingTab,
-  setImmersiveMode,
   setSessionOwner,
   setRecentWorkspaces,
-  setSourceMode,
-  setSplitOpen,
   settingsStore,
   tabsStore,
   workspaceStore,
@@ -204,6 +182,7 @@ import { createSessionSaver, normalizeSession, restoreSetting } from "./ui/sessi
 // ---------- 全局状态 ----------
 let settingWrite = Promise.resolve();
 let settingRevision = 0;
+let composing = false;
 const isLargeFile = () => !!getActiveTab()?.largeFileMode;
 const usesSource = (tab = getActiveTab()) =>
   !!tab?.largeFileMode || getViewState().sourceMode || tab?.viewMode === "source";
@@ -469,17 +448,6 @@ function rememberSource(markdown: string): void {
   const doc = blueEd.editor.state.doc;
   if (doc.firstChild) restoredSources.set(doc.firstChild, { doc, markdown });
 }
-let serialized: ReturnType<typeof serializeWithLines> | undefined;
-let serializedDoc: typeof blueEd.editor.state.doc | undefined;
-function richSnapshot() {
-  const doc = blueEd.editor.state.doc;
-  if (doc !== serializedDoc) {
-    serialized = serializeWithLines(blueEd.editor.getJSON());
-    serializedDoc = doc;
-  }
-  return serialized!;
-}
-
 const panes = $("panes");
 const richScroll = $("wysiwyg-scroll");
 const primarySource = $<HTMLTextAreaElement>("source-editor");
@@ -584,305 +552,114 @@ const togglePeek = () => {
   }
 };
 
-// 舞台向两侧展开，排版容器保留侧栏与右侧大纲预留的宽度。整栏只平移，不逐帧改变折行位置。
-let slide: Animation | undefined;
-let immersiveSeq = 0;
-let slideGeometry: { left: number; width: number } | null = null;
+const {
+  toggleImmersive,
+  setImmersiveWing,
+  refreshLayout,
+  queueLayoutRefresh,
+  bindStage,
+  resetSplitRatio,
+  clearObserverTimer,
+} = createStageLayoutController({
+  blueEd,
+  panes,
+  richScroll,
+  primarySource,
+  splitSource,
+  peekHost,
+  splitScroll,
+  usesSource,
+  usesSplit,
+  isLargeFile,
+  isRawComposing: () => composing,
+  currentSource,
+  capturePlace,
+  captureOutlineScroll: () => captureOutlineScroll(),
+  syncOutlineDock: () => syncOutlineDock(),
+  clearJumpHighlights,
+  resetSplit: () => resetSplit(),
+  setLastSource: (src) => {
+    lastSource = src;
+  },
+  showToast,
+});
 
-/** 从计算后的 transform 里取出水平位移；用于判断动画途中的舞台自然位置是否变化 */
-function slideTranslateX(el: HTMLElement): number {
-  const transform = getComputedStyle(el).transform;
-  if (!transform || transform === "none") return 0;
-  if (transform.startsWith("matrix(")) {
-    const parts = transform.slice(7, -1).split(",").map(Number);
-    return Number.isFinite(parts[4]) ? parts[4] : 0;
-  }
-  if (transform.startsWith("matrix3d(")) {
-    const parts = transform.slice(9, -1).split(",").map(Number);
-    return Number.isFinite(parts[12]) ? parts[12] : 0;
-  }
-  return 0;
-}
+const {
+  baseInteractionBlocked,
+  syncInteractionBlocked,
+  pauseWindowRecheckForHidden,
+  scheduleWindowRecheck,
+  wakeDeferred,
+  dispose: disposeWindowSync,
+} = createWindowSyncController({
+  isComposing,
+  isRawComposing: () => composing,
+});
 
-function cancelSlideForLayoutChange(): void {
-  if (!slide) return;
-  slide.cancel?.();
-  slide = undefined;
-  slideGeometry = null;
-  blueEd.refreshFloatingTools();
-  splitScroll.invalidate();
-}
-
-/** 正常切换产生的观察回调若目标几何未变就不打断动画；窗口、分屏或停靠让几何变化时取消旧动画 */
-function reconcileSlideWithLayout(): void {
-  if (!slide || !slideGeometry) return;
-  const rect = panes.getBoundingClientRect();
-  const naturalLeft = rect.left - slideTranslateX(panes);
-  if (
-    Math.abs(naturalLeft - slideGeometry.left) > 0.5 ||
-    Math.abs(rect.width - slideGeometry.width) > 0.5
-  ) {
-    cancelSlideForLayoutChange();
-  }
-}
-
-function toggleImmersive(animate = true, beforeApply?: () => void) {
-  if (composing || blueEd.editor.view.composing) return;
-  captureOutlineScroll();
-  const seq = ++immersiveSeq;
-  const place = capturePlace();
-  const left = panes.getBoundingClientRect().left;
-  slide?.cancel();
-  slide = undefined;
-  slideGeometry = null;
-  blueEd.cancelScroll();
-  clearJumpHighlights();
-  const anchorY = () =>
-    place.src
-      ? sourceMirror(place.src).offset(place.start) - place.src.scrollTop
-      : blueEd.editor.view.coordsAtPos(place.selection.from).top;
-  const y = isLargeFile() ? 0 : anchorY();
-  beforeApply?.();
-  const nextImmersive = !getViewState().immersiveMode;
-  setImmersiveMode(nextImmersive);
-  document.body.classList.toggle("immersive-mode", nextImmersive);
-  scheduleSyncWindowChrome();
-  $("sidebar").inert = nextImmersive;
-  const immersiveBtn = $("btn-immersive");
-  const label = nextImmersive ? "退出沉浸" : "沉浸";
-  immersiveBtn.setAttribute("aria-label", label);
-  immersiveBtn.title = nextImmersive ? "退出沉浸模式 (F11)" : "切换沉浸模式 (F11)";
-  immersiveBtn.setAttribute("aria-pressed", String(nextImmersive));
-  syncOutlineDock();
-  const correct = () => {
-    if (
-      isLargeFile() ||
-      place.id !== getActiveTabId() ||
-      place.doc !== blueEd.editor.state.doc ||
-      currentSource() !== place.src
-    )
-      return;
-    const delta = anchorY() - y;
-    if (Math.abs(delta) > 0.01) (place.src ?? richScroll).scrollTop += delta;
-  };
-  correct();
-  const dx = left - panes.getBoundingClientRect().left;
-  syncStage();
-  if (animate && dx && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
-    const target = panes.getBoundingClientRect();
-    slideGeometry = { left: target.left, width: target.width };
-    slide = panes.animate([{ transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }], {
-      duration: 180,
-      easing: "cubic-bezier(.22, 1, .36, 1)",
-    });
-    slide.onfinish = () => {
-      if (seq !== immersiveSeq) return;
-      slide = undefined;
-      slideGeometry = null;
-      syncStage();
-      blueEd.refreshFloatingTools();
-    };
-  } else blueEd.refreshFloatingTools();
-  const scroll = place.src ?? richScroll;
-  const top = scroll.scrollTop;
-  requestAnimationFrame(() => {
-    if (seq !== immersiveSeq) return;
-    if (scroll.scrollTop === top) correct();
-  });
-}
-function setImmersiveWing(wing: "mist" | "desk", persist = true) {
-  document.documentElement.dataset.immersiveWing = wing;
-  patchSettings({ immersiveWing: wing });
-  syncStage();
-  if (persist) {
-    void bridge.settingsSet({ immersiveWing: wing });
-    const name = wing === "desk" ? "书案" : "晨雾";
-    if (!getViewState().immersiveMode) {
-      showToast(`沉浸两翼已设为「${name}」，进入沉浸模式后生效`);
-    } else if (!$("editor-stage").classList.contains("has-wings")) {
-      const reason = getSettings().editorFullWidth
-        ? "铺满全宽"
-        : usesSplit()
-          ? "双栏分屏"
-          : "当前窗口较窄";
-      showToast(`沉浸两翼已设为「${name}」（${reason}时自动收起两翼）`);
-    }
-  }
-}
-interface LayoutMetrics {
-  source: boolean;
-  width: number;
-  hostWidth: number;
-  panesTop: number;
-  richWidth: number;
-  editorDomWidth: number;
-}
-function syncStage() {
-  applyStage(measureStage());
-}
-function measureStage(): LayoutMetrics {
-  const source = usesSource();
-  const stage = $("editor-stage");
-  const text = source ? primarySource : blueEd.editor.view.dom;
-  const rect = text.getBoundingClientRect();
-  const host = stage.getBoundingClientRect();
-  const padding = source ? parseFloat(getComputedStyle(text).paddingLeft) : 0;
-  const width = source ? primarySource.clientWidth - 2 * padding : rect.width;
-  // 统一先读取全部布局尺寸，随后只写样式与类名，避免读写交替触发多次强制同步布局
-  const panesTop = panes.offsetTop;
-  const richWidth = richScroll.clientWidth;
-  const editorDomWidth = blueEd.editor.view.dom.clientWidth;
-  return { source, width, hostWidth: host.width, panesTop, richWidth, editorDomWidth };
-}
-function applyStage(m: LayoutMetrics) {
-  // 窗口尺寸、侧栏/分屏栏宽变化会让固定在视口坐标上的色带错位，布局一移动就清掉旧高亮
-  clearJumpHighlights();
-  const stage = $("editor-stage");
-  const split = usesSplit();
-  peekHost.style.setProperty("--peek-top", `${m.panesTop}px`);
-  // 紧凑/适中版心预留 1048px 舒展开口供宽表与长代码自然舒展；宽敞版心(如 1080px)按实际正文加左右呼吸边距，避免宽屏下两翼被误禁用
-  const opening = m.width < 980 ? Math.max(1048, Math.ceil(m.width) + 96) : Math.ceil(m.width) + 48;
-  const wingWidth = Math.floor((m.hostWidth - opening) / 2);
-  stage.style.setProperty("--wing-opening", `${opening}px`);
-  stage.classList.toggle("has-wings", !split && !getSettings().editorFullWidth && wingWidth >= 32);
-  // 只切换外层布局，宽块由 CSS 随正文和字体变化自动调整。
-  const wide =
-    !split &&
-    !m.source &&
-    !getSettings().editorFullWidth &&
-    m.richWidth >= 880 &&
-    m.editorDomWidth < 980;
-  panes.classList.toggle("wide-blocks", wide);
-  blueEd.refreshFloatingTools();
-  splitScroll.invalidate();
-}
-/** 立即同步刷新布局，供宽度滑块、沉浸切换等需要当场测量的调用使用 */
-function refreshLayout() {
-  layoutQueued = false;
-  if (observerLayoutTimer) {
-    window.clearTimeout(observerLayoutTimer);
-    observerLayoutTimer = 0;
-  }
-  syncOutlineDock();
-  applyStage(measureStage());
-  reconcileSlideWithLayout();
-}
-let layoutQueued = false;
-let observerLayoutTimer = 0;
-/** 合并同一轮任务里的重复布局刷新（打开文档、切标签、窗口尺寸变化同一轮内多次触发） */
-function queueLayoutRefresh(): void {
-  if (layoutQueued) return;
-  layoutQueued = true;
-  queueMicrotask(() => {
-    if (layoutQueued) refreshLayout();
-  });
-}
-/**
- * ResizeObserver 回调不能走微任务：微任务仍在浏览器同一帧的观察投递轮次内执行，
- * 此时刷新布局改写被观察容器的尺寸会触发 “ResizeObserver loop completed with undelivered notifications”。
- * 改投到下一个宏任务，同一轮多次通知只排一次；若已被同步刷新消化则自动取消，不重复刷新。
- */
-function queueObserverLayoutRefresh(): void {
-  if (observerLayoutTimer) return;
-  observerLayoutTimer = window.setTimeout(() => {
-    observerLayoutTimer = 0;
-    refreshLayout();
-  }, 0);
-}
-let splitResizer: ReturnType<typeof attachSplitResizer>;
-function bindStage() {
-  splitResizer = attachSplitResizer({
-    container: panes,
-    resizer: $("split-resizer"),
-    minRatio: 0.28,
-    maxRatio: 0.72,
-    initialRatio: getSettings().splitRatio ?? 0.5,
-    onChange() {
-      clearJumpHighlights();
-    },
-    onCommit(ratio) {
-      patchSettings({ splitRatio: ratio });
-      void bridge.settingsSet({ splitRatio: ratio });
-      refreshLayout();
-    },
-  });
-  const onQueueLayout = () => queueLayoutRefresh();
-  const resize = new ResizeObserver(() => queueObserverLayoutRefresh());
-  for (const el of [
-    panes,
-    $("editor-stage"),
-    $("primary-pane"),
-    $("external-change-banner"),
-    $("workspace"),
-    $("sidebar"),
-  ])
-    resize.observe(el);
-  window.addEventListener("resize", onQueueLayout);
-  const wco = (navigator as Navigator & { windowControlsOverlay?: EventTarget })
-    .windowControlsOverlay;
-  wco?.addEventListener("geometrychange", onQueueLayout);
-  document.fonts?.addEventListener("loadingdone", () => blueEd.refreshFloatingTools());
-  const appearance = new MutationObserver(() => {
-    blueEd.refreshFloatingTools();
-    scheduleDiagramThemeRead();
-  });
-  appearance.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-skin", "style"],
-  });
-  appearance.observe(document.head, { childList: true, subtree: true, characterData: true });
-  const scheme = window.matchMedia?.("(prefers-color-scheme: dark)");
-  if (scheme?.addEventListener) scheme.addEventListener("change", scheduleDiagramThemeRead);
-  else scheme?.addListener(scheduleDiagramThemeRead);
-  window.addEventListener("focus", checkDiagramDate);
-  for (const pane of [richScroll, $("split-preview")]) {
-    pane.addEventListener("blue-diagram-layout", splitScroll.invalidate);
-  }
-  $("split-preview").addEventListener("click", (e) => {
-    const btn = (e.target as Element | null)?.closest?.(".mdx-ui-tab-btn");
-    if (!(btn instanceof HTMLButtonElement)) return;
-    const tabs = btn.closest(".mdx-ui-tabs");
-    if (!tabs) return;
-    const nextIdx = btn.dataset.tabIndex;
-    tabs.querySelectorAll<HTMLButtonElement>(".mdx-ui-tab-btn").forEach((el) => {
-      const active = el.dataset.tabIndex === nextIdx;
-      el.classList.toggle("is-active", active);
-      el.setAttribute("aria-selected", active ? "true" : "false");
-    });
-    tabs.querySelectorAll<HTMLElement>(".mdx-ui-tab-panel").forEach((panel) => {
-      panel.hidden = panel.dataset.tabIndex !== nextIdx;
-    });
-  });
-  window.addEventListener("pagehide", (event) => {
-    if (event.persisted) return;
-    resetSplit();
-    appearance.disconnect();
-    if (scheme?.removeEventListener) scheme.removeEventListener("change", scheduleDiagramThemeRead);
-    else scheme?.removeListener(scheduleDiagramThemeRead);
-    window.removeEventListener("focus", checkDiagramDate);
-    wco?.removeEventListener("geometrychange", onQueueLayout);
-  });
-  richScroll.addEventListener("focusin", () => {
-    lastSource = null;
-  });
-  for (const src of [primarySource, splitSource]) {
-    src.addEventListener("focus", () => {
-      lastSource = src;
-    });
-  }
-  // 沉浸模式下滚动时显现滚动条，停滚 900ms 后自动安静隐去
-  for (const scroller of [richScroll, primarySource, splitSource, $("split-preview")]) {
-    let hideTimer = 0;
-    const markScrolling = () => {
-      if (!getViewState().immersiveMode) return;
-      scroller.classList.add("is-scrolling");
-      window.clearTimeout(hideTimer);
-      hideTimer = window.setTimeout(() => scroller.classList.remove("is-scrolling"), 900);
-    };
-    scroller.addEventListener("scroll", markScrolling, { passive: true });
-    scroller.addEventListener("wheel", markScrolling, { passive: true });
-  }
-}
+const {
+  applyDiskVersion,
+  enterLarge,
+  applyLargeEdit,
+  handleLargePaste,
+  toggleSourceMode,
+  toggleSplitPane,
+  clearSplitTimers,
+  resetSplit,
+  updateSplitControls,
+  cancelSplit,
+  scheduleSplit,
+  flushSplit,
+  prepareSplitPreviewForJump,
+  syncSplitPane,
+  reloadRight,
+  richSnapshot,
+  isRightOnly,
+  getPendingSplit,
+} = createSplitModeController({
+  blueEd,
+  primarySource,
+  splitSource,
+  richScroll,
+  splitScroll,
+  immersivePeek,
+  usesSource,
+  usesSplit,
+  isLargeFile,
+  isComposing,
+  isTabMdx,
+  getSoftLineBreaks,
+  getCurrentMarkdown,
+  draftMarkdown,
+  hasDecodingErrors,
+  hasPendingHtml,
+  prepareDocument,
+  syncActiveTabContent,
+  renderTabBar,
+  forgetTree,
+  clearView,
+  clearJumpHighlights,
+  writeSource,
+  displayMode,
+  showActiveTab,
+  recordLoadedSource,
+  loadRichText,
+  recordEdit: (tab, fromSource) => recordEdit(tab, fromSource),
+  reconcileEdit: (tab, fromSource) => reconcileEdit(tab, fromSource),
+  stopAuto: (tab) => stopAuto(tab),
+  clearTabDraft: (tab) => clearTabDraft(tab),
+  refreshWordsAndOutline: () => refreshWordsAndOutline(),
+  refreshLayout: () => refreshLayout(),
+  holdDocLoading,
+  waitForNextPaint,
+  cacheDelete: (tabId) => cache.delete(tabId),
+  getOriginal: () => original,
+  setLastSource: (src) => {
+    lastSource = src;
+  },
+  getActivationSeq: () => activationSeq,
+  bumpActivationSeq: () => ++activationSeq,
+  showToast,
+});
 
 // 弹窗模块只拿到 getter / 动作，不反向依赖本文件
 initPublishDialog({
@@ -1075,7 +852,7 @@ initFindAndCmd({
   toggleImmersive,
   togglePeek,
   setImmersiveWing,
-  resetSplitRatio: () => splitResizer.reset(true),
+  resetSplitRatio: () => resetSplitRatio(),
   isSourceMode: usesSource,
   isLargeFile,
   prepare: prepareDocument,
@@ -1297,7 +1074,7 @@ const { restoreStartup, recoverDrafts, openStandaloneFileHandles, openDroppedSta
 // ---------- 标签页管理 ----------
 function getCurrentMarkdown(): string {
   if (usesSource()) return primarySource.value;
-  if (pendingSplit?.side === 1 || rightOnly) return splitSource.value;
+  if (getPendingSplit()?.side === 1 || isRightOnly()) return splitSource.value;
   if (original?.doc === blueEd.editor.state.doc) return original.markdown;
   return richSnapshot().markdown;
 }
@@ -1325,7 +1102,7 @@ function prepareDocument(): boolean {
     showToast("请先完成输入");
     return false;
   }
-  if (rightOnly) {
+  if (isRightOnly()) {
     showToast("预览失败，请先切到源码再操作");
     return false;
   }
@@ -1341,7 +1118,7 @@ function committedMarkdown(): string {
 
 // 草稿和外部重载前的备份要包含正在输入的 HTML，不能提前关闭表单。
 function draftMarkdown(): string {
-  if (usesSource() || pendingSplit?.side === 1 || !blueEd.hasPendingRawHtmlEdit())
+  if (usesSource() || getPendingSplit()?.side === 1 || !blueEd.hasPendingRawHtmlEdit())
     return getCurrentMarkdown();
   const { state, view } = blueEd.editor;
   const copy = state.tr;
@@ -1388,7 +1165,7 @@ function syncActiveTabContent(): void {
     reconcileEdit(active, true);
     renderTabBar();
   }
-  active.currentDoc = usesSource() || rightOnly ? undefined : blueEd.editor.state.doc;
+  active.currentDoc = usesSource() || isRightOnly() ? undefined : blueEd.editor.state.doc;
   syncTabSnapshot(getTabs(), getActiveTabId(), () => ({
     content,
     scrollTop: (usesSource() ? primarySource : richScroll).scrollTop,
@@ -1989,519 +1766,6 @@ async function openFileByPath(
   }
 }
 
-// ---------- 源码模式与左右分屏 ----------
-function applyDiskVersion(
-  raw: SyncTab,
-  file: ReadFileResp,
-  manual: boolean,
-  before: string,
-  scrollTop = 0,
-  silent = false,
-) {
-  const tab = raw as DocTab,
-    active = tab === getActiveTab();
-  const old = { ...tab, content: before, scrollTop: active ? scrollTop : tab.scrollTop };
-  const large = isLargeDocument(file.content, file.diskBytes);
-  const redraw =
-    active && (tab.largeFileMode !== large || before !== file.content || hasPendingHtml(tab));
-  const previous = blueEd.editor.state;
-  if (active) tab.scrollTop = scrollTop;
-  cache.delete(tab.id);
-  stopAuto(tab);
-  Object.assign(tab, {
-    content: file.content,
-    savedContent: file.content,
-    diskBytes: file.diskBytes,
-    largeFileMode: large,
-    notified: large && old.notified,
-    diskFingerprint: file.fingerprint ?? null,
-    encoding: file.encoding,
-    eol: file.eol,
-    decoding: { fingerprint: file.fingerprint, hadErrors: file.hadErrors },
-    dirty: false,
-    recoveredFromDraft: false,
-    autoFailed: false,
-    missingOnDisk: false,
-    externalChange: null,
-    externalBlocked: false,
-    editRevision: tab.editRevision + 1,
-  });
-  // 磁盘版本替换后重新估算结构复杂度；未询问过的新复杂文档安静用普通源码视图，不误关自动保存
-  const complexity = large ? undefined : inspectDocumentComplexity(file.content);
-  const complex = complexity?.isComplex === true;
-  tab.complexity = complexity;
-  if (!complex) {
-    tab.complexChoice = undefined;
-    tab.viewMode = undefined;
-    tab.deferSplitPreview = false;
-  } else if (!tab.complexChoice) {
-    tab.complexChoice = "source";
-    if (!getViewState().sourceMode) tab.viewMode = "source";
-    tab.deferSplitPreview = true;
-  }
-  if (redraw) {
-    try {
-      // 解析成功后再清理分屏与旧视图，失败时仍可继续编辑原表单。
-      const ms = usesSource(tab) ? undefined : blueEd.setMarkdown(file.content, scrollTop);
-      clearView();
-      forgetTree(tab);
-      showActiveTab(tab, scrollTop, false, undefined, ms);
-    } catch (err) {
-      Object.assign(tab, old);
-      if (blueEd.editor.state !== previous || draftMarkdown() !== before) {
-        clearView();
-        forgetTree(tab);
-        showActiveTab(tab, scrollTop);
-      }
-      throw err;
-    }
-  } else if (active) {
-    cancelSplit();
-    invalidateHistoryDialog();
-    if (!usesSource()) recordLoadedSource(file.content);
-    refreshWordsAndOutline();
-    refreshExternalBanner();
-    resetFindHits();
-    syncSplitPane();
-  }
-  clearTabDraft(tab);
-  renderTabBar();
-  if (active && (hasDecodingErrors(tab) || file.encoding !== "utf8"))
-    showToast("原文件编码需要保留，建议另存为新文件");
-  else if (active && !large && (manual || redraw) && !silent)
-    showToast(manual ? "已加载磁盘最新版本" : `「${tab.title}」已在外部更新，已自动刷新`);
-}
-function enterLarge(tab: DocTab, text: string, src?: HTMLTextAreaElement, sizeHint?: number) {
-  if (tab.largeFileMode) return;
-  const selection =
-    src && ([src.selectionStart, src.selectionEnd, src.selectionDirection] as const);
-  const top = src?.scrollTop ?? tab.scrollTop ?? 0;
-  tab.content = text;
-  tab.largeFileMode = true;
-  cache.delete(tab.id);
-  stopAuto(tab);
-  forgetTree(tab);
-  if (tab !== getActiveTab()) return;
-  clearView();
-  showActiveTab(tab, top, src === primarySource, sizeHint);
-  if (src !== primarySource) {
-    primarySource.focus({ preventScroll: true });
-    if (selection) primarySource.setSelectionRange(...selection);
-    primarySource.scrollTop = top;
-  }
-}
-function applyLargeEdit(tab: DocTab, text: string) {
-  tab.editRevision++;
-  tab.dirty = true;
-  enterLarge(tab, text);
-  reconcileEdit(tab, true);
-  renderTabBar();
-}
-const pasteTip = "这次粘贴内容较大，请切到源码，选好位置后再粘贴";
-function handleLargePaste(text: string, drop?: number): boolean {
-  if (!isLargeDocument(text)) return false;
-  const tab = getActiveTab();
-  const retry = () => {
-    showToast(pasteTip);
-    return true;
-  };
-  if (
-    !tab ||
-    usesSource() ||
-    isComposing() ||
-    hasPendingHtml(tab) ||
-    tabsStore.getState().isClosingWindow
-  )
-    return retry();
-  const { state } = blueEd.editor;
-  const { selection, doc } = state;
-  const from = drop ?? selection.from,
-    to = drop ?? selection.to;
-  const old = getCurrentMarkdown();
-  let start = 0,
-    end = old.length;
-  const wholeText =
-    selection instanceof TextSelection &&
-    from === 1 &&
-    to === doc.content.size - 1 &&
-    !(
-      selection.$from.parent.type.name === "codeBlock" && selection.$from.sameParent(selection.$to)
-    );
-  if (drop != null || !(selection instanceof AllSelection || wholeText)) {
-    try {
-      const pos = doc.resolve(from);
-      if (
-        (drop == null && !(selection instanceof TextSelection)) ||
-        !pos.sameParent(doc.resolve(to)) ||
-        !pos.parent.isTextblock ||
-        pos.depth !== 1 ||
-        pos.parent.type.name !== "paragraph"
-      )
-        return retry();
-      const marker = `BluePaste${Math.random().toString(36).slice(2)}End`;
-      const md = editorJsonToMarkdown(state.tr.insertText(marker, from, to).doc.toJSON());
-      const parts = md.split(marker);
-      if (parts.length !== 2) return retry();
-      const selected = doc.textBetween(from, to);
-      const [prefix, suffix] = parts;
-      if (
-        old !== prefix + selected + suffix &&
-        !(suffix.endsWith("\n") && old === prefix + selected + suffix.slice(0, -1))
-      )
-        return retry();
-      start = prefix.length;
-      end = start + selected.length;
-    } catch {
-      return retry();
-    }
-  }
-  text = text.replace(/\r\n?/g, "\n");
-  const result = old.slice(0, start) + text + old.slice(end);
-  if (!isLargeDocument(result)) return retry();
-  enterLarge(tab, old, undefined, utf8Bytes(result));
-  primarySource.setSelectionRange(start, end);
-  const revision = tab.editRevision;
-  try {
-    document.execCommand?.("insertText", false, text);
-  } catch {
-    /* 不支持原生插入时保留完整正文 */
-  }
-  writeSource(primarySource, result);
-  primarySource.setSelectionRange(start + text.length, start + text.length);
-  if (revision === tab.editRevision) {
-    tab.content = result;
-    markSourceChanged(primarySource);
-    recordEdit(tab, true);
-  } else {
-    tab.content = result;
-    reconcileEdit(tab, true);
-  }
-  return true;
-}
-type ViewMode = "rich" | "source";
-let pendingToggle: { tab: DocTab; targetMode: ViewMode; token: number } | null = null;
-function applySourceToggle(tab: DocTab, targetMode: ViewMode, targetScroll: number): void {
-  const prevSourceMode = getViewState().sourceMode;
-  const prevViewMode = tab.viewMode;
-  const prevChoice = tab.complexChoice;
-  const prevDefer = tab.deferSplitPreview;
-  clearView();
-  forgetTree(tab);
-  if (tab.viewMode === "source") {
-    // 复杂文档以普通源码视图打开后，点顶栏源码按钮即可切回富文本，不再重复询问
-    setSourceMode(false);
-    tab.viewMode = "rich";
-    tab.complexChoice = "rich";
-  } else {
-    const nextSource = targetMode === "source";
-    setSourceMode(nextSource);
-    if (tabComplexity(tab)?.isComplex) tab.complexChoice = targetMode;
-    if (nextSource && tab.viewMode === "rich") tab.viewMode = undefined;
-  }
-  // 用户主动切回富文本视图：恢复该标签页的正常分屏预览
-  if (!usesSource(tab)) tab.deferSplitPreview = false;
-  try {
-    showActiveTab(tab, targetScroll);
-  } catch {
-    setSourceMode(prevSourceMode);
-    tab.viewMode = prevViewMode;
-    tab.complexChoice = prevChoice;
-    tab.deferSplitPreview = prevDefer;
-    showActiveTab(tab, tab.scrollTop ?? 0);
-    showToast("文档加载失败，已保留原稿");
-    return;
-  }
-  if (usesSource(tab)) primarySource.focus({ preventScroll: true });
-  else blueEd.editor.commands.focus(null, { scrollIntoView: false });
-}
-async function toggleSourceToHeavyRich(
-  tab: DocTab,
-  targetScroll: number,
-  token: number,
-): Promise<void> {
-  pendingToggle = { tab, targetMode: "rich", token };
-  const release = holdDocLoading();
-  try {
-    await waitForNextPaint();
-    if (
-      token !== activationSeq ||
-      tabsStore.getState().isClosingWindow ||
-      getActiveTab() !== tab ||
-      tab.largeFileMode ||
-      !usesSource(tab) ||
-      isComposing() ||
-      !prepareDocument()
-    )
-      return;
-    syncActiveTabContent();
-    if (!tab.largeFileMode) applySourceToggle(tab, "rich", targetScroll);
-  } finally {
-    if (pendingToggle?.token === token) pendingToggle = null;
-    release();
-  }
-}
-function toggleSourceMode(): void {
-  if (isLargeFile()) {
-    showToast(singleSourceTip);
-    return;
-  }
-  const tab = getActiveTab();
-  if (
-    !tab ||
-    tabsStore.getState().isClosingWindow ||
-    (!rightOnly && !prepareDocument()) ||
-    isComposing()
-  )
-    return;
-  syncActiveTabContent();
-  if (tab.largeFileMode) return;
-  // 分屏同步开启时，优先沿用对侧互补栏的当前阅读位置，避免切换角色时跳页或被聚焦拉到文末
-  const syncedScroll =
-    usesSplit(tab) && getSettings().splitSyncScroll !== false
-      ? usesSource(tab)
-        ? $("split-preview").scrollTop
-        : $("split-source").scrollTop
-      : null;
-  const targetScroll = syncedScroll ?? tab.scrollTop ?? 0;
-  const targetMode: ViewMode = usesSource(tab) ? "rich" : "source";
-  if (
-    pendingToggle?.tab === tab &&
-    pendingToggle.targetMode === targetMode &&
-    pendingToggle.token === activationSeq
-  )
-    return;
-  const token = ++activationSeq;
-  if (targetMode === "rich" && isHeavyRichMount(tab, "rich")) {
-    void toggleSourceToHeavyRich(tab, targetScroll, token);
-    return;
-  }
-  applySourceToggle(tab, targetMode, targetScroll);
-}
-
-function toggleSplitPane(force?: boolean): void {
-  if (isLargeFile()) {
-    showToast(singleSourceTip);
-    return;
-  }
-  const tab = getActiveTab();
-  if (!tab || !prepareDocument() || tab.largeFileMode) return;
-  const deferred = tab.deferSplitPreview === true;
-  // 用户主动点击分屏按钮：清除该标签页的延迟预览标记；即使全局分屏偏好已开着也视为开启本页分屏预览
-  if (deferred) tab.deferSplitPreview = false;
-  resetSplit();
-  lastSource = null;
-  const nextSplit = force !== undefined ? force : deferred ? true : !getViewState().splitOpen;
-  setSplitOpen(nextSplit);
-  displayMode(tab);
-  syncSplitPane();
-  refreshLayout();
-}
-
-let splitDiagrams: SplitDiagrams | null = null;
-let splitTimer = 0,
-  splitDeadline = 0,
-  composing = false,
-  rightOnly = false;
-// 分屏预览最近一次渲染时对应的标签与编辑版本；与当前不一致说明预览还没跟上最新编辑
-let previewRevision = -1,
-  previewTabId = "";
-function clearSplitTimers() {
-  window.clearTimeout(splitTimer);
-  window.clearTimeout(splitDeadline);
-  splitTimer = splitDeadline = 0;
-}
-function resetSplit() {
-  clearJumpHighlights();
-  splitDiagrams?.dispose();
-  splitDiagrams = null;
-  immersivePeek.closeQuickMenu();
-  cancelSplit();
-  $("split-preview").replaceChildren();
-  rightOnly = richScroll.inert = false;
-  writeSource(splitSource, "");
-  splitScroll.stop();
-  previewRevision = -1;
-  previewTabId = "";
-  serialized = serializedDoc = undefined;
-}
-function updateSplitControls() {
-  const enabled = getSettings().splitSyncScroll !== false;
-  const button = $("btn-split-sync");
-  button.classList.toggle("active", enabled);
-  button.setAttribute("aria-pressed", String(enabled));
-  button.title = enabled ? "关闭同步滚动" : "开启同步滚动";
-}
-type PendingSplit = { tabId: string; epoch: number; revision: number; side: 0 | 1 };
-let pendingSplit: PendingSplit | undefined,
-  splitEpoch = 0;
-function cancelSplit() {
-  splitEpoch++;
-  clearSplitTimers();
-  pendingSplit = undefined;
-}
-function scheduleSplit(side: 0 | 1) {
-  const tab = getActiveTab();
-  if (!tab || !usesSplit(tab)) return;
-  splitScroll.editing(side);
-  const epoch = splitEpoch;
-  pendingSplit = { tabId: tab.id, epoch, revision: tab.editRevision, side };
-  if (isComposing()) return;
-  const flush = () => {
-    if (epoch === splitEpoch) flushSplit();
-  };
-  window.clearTimeout(splitTimer);
-  splitTimer = window.setTimeout(flush, 80);
-  if (!splitDeadline) splitDeadline = window.setTimeout(flush, 320);
-}
-function flushSplit(): boolean {
-  const job = pendingSplit;
-  if (!job) return true;
-  if (isComposing()) return false;
-  const tab = getActiveTab();
-  if (
-    !tab ||
-    job.epoch !== splitEpoch ||
-    tab.id !== job.tabId ||
-    tab.editRevision !== job.revision
-  ) {
-    cancelSplit();
-    return false;
-  }
-  clearSplitTimers();
-  const md = getCurrentMarkdown();
-  cancelSplit();
-  tab.content = md;
-  if (isLargeDocument(md)) {
-    if (!hasPendingHtml(tab))
-      enterLarge(tab, md, job.side ? splitSource : usesSource() ? primarySource : undefined);
-    return true;
-  }
-  if (!tab.savedDoc && tab.dirty && md === tab.savedContent) {
-    reconcileEdit(tab, true);
-    renderTabBar();
-  }
-  syncSplitPane(md);
-  return true;
-}
-function updateRight(text: string) {
-  const src = splitSource,
-    old = src.value;
-  if (old === text) return;
-  const { selectionStart, selectionEnd, selectionDirection, scrollTop, scrollLeft } = src;
-  let a = 0,
-    b = old.length,
-    c = text.length;
-  while (a < b && a < c && old[a] === text[a]) a++;
-  while (b > a && c > a && old[b - 1] === text[c - 1]) {
-    b--;
-    c--;
-  }
-  const shift = (p: number, end: boolean) => (p <= a ? p : p >= b ? p + c - b : end ? c : a);
-  writeSource(src, text);
-  src.setSelectionRange(
-    shift(selectionStart, false),
-    shift(selectionEnd, selectionEnd !== selectionStart),
-    selectionDirection,
-  );
-  src.scrollTop = scrollTop;
-  src.scrollLeft = scrollLeft;
-}
-/** 分屏右侧预览是否落后于当前文稿（只有左源码右预览的分屏才有右侧预览） */
-function splitPreviewStale(): boolean {
-  if (!usesSplit() || !usesSource()) return false;
-  const tab = getActiveTab();
-  return (
-    !!tab && (!!pendingSplit || previewTabId !== tab.id || previewRevision !== tab.editRevision)
-  );
-}
-/**
- * 跳转或打开快捷大纲前调用：右侧预览落后时先同步刷新预览与行号锚点；
- * 输入法组字中不打断输入，直接返回 false 让调用方跳过右侧预览高亮
- */
-function prepareSplitPreviewForJump(): boolean {
-  if (!usesSplit()) return false;
-  // 左富文本右源码没有右侧预览：只把待处理的编辑同步到右栏，不再重复整篇同步
-  if (!usesSource()) {
-    if (pendingSplit && !isComposing()) flushSplit();
-    return false;
-  }
-  if (!splitPreviewStale()) return true;
-  if (isComposing()) return false;
-  if (pendingSplit) flushSplit();
-  // 待刷新任务被取消（例如版本已变）时仍按最新文稿同步一次，避免停在旧预览上
-  if (splitPreviewStale() && !isComposing()) syncSplitPane();
-  return usesSplit() && usesSource() && !splitPreviewStale();
-}
-
-function syncSplitPane(markdown?: string): void {
-  if (!usesSplit() || isComposing() || rightOnly) return;
-  if (pendingSplit) {
-    flushSplit();
-    return;
-  }
-  const md = markdown ?? getCurrentMarkdown();
-  if (isLargeDocument(md)) {
-    const tab = getActiveTab()!;
-    if (!hasPendingHtml(tab)) enterLarge(tab, md, usesSource() ? primarySource : undefined);
-    return;
-  }
-  let anchors: PreviewAnchor[] = [];
-  const showPreview = usesSource();
-  const src = $<HTMLTextAreaElement>("split-source");
-  const prev = $("split-preview");
-  src.classList.toggle("hidden", showPreview);
-  prev.classList.toggle("hidden", !showPreview);
-  if (!showPreview) {
-    updateRight(md);
-    previewRevision = -1;
-    previewTabId = "";
-  } else {
-    const path = getActiveTab()?.path ?? null;
-    const rendered = renderSplitPreview(
-      md,
-      (raw) => resolveImageDisplaySrc(raw, path),
-      getSoftLineBreaks(),
-      isTabMdx(),
-    );
-    anchors = rendered.anchors;
-    const tabId = getActiveTabId();
-    const next: SplitDiagrams = prepareSplitDiagrams(rendered.fragment, anchors, splitDiagrams, {
-      tabId,
-      preview: prev,
-      isCurrent: () =>
-        splitDiagrams === next && usesSplit() && usesSource() && getActiveTabId() === tabId,
-    });
-    splitDiagrams?.dispose();
-    splitDiagrams = next;
-    prev.replaceChildren(rendered.fragment);
-    next.start();
-    previewRevision = getActiveTab()?.editRevision ?? -1;
-    previewTabId = tabId;
-    // 为预览区图片绑定异步加载与失败占位提示
-    hydratePreviewImages(
-      prev,
-      path,
-      () => splitDiagrams === next && usesSplit() && usesSource() && getActiveTabId() === tabId,
-    );
-  }
-  if (getSettings().splitSyncScroll === false) {
-    // 关闭同步滚动只停两侧联动，预览行号锚点仍要随渲染更新，供大纲跳转高亮查询
-    splitScroll.setPreview(showPreview ? anchors : []);
-    return;
-  }
-  const lines = showPreview
-    ? []
-    : original?.doc === blueEd.editor.state.doc
-      ? matchSourceBlocks(md, blueEd.editor.getJSON(), isTabMdx())
-      : richSnapshot().blockLines;
-  splitScroll.attach(
-    showPreview ? primarySource : richScroll,
-    showPreview ? prev : src,
-    () => (showPreview ? [] : blueEd.blockAnchors(lines)),
-    anchors,
-  );
-}
-
 // ---------- 其他高频动作 ----------
 function runCnTypography(): void {
   if (isComposing()) {
@@ -2733,7 +1997,7 @@ function bindEvents(): void {
     const tab = getActiveTab();
     if (!tab || (src === primarySource ? !usesSource() : !usesSplit() || usesSource())) return;
     markSourceChanged(src);
-    if (pendingSplit?.side === 0 && src === splitSource) cancelSplit();
+    if (getPendingSplit()?.side === 0 && src === splitSource) cancelSplit();
     tab.content = src.value;
     if (!isComposing() && !tab.largeFileMode) {
       if (isLargeDocument(tab.content)) enterLarge(tab, tab.content, src);
@@ -2744,17 +2008,7 @@ function bindEvents(): void {
       pending && pending.tab === tab && pending.el === src && pending.revision === tab.editRevision;
     recordEdit(tab, true);
     if (ownInput) pending.revision = tab.editRevision;
-    if (tab.largeFileMode || rightOnly) resetFindHits();
-  }
-  function reloadRight(tab: DocTab) {
-    try {
-      loadRichText(tab.content, richScroll.scrollTop);
-      rightOnly = richScroll.inert = false;
-    } catch {
-      rightOnly = richScroll.inert = true;
-      splitScroll.stop();
-      showToast("预览失败，右栏已保留完整源码，请切到源码继续编辑");
-    }
+    if (tab.largeFileMode || isRightOnly()) resetFindHits();
   }
   for (const src of [primarySource, splitSource])
     src.addEventListener("input", () => onSourceInput(src));
@@ -2763,12 +2017,13 @@ function bindEvents(): void {
       el.addEventListener(
         event,
         (e) => {
+          const pending = getPendingSplit();
           if (
-            rightOnly ||
+            isRightOnly() ||
             !usesSplit() ||
             usesSource() ||
-            pendingSplit?.side === side ||
-            (!side && !pendingSplit)
+            pending?.side === side ||
+            (!side && !pending)
           )
             return;
           if (!prepareDocument() || !usesSplit()) {
@@ -2817,10 +2072,10 @@ function bindEvents(): void {
           if (tab.content !== el.value) onSourceInput(el);
           else if (!tab.largeFileMode && isLargeDocument(el.value, tab.diskBytes))
             enterLarge(tab, el.value, el);
-          else if (el === splitSource && pendingSplit?.side === 1) reloadRight(tab);
+          else if (el === splitSource && getPendingSplit()?.side === 1) reloadRight(tab);
         }
         flushSplit();
-        if (el === splitSource && !rightOnly && blueEd.editor.state.doc !== prevDoc)
+        if (el === splitSource && !isRightOnly() && blueEd.editor.state.doc !== prevDoc)
           refreshWordsAndOutline();
         if (pendingLineBreakRefresh) applyLineBreakDisplay();
         scheduleAuto(tab);
@@ -2851,8 +2106,8 @@ function bindEvents(): void {
           const view = blueEd.editor.view;
           const pos = !view.dragging && view.posAtCoords({ left: drop.clientX, top: drop.clientY });
           if (pos) handleLargePaste(text, pos.pos);
-          else showToast(pasteTip);
-        } else if (isLargeDocument(data.getData("text/html") || "")) showToast(pasteTip);
+          else showToast(PASTE_TIP);
+        } else if (isLargeDocument(data.getData("text/html") || "")) showToast(PASTE_TIP);
         else return;
         e.preventDefault();
         e.stopPropagation();
@@ -3121,97 +2376,6 @@ function bindEvents(): void {
   });
 }
 
-// ---------- 外部同步与聚焦核对协调 ----------
-function baseInteractionBlocked(ignoreDialogId?: string): boolean {
-  const { isClosingWindow, closingTab, fileChanges } = tabsStore.getState();
-  return (
-    !settingsStore.getState().bootReady ||
-    isClosingWindow ||
-    Boolean(closingTab) ||
-    fileChanges > 0 ||
-    isComposing() ||
-    composing ||
-    hasOpenModalDialog(ignoreDialogId)
-  );
-}
-
-function syncInteractionBlocked(ignoreDialogId?: string): boolean {
-  return baseInteractionBlocked(ignoreDialogId) || isTreeLocalBusy();
-}
-
-const FOCUS_COALESCE_MS = 100;
-const FOCUS_MIN_INTERVAL_MS = 750;
-let focusTriggerTimer = 0;
-let focusLastStartedAt = -Infinity;
-let windowRecheckPending = false;
-let syncSubscriptionsDisposed = false;
-
-function cancelWindowRecheck(): void {
-  if (focusTriggerTimer) {
-    window.clearTimeout(focusTriggerTimer);
-    focusTriggerTimer = 0;
-  }
-}
-
-function pauseWindowRecheckForHidden(): void {
-  if (syncSubscriptionsDisposed) return;
-  cancelWindowRecheck();
-  windowRecheckPending = true;
-}
-
-function windowRecheckReady(): boolean {
-  return (
-    settingsStore.getState().bootReady &&
-    !tabsStore.getState().isClosingWindow &&
-    document.visibilityState !== "hidden"
-  );
-}
-
-function scheduleWindowRecheck(): void {
-  if (syncSubscriptionsDisposed) return;
-  if (document.visibilityState === "hidden") {
-    pauseWindowRecheckForHidden();
-    return;
-  }
-  windowRecheckPending = true;
-  if (focusTriggerTimer) return;
-  const now = performance.now();
-  const wait = Math.max(FOCUS_COALESCE_MS, focusLastStartedAt + FOCUS_MIN_INTERVAL_MS - now);
-  focusTriggerTimer = window.setTimeout(() => {
-    focusTriggerTimer = 0;
-    if (syncSubscriptionsDisposed) return;
-    if (document.visibilityState === "hidden" || !windowRecheckReady()) {
-      windowRecheckPending = true;
-      return;
-    }
-    focusLastStartedAt = performance.now();
-    void runWindowRecheck();
-  }, wait);
-}
-
-async function runWindowRecheck(): Promise<void> {
-  if (syncSubscriptionsDisposed) return;
-  if (document.visibilityState === "hidden" || !windowRecheckReady()) {
-    windowRecheckPending = true;
-    return;
-  }
-  windowRecheckPending = false;
-  await bridge.checkWatchedFiles().catch(() => {});
-  const docCheck = checkActiveOnFocus().catch(() => {});
-  if (hasWorkspaceDir() && bridge.getActiveWorkspaceKind() === "local") {
-    requestSilentTreeRefresh();
-  }
-  await docCheck;
-}
-
-function wakeDeferred(): void {
-  flushDeferredTreeRefresh();
-  wakeExternalSyncActions();
-  if (windowRecheckPending && !focusTriggerTimer && windowRecheckReady()) {
-    scheduleWindowRecheck();
-  }
-}
-
 async function bootstrap(): Promise<void> {
   sessionSaver.pause();
   const launchQueue = initLaunchQueue(async (handles) => {
@@ -3242,10 +2406,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener(
     "pagehide",
     () => {
-      if (observerLayoutTimer) {
-        window.clearTimeout(observerLayoutTimer);
-        observerLayoutTimer = 0;
-      }
+      clearObserverTimer();
       setExternalBannerReactMode(false);
       unmountApp();
     },
@@ -3334,8 +2495,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener(
     "pagehide",
     () => {
-      syncSubscriptionsDisposed = true;
-      cancelWindowRecheck();
+      disposeWindowSync();
       disposeFileTree();
       window.removeEventListener("focus", onWindowFocus);
       document.removeEventListener("click", wakeAfterRawHtml, true);
@@ -3398,7 +2558,7 @@ async function bootstrap(): Promise<void> {
     primarySource,
     usesSource,
     isComposing,
-    isRightOnly: () => rightOnly,
+    isRightOnly,
     isMdxEnabled,
     isTabMdx,
     prepareDocument,
