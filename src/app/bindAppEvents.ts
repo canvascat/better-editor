@@ -1,18 +1,17 @@
 // 全局 UI 事件、IME 合成生命周期、大内容拦截与键盘快捷键总装
 
+import type { AppCommands } from "../core/commands";
 import type { createBlueEditor } from "../editor/createEditor";
 import { bridge } from "../services/bridge";
 import { checkDiagramDate } from "../services/mermaidTheme";
 import {
   getActiveTab,
-  getActiveTabId,
   getSettings,
   getTabs,
   getViewState,
   hasOpenModalDialog,
   patchSettings,
   tabsStore,
-  type AppendTabOptions,
   type DocTab,
 } from "../store";
 import { $ } from "../ui/dom";
@@ -23,39 +22,23 @@ import {
   getSelectedTree,
   startInlineTreeRename,
 } from "../ui/fileTree";
-import {
-  bindFindAndCmdEvents,
-  isFindBarFocused,
-  openCmdPalette,
-  openFindBar,
-  resetFindHits,
-} from "../ui/findAndCmd";
-import { bindHelpDialogEvents, openHelpDialog } from "../ui/helpDialog";
-import { bindHistoryDialogEvents, openHistoryDialog } from "../ui/historyDialog";
+import { bindFindAndCmdEvents, isFindBarFocused, resetFindHits } from "../ui/findAndCmd";
+import { bindHelpDialogEvents } from "../ui/helpDialog";
+import { bindHistoryDialogEvents } from "../ui/historyDialog";
 import type { createImmersivePeek } from "../ui/immersivePeek";
 import { isLargeDocument } from "../ui/largeFile";
-import {
-  bindPublishDialogEvents,
-  openPublishDialog,
-  printCurrentDocument,
-} from "../ui/publishDialog";
-import { bindSettingsDialogEvents, openSettingsDialog } from "../ui/settingsDialog";
+import { bindPublishDialogEvents } from "../ui/publishDialog";
+import { bindSettingsDialogEvents } from "../ui/settingsDialog";
 import { getEffectiveShortcut, matchesActionShortcut } from "../ui/shortcuts";
-import { normalizeSidebarPane, type SidebarOptions, type SidebarPane } from "../ui/sidebarState";
-import {
-  bindCustomCssControls,
-  bindSkinControls,
-  resetCustomAppearance,
-  toggleLightDarkSkin,
-} from "../ui/skinEngine";
+import { normalizeSidebarPane } from "../ui/sidebarState";
+import { bindCustomCssControls, bindSkinControls } from "../ui/skinEngine";
 import { markSourceChanged } from "../ui/sourceMirror";
 import type { createSplitScroll } from "../ui/splitScroll";
 import { deferToDialog } from "../ui/tabSafety";
-import { openUpdateDialog } from "../ui/updateDialog";
-import type { OutlineDockSource } from "./outlineDockController";
 import { PASTE_TIP, type PendingSplit } from "./splitModeController";
 
 export interface BindAppEventsDeps {
+  commands: AppCommands;
   blueEd: ReturnType<typeof createBlueEditor>;
   richScroll: HTMLElement;
   primarySource: HTMLTextAreaElement;
@@ -66,16 +49,6 @@ export interface BindAppEventsDeps {
   bindWidthResizers: () => void;
   bindWidthPopover: () => void;
   bindSplitPreviewLinks: () => void;
-  togglePeek: () => void;
-  toggleImmersive: (animate?: boolean, beforeApply?: () => void) => void;
-  toggleSidebar: (force?: boolean, persist?: boolean) => void;
-  switchSidebarPane: (pane: SidebarPane, opts?: SidebarOptions) => void;
-  setOutlineDock: (target: "left" | "right", source?: OutlineDockSource) => void;
-  createTab: (opts: AppendTabOptions) => DocTab;
-  closeTab: (id: string) => Promise<void>;
-  saveActiveTab: (saveAs?: boolean) => Promise<boolean>;
-  toggleSplitPane: (force?: boolean) => void;
-  toggleSourceMode: () => void;
   usesSource: (tab?: DocTab) => boolean;
   usesSplit: (tab?: DocTab) => boolean;
   isLargeFile: () => boolean;
@@ -108,14 +81,6 @@ export interface BindAppEventsDeps {
   handleWheelZoom: (e: WheelEvent) => void;
   flushEditorFontSizeSave: () => void;
   flushEditorLineHeightSave: () => void;
-  stepEditorFontSize: (deltaSteps: number) => void;
-  resetEditorFontSize: () => void;
-  setFocusMode: (on: boolean) => void;
-  setTypewriterMode: (on: boolean) => void;
-  runCnTypography: () => void;
-  copySelectionAsMarkdown: () => Promise<void>;
-  pickAndOpenFolder: () => Promise<void>;
-  openCloudWorkspaceDialog: () => void;
   pauseWindowRecheckForHidden: () => void;
   scheduleWindowRecheck: () => void;
   wakeDeferred: () => void;
@@ -124,6 +89,7 @@ export interface BindAppEventsDeps {
 
 export function bindAppEvents(deps: BindAppEventsDeps): void {
   const {
+    commands,
     blueEd,
     richScroll,
     primarySource,
@@ -190,19 +156,22 @@ export function bindAppEvents(deps: BindAppEventsDeps): void {
 
   for (const btn of [peekTrigger, $("btn-immersive")])
     btn.addEventListener("mousedown", (e) => e.preventDefault());
-  peekTrigger.addEventListener("click", deps.togglePeek);
-  $("btn-immersive").addEventListener("click", () => deps.toggleImmersive());
-  $("btn-sidebar").addEventListener("click", () => deps.toggleSidebar());
-  $("btn-new-tab").addEventListener("click", () =>
-    deps.createTab({ title: "未命名.md", content: "" }),
+  peekTrigger.addEventListener("click", () => commands.execute("view.togglePeek"));
+  $("btn-immersive").addEventListener("click", () => commands.execute("view.toggleImmersive"));
+  $("btn-sidebar").addEventListener("click", () => commands.execute("view.toggleSidebar"));
+  $("btn-new-tab").addEventListener("click", () => commands.execute("file.newTab"));
+  $("btn-cmd").addEventListener("click", () => commands.execute("dialog.openCmdPalette"));
+  $("btn-split").addEventListener("click", () => commands.execute("view.toggleSplit"));
+  $("btn-source").addEventListener("click", () => commands.execute("view.toggleSource"));
+  $("btn-publish").addEventListener("click", () =>
+    commands.execute("dialog.openPublish", "wechat"),
   );
-  $("btn-cmd").addEventListener("click", () => openCmdPalette());
-  $("btn-split").addEventListener("click", () => deps.toggleSplitPane());
-  $("btn-source").addEventListener("click", deps.toggleSourceMode);
-  $("btn-publish").addEventListener("click", () => openPublishDialog("wechat"));
-  $("btn-settings").addEventListener("click", () => void openSettingsDialog());
-  $("btn-help").addEventListener("click", openHelpDialog);
-  $("btn-version").addEventListener("click", () => void openUpdateDialog(true));
+  $("btn-settings").addEventListener("click", () => void commands.execute("dialog.openSettings"));
+  $("btn-help").addEventListener("click", () => commands.execute("dialog.openHelp"));
+  $("btn-version").addEventListener(
+    "click",
+    () => void commands.execute("dialog.openUpdate", true),
+  );
 
   const sidebarTabs = Array.from(document.querySelectorAll<HTMLElement>(".stab"));
   sidebarTabs.forEach((btn) => {
@@ -220,24 +189,28 @@ export function bindAppEvents(deps: BindAppEventsDeps): void {
           : e.key === "End"
             ? count - 1
             : (idx + count + (e.key === "ArrowLeft" ? -1 : 1)) % count;
-      deps.switchSidebarPane(normalizeSidebarPane(visibleTabs[next].dataset.pane), {
-        persist: true,
-        autoFocus: false,
-      });
+      commands.execute(
+        "view.switchSidebarPane",
+        normalizeSidebarPane(visibleTabs[next].dataset.pane),
+        {
+          persist: true,
+          autoFocus: false,
+        },
+      );
       visibleTabs[next].focus();
     });
     btn.addEventListener("click", () =>
-      deps.switchSidebarPane(normalizeSidebarPane(btn.dataset.pane), {
+      commands.execute("view.switchSidebarPane", normalizeSidebarPane(btn.dataset.pane), {
         persist: true,
         autoFocus: true,
       }),
     );
   });
   $("btn-outline-right").addEventListener("click", () =>
-    deps.setOutlineDock("right", "left-button"),
+    commands.execute("view.setOutlineDock", "right", "left-button"),
   );
   $("btn-outline-left").addEventListener("click", () =>
-    deps.setOutlineDock("left", "right-button"),
+    commands.execute("view.setOutlineDock", "left", "right-button"),
   );
 
   // 每次合成都持有独立对象，上一轮的延迟回调不能提交下一轮的输入。
@@ -391,7 +364,7 @@ export function bindAppEvents(deps: BindAppEventsDeps): void {
     if (nextSync) deps.syncSplitPane();
   });
 
-  $("btn-history").addEventListener("click", () => void openHistoryDialog());
+  $("btn-history").addEventListener("click", () => void commands.execute("dialog.openHistory"));
   // Ctrl/Cmd + 鼠标滚轮调节文档显示字号（拦截 WebView2 默认整页缩放）
   window.addEventListener("wheel", deps.handleWheelZoom, { passive: false });
 
@@ -437,9 +410,9 @@ export function bindAppEvents(deps: BindAppEventsDeps): void {
       const key = e.key.toLowerCase();
       if (key !== "s" && (e.shiftKey || !["w", "/"].includes(key))) return;
       e.preventDefault();
-      if (key === "s") void deps.saveActiveTab(e.shiftKey);
-      else if (key === "w") void deps.closeTab(getActiveTabId());
-      else deps.toggleSourceMode();
+      if (key === "s") void commands.execute(e.shiftKey ? "file.saveAs" : "file.save");
+      else if (key === "w") void commands.execute("file.closeActiveTab");
+      else commands.execute("view.toggleSource");
     },
     true,
   );
@@ -460,7 +433,7 @@ export function bindAppEvents(deps: BindAppEventsDeps): void {
         return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
         e.preventDefault();
-        void printCurrentDocument();
+        void commands.execute("file.print");
       }
     },
     true,
@@ -500,47 +473,47 @@ export function bindAppEvents(deps: BindAppEventsDeps): void {
       if (!deps.isLargeFile() && immersivePeek.handleKeyDown(e)) return;
       if (matchesActionShortcut(e, "toggleImmersive", cs)) {
         e.preventDefault();
-        if (!e.repeat) deps.toggleImmersive();
+        if (!e.repeat) commands.execute("view.toggleImmersive");
         return;
       }
       if (matchesActionShortcut(e, "cmdPalette", cs)) {
         e.preventDefault();
-        openCmdPalette();
+        commands.execute("dialog.openCmdPalette");
         return;
       }
     }
     if (mod && e.altKey && e.shiftKey && (e.key === "0" || e.code === "Digit0")) {
       // 盲操急救：无视样式状态，直接清空外部主题和内联 CSS
       e.preventDefault();
-      resetCustomAppearance();
+      commands.execute("view.resetAppearance");
     } else if (e.key === "F1") {
       e.preventDefault();
-      openHelpDialog();
+      commands.execute("dialog.openHelp");
     } else if (mod && !e.shiftKey && !e.altKey && e.key === ",") {
       e.preventDefault();
-      void openSettingsDialog();
+      void commands.execute("dialog.openSettings");
     } else if (mod && !e.altKey && (e.key === "=" || e.key === "+" || e.code === "NumpadAdd")) {
       e.preventDefault();
-      if (!hasOpenModalDialog()) deps.stepEditorFontSize(1);
+      if (!hasOpenModalDialog()) commands.execute("view.stepFontSize", 1);
     } else if (
       mod &&
       !e.altKey &&
       (e.key === "-" || e.key === "_" || e.code === "NumpadSubtract")
     ) {
       e.preventDefault();
-      if (!hasOpenModalDialog()) deps.stepEditorFontSize(-1);
+      if (!hasOpenModalDialog()) commands.execute("view.stepFontSize", -1);
     } else if (mod && !e.shiftKey && !e.altKey && (e.key === "0" || e.code === "Numpad0")) {
       e.preventDefault();
-      if (!hasOpenModalDialog()) deps.resetEditorFontSize();
+      if (!hasOpenModalDialog()) commands.execute("view.resetFontSize");
     } else if (matchesActionShortcut(e, "cmdPalette", cs)) {
       e.preventDefault();
-      openCmdPalette();
+      commands.execute("dialog.openCmdPalette");
     } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
       e.preventDefault();
-      void deps.saveActiveTab(false);
+      void commands.execute("file.save");
     } else if (mod && e.shiftKey && e.key.toLowerCase() === "s") {
       e.preventDefault();
-      void deps.saveActiveTab(true);
+      void commands.execute("file.saveAs");
     } else if (
       (mod && !e.shiftKey && e.key.toLowerCase() === "o") ||
       (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === "o")
@@ -551,56 +524,55 @@ export function bindAppEvents(deps: BindAppEventsDeps): void {
           "当前浏览器不支持打开本地文件夹，如需编辑本地文件请使用桌面端 Chrome / Edge",
         );
       } else {
-        void deps.pickAndOpenFolder();
+        void commands.execute("workspace.pickFolder");
       }
     } else if (matchesActionShortcut(e, "openCloudWorkspace", cs)) {
       e.preventDefault();
-      deps.openCloudWorkspaceDialog();
+      commands.execute("workspace.openCloud");
     } else if (
       (mod && !e.shiftKey && e.key.toLowerCase() === "n") ||
       (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === "n")
     ) {
       e.preventDefault();
-      deps.createTab({ title: "未命名.md", content: "" });
+      commands.execute("file.newTab");
     } else if (
       (mod && !e.shiftKey && e.key.toLowerCase() === "w") ||
       (e.altKey && !mod && !e.shiftKey && e.key.toLowerCase() === "w")
     ) {
       e.preventDefault();
-      void deps.closeTab(getActiveTabId());
+      void commands.execute("file.closeActiveTab");
     } else if (mod && !e.shiftKey && e.key.toLowerCase() === "f") {
       e.preventDefault();
-      immersivePeek.closeQuickMenu();
-      openFindBar();
+      commands.execute("edit.openFind");
     } else if (matchesActionShortcut(e, "searchWorkspace", cs)) {
       e.preventDefault();
-      deps.toggleSidebar(true, false);
-      deps.switchSidebarPane("search", { persist: false, autoFocus: true });
+      commands.execute("view.toggleSidebar", true, false);
+      commands.execute("view.switchSidebarPane", "search", { persist: false, autoFocus: true });
     } else if (matchesActionShortcut(e, "toggleSidebar", cs)) {
       // 默认键 Mod+B 在编辑区内留给加粗；自定义为其他组合时全局可用
       const isDefaultSidebarKey = getEffectiveShortcut("toggleSidebar", cs) === "Mod+B";
       if (!isDefaultSidebarKey || !document.activeElement?.closest(".ProseMirror")) {
         e.preventDefault();
-        deps.toggleSidebar();
+        commands.execute("view.toggleSidebar");
       }
     } else if (matchesActionShortcut(e, "toggleSplit", cs)) {
       e.preventDefault();
-      deps.toggleSplitPane();
+      commands.execute("view.toggleSplit");
     } else if (matchesActionShortcut(e, "toggleSource", cs)) {
       e.preventDefault();
-      deps.toggleSourceMode();
+      commands.execute("view.toggleSource");
     } else if (matchesActionShortcut(e, "toggleFocusMode", cs)) {
       e.preventDefault();
-      deps.setFocusMode(!getViewState().focusMode);
+      commands.execute("view.setFocusMode", !getViewState().focusMode);
     } else if (matchesActionShortcut(e, "toggleTypewriterMode", cs)) {
       e.preventDefault();
-      deps.setTypewriterMode(!getViewState().typewriterMode);
+      commands.execute("view.setTypewriterMode", !getViewState().typewriterMode);
     } else if (matchesActionShortcut(e, "cnTypography", cs)) {
       e.preventDefault();
-      deps.runCnTypography();
+      commands.execute("edit.cnTypography");
     } else if (matchesActionShortcut(e, "toggleLightDark", cs)) {
       e.preventDefault();
-      toggleLightDarkSkin();
+      commands.execute("view.toggleLightDark");
     } else if (
       (e.key === "F2" || e.key === "Delete") &&
       !mod &&
@@ -623,10 +595,10 @@ export function bindAppEvents(deps: BindAppEventsDeps): void {
       else void deleteTreeItem(selected.path!, selected.kind!);
     } else if (matchesActionShortcut(e, "openPublish", cs)) {
       e.preventDefault();
-      openPublishDialog("wechat");
+      commands.execute("dialog.openPublish", "wechat");
     } else if (matchesActionShortcut(e, "copyMarkdown", cs)) {
       e.preventDefault();
-      void deps.copySelectionAsMarkdown();
+      void commands.execute("edit.copyMarkdown");
     }
   });
 }

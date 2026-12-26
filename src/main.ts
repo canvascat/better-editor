@@ -9,6 +9,12 @@ import { bindAppEvents } from "./app/bindAppEvents";
 import { createDocLinksController } from "./app/docLinks";
 import { createDocLoadingController } from "./app/docLoading";
 import { createOutlineDockController } from "./app/outlineDockController";
+import {
+  buildAppShellCommandHandlers,
+  buildFindCmdDeps,
+  buildHelpDialogDeps,
+  createAppCommands,
+} from "./app/registerCommands";
 import { createSaveController } from "./app/saveController";
 import { createSplitModeController } from "./app/splitModeController";
 import { createStageLayoutController } from "./app/stageLayout";
@@ -74,14 +80,12 @@ import {
 import {
   initFindAndCmd,
   openCmdPalette,
-  openFindBar,
   resetFindHits,
   revealSearchHit,
   selectSourceRange,
-  type FindCmdDeps,
 } from "./ui/findAndCmd";
 import { initHelpDialog, openHelpDialog } from "./ui/helpDialog";
-import { initHistoryDialog, openHistoryDialog } from "./ui/historyDialog";
+import { initHistoryDialog } from "./ui/historyDialog";
 import { createImmersivePeek, type PeekTarget } from "./ui/immersivePeek";
 import { clearJumpFlash } from "./ui/jumpFlash";
 import { errorText, isLargeDocument } from "./ui/largeFile";
@@ -792,6 +796,41 @@ function openMdxExampleTab(): void {
   createTab({ title: WELCOME_MDX_TITLE, content: WELCOME_MDX });
 }
 
+// ---------- 注册应用命令中心 ----------
+const commands = createAppCommands({
+  createNewTab: () => createTab({ title: "未命名.md", content: "" }),
+  closeTab,
+  closeActiveTab: () => closeTab(getActiveTabId()),
+  activateTab: (id) => activateTab(id),
+  saveActiveTab,
+  openFileByPath,
+  openMdxExample: openMdxExampleTab,
+  pickFolder: pickAndOpenFolder,
+  openCloudWorkspace: openCloudWorkspaceDialog,
+  closeFolder: closeCurrentFolder,
+  openRecentWorkspace: openRecentWorkspaceById,
+  removeRecentWorkspace: removeRecentWorkspaceById,
+  refreshRecentWorkspaces,
+  toggleSidebar,
+  switchSidebarPane,
+  setOutlineDock,
+  toggleSplitPane,
+  toggleSourceMode,
+  toggleImmersive,
+  togglePeek,
+  setImmersiveWing,
+  resetSplitRatio,
+  setFocusMode,
+  setTypewriterMode,
+  stepEditorFontSize,
+  resetEditorFontSize,
+  toggleEditorFullWidth,
+  resetSidebarAndEditorWidths,
+  runCnTypography,
+  copySelectionAsMarkdown,
+  onBeforeOpenFind: () => immersivePeek.closeQuickMenu(),
+});
+
 // ---------- 初始化各 UI 对话框与面板 ----------
 initPublishDialog({
   isLargeFile,
@@ -873,29 +912,13 @@ initUpdateDialog({
   openSettingsAbout: () => openSettingsDialog("about"),
 });
 
-initHelpDialog({
-  showToast,
-  toggleImmersive,
-  togglePeek,
-  toggleSourceMode,
-  toggleSplitPane,
-  openFindBar,
-  setFocusMode,
-  isFocusMode: () => getViewState().focusMode,
-  setTypewriterMode,
-  isTypewriterMode: () => getViewState().typewriterMode,
-  stepEditorFontSize,
-  runCnTypography,
-  toggleSidebar,
-  toggleEditorFullWidth: () => toggleEditorFullWidth(),
-  openPublishDialog,
-  openSettingsDialog,
-  createTab: () => createTab({ title: "未命名.md", content: "" }),
-  switchSidebarPane,
-  openCmdPalette,
-  openHistoryDialog,
-  openUpdateDialog,
-});
+initHelpDialog(
+  buildHelpDialogDeps(commands, {
+    showToast,
+    isFocusMode: () => getViewState().focusMode,
+    isTypewriterMode: () => getViewState().typewriterMode,
+  }),
+);
 
 initSkinEngine({ getSettings, patchSettings, showToast } satisfies SkinEngineDeps);
 
@@ -975,51 +998,32 @@ initFileTree({
   onInteractionEnd: () => wakeDeferred(),
 } satisfies FileTreeDeps);
 
-initFindAndCmd({
-  getActiveSourceInput: currentSource,
-  getActiveTabId,
-  isMdxActive: () => isTabMdx(),
-  openMdxExample: openMdxExampleTab,
-  toggleImmersive,
-  togglePeek,
-  setImmersiveWing,
-  resetSplitRatio,
-  isSourceMode: usesSource,
-  isLargeFile,
-  prepare: prepareDocument,
-  revision: () => getActiveTab()?.editRevision,
-  getEditorHost: () =>
-    usesSource()
-      ? {
-          ...blueEd,
-          getHeadings: sourceHeadings,
-          scrollToPos: (pos: number) => jumpToHeadingPos(pos, "md"),
-        }
-      : {
-          ...blueEd,
-          scrollToPos: (pos: number) => jumpToHeadingPos(pos, "pm"),
-        },
-  getSettings,
-  showToast,
-  toggleSidebar,
-  setOutlineDock: (target) => setOutlineDock(target),
-  switchSidebarPane,
-  toggleSplitPane,
-  toggleSourceMode,
-  setFocusMode,
-  isFocusMode: () => getViewState().focusMode,
-  setTypewriterMode,
-  isTypewriterMode: () => getViewState().typewriterMode,
-  stepEditorFontSize,
-  resetEditorFontSize,
-  toggleEditorFullWidth: () => toggleEditorFullWidth(),
-  resetSidebarAndEditorWidths,
-  runCnTypography,
-  copySelectionAsMarkdown,
-  openFileByPath,
-  pickFolder: pickAndOpenFolder,
-  openCloudWorkspace: openCloudWorkspaceDialog,
-} satisfies FindCmdDeps);
+initFindAndCmd(
+  buildFindCmdDeps(commands, {
+    getActiveSourceInput: currentSource,
+    getActiveTabId,
+    isMdxActive: () => isTabMdx(),
+    isSourceMode: usesSource,
+    isLargeFile,
+    prepare: prepareDocument,
+    revision: () => getActiveTab()?.editRevision,
+    getEditorHost: () =>
+      usesSource()
+        ? {
+            ...blueEd,
+            getHeadings: sourceHeadings,
+            scrollToPos: (pos: number) => jumpToHeadingPos(pos, "md"),
+          }
+        : {
+            ...blueEd,
+            scrollToPos: (pos: number) => jumpToHeadingPos(pos, "pm"),
+          },
+    getSettings,
+    showToast,
+    isFocusMode: () => getViewState().focusMode,
+    isTypewriterMode: () => getViewState().typewriterMode,
+  }),
+);
 
 initSettingsDialog({
   isLargeFile,
@@ -1054,25 +1058,19 @@ async function bootstrap(): Promise<void> {
   });
   window.addEventListener("pagehide", () => launchQueue.dispose(), { once: true });
   applyPlatformClasses();
-  setAppShellHandlers({
-    onActivateTab: (id) => activateTab(id),
-    onCloseTab: (id) => void closeTab(id),
-    onExternalPrimary: handleExternalPrimaryAction,
-    onExternalDiff: () => void showExternalConflictDiff(),
-    onExternalIgnore: ignoreExternalChange,
-    onPickFolder: () => void pickAndOpenFolder(),
-    onOpenCloudWorkspace: openCloudWorkspaceDialog,
-    onCloudWorkspaceConnected: (meta) => {
-      void openWorkspaceFolder(meta.rootPath, { persist: false }).then(() => {
-        if (meta.readOnly) showToast(`已以只读模式打开「${meta.name}」`);
-        else showToast(`已连接云端仓库「${meta.name}」`);
-      });
-    },
-    onCloseFolder: () => closeCurrentFolder(),
-    onOpenRecentWorkspace: (id) => void openRecentWorkspaceById(id),
-    onRemoveRecentWorkspace: (id) => void removeRecentWorkspaceById(id),
-    onRefreshRecentWorkspaces: () => void refreshRecentWorkspaces(),
-  });
+  setAppShellHandlers(
+    buildAppShellCommandHandlers(commands, {
+      onExternalPrimary: handleExternalPrimaryAction,
+      onExternalDiff: () => void showExternalConflictDiff(),
+      onExternalIgnore: ignoreExternalChange,
+      onCloudWorkspaceConnected: (meta) => {
+        void openWorkspaceFolder(meta.rootPath, { persist: false }).then(() => {
+          if (meta.readOnly) showToast(`已以只读模式打开「${meta.name}」`);
+          else showToast(`已连接云端仓库「${meta.name}」`);
+        });
+      },
+    }),
+  );
   setExternalBannerReactMode(true);
   window.addEventListener(
     "pagehide",
@@ -1084,6 +1082,7 @@ async function bootstrap(): Promise<void> {
     { once: true },
   );
   bindAppEvents({
+    commands,
     blueEd,
     richScroll,
     primarySource,
@@ -1094,16 +1093,6 @@ async function bootstrap(): Promise<void> {
     bindWidthResizers,
     bindWidthPopover,
     bindSplitPreviewLinks,
-    togglePeek,
-    toggleImmersive,
-    toggleSidebar,
-    switchSidebarPane,
-    setOutlineDock,
-    createTab,
-    closeTab,
-    saveActiveTab,
-    toggleSplitPane,
-    toggleSourceMode,
     usesSource,
     usesSplit,
     isLargeFile,
@@ -1138,14 +1127,6 @@ async function bootstrap(): Promise<void> {
     handleWheelZoom,
     flushEditorFontSizeSave,
     flushEditorLineHeightSave,
-    stepEditorFontSize,
-    resetEditorFontSize,
-    setFocusMode,
-    setTypewriterMode,
-    runCnTypography,
-    copySelectionAsMarkdown,
-    pickAndOpenFolder,
-    openCloudWorkspaceDialog,
     pauseWindowRecheckForHidden,
     scheduleWindowRecheck,
     wakeDeferred,
@@ -1320,6 +1301,7 @@ async function bootstrap(): Promise<void> {
   // 暴露便捷调试句柄用于性能测速与自动化回归验证
   (window as unknown as Record<string, unknown>).__blueV1 = {
     editor: blueEd,
+    commands,
     handleOpenLink,
     openFileByPath,
     setWorkspaceDir,
