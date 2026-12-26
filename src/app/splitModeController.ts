@@ -2,6 +2,7 @@
 
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { AllSelection, TextSelection } from "@tiptap/pm/state";
+import type { AppEventBus } from "../core/eventBus";
 import type { createBlueEditor } from "../editor/createEditor";
 import { resolveImageDisplaySrc, type ReadFileResp } from "../services/bridge";
 import {
@@ -44,6 +45,7 @@ type ViewMode = "rich" | "source";
 export type PendingSplit = { tabId: string; epoch: number; revision: number; side: 0 | 1 };
 
 export interface SplitModeDeps {
+  bus: AppEventBus;
   blueEd: ReturnType<typeof createBlueEditor>;
   primarySource: HTMLTextAreaElement;
   splitSource: HTMLTextAreaElement;
@@ -65,7 +67,6 @@ export interface SplitModeDeps {
   renderTabBar: () => void;
   forgetTree: (tab: DocTab) => void;
   clearView: () => void;
-  clearJumpHighlights: () => void;
   writeSource: (src: HTMLTextAreaElement, text: string) => void;
   displayMode: (tab: DocTab) => void;
   showActiveTab: (
@@ -82,7 +83,6 @@ export interface SplitModeDeps {
   stopAuto: (tab: DocTab) => void;
   clearTabDraft: (tab: DocTab) => void;
   refreshWordsAndOutline: () => void;
-  refreshLayout: () => void;
   holdDocLoading: () => () => void;
   waitForNextPaint: () => Promise<void>;
   cacheDelete: (tabId: string) => void;
@@ -131,7 +131,7 @@ export function createSplitModeController(deps: SplitModeDeps) {
   }
 
   function resetSplit() {
-    deps.clearJumpHighlights();
+    deps.bus.emit("jump-highlights:clear");
     splitDiagrams?.dispose();
     splitDiagrams = null;
     immersivePeek.closeQuickMenu();
@@ -648,7 +648,7 @@ export function createSplitModeController(deps: SplitModeDeps) {
     setSplitOpen(nextSplit);
     deps.displayMode(tab);
     syncSplitPane();
-    deps.refreshLayout();
+    deps.bus.emit("layout:refresh-requested", { immediate: true });
   }
 
   return {

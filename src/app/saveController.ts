@@ -1,6 +1,7 @@
 // 自动保存、手动/另存为保存队列、冲突/编码确认、时光机留档、退出前收尾与草稿队列
 
 import type { Node as PMNode } from "@tiptap/pm/model";
+import type { AppEventBus } from "../core/eventBus";
 import type { createBlueEditor } from "../editor/createEditor";
 import {
   bridge,
@@ -54,6 +55,7 @@ export type SaveTrigger = SaveMode | "save-as";
 export type DraftTab = Pick<DocTab, "id" | "title" | "draftId" | "draftQueue" | "pendingDraft">;
 
 export interface SaveControllerDeps {
+  bus: AppEventBus;
   blueEd: ReturnType<typeof createBlueEditor>;
   primarySource: HTMLTextAreaElement;
   usesSource: (tab?: DocTab) => boolean;
@@ -67,12 +69,9 @@ export interface SaveControllerDeps {
   syncActiveTabContent: () => void;
   renderTabBar: () => void;
   enterLarge: (tab: DocTab, text: string, src?: HTMLTextAreaElement, sizeHint?: number) => void;
-  scheduleSplit: (side: 0 | 1) => void;
   flushSplit: () => boolean;
   syncSplitPane: (markdown?: string) => void;
-  scheduleMetaRefresh: () => void;
   refreshWordsAndOutline: () => void;
-  markTypingActivity: () => void;
   cacheDelete: (tabId: string) => void;
   getLoadEpoch: () => number;
   getOriginal: () => { doc: PMNode; markdown: string } | undefined;
@@ -90,7 +89,6 @@ export interface SaveControllerDeps {
   flushEditorFontSizeSave: () => void;
   flushEditorLineHeightSave: () => void;
   flushSessionSave: () => Promise<void>;
-  onSessionChange: () => void;
   showToast: (msg: string) => void;
 }
 
@@ -171,16 +169,14 @@ export function createSaveController(deps: SaveControllerDeps) {
     deps.cacheDelete(tab.id);
     tab.editRevision++;
     tab.autoFailed = false;
-    deps.markTypingActivity();
     if (!fromSource) {
       const doc = blueEd.editor.state.doc;
       const saved = doc.firstChild && deps.getRestoredSources().get(doc.firstChild);
       deps.setOriginal(saved?.doc.eq(doc) ? { doc, markdown: saved.markdown } : undefined);
     }
     reconcileEdit(tab, fromSource);
-    deps.scheduleSplit(fromSource && !deps.usesSource(tab) ? 1 : 0);
+    deps.bus.emit("doc:edited", { tab, fromSource });
     deps.renderTabBar();
-    deps.scheduleMetaRefresh();
   }
 
   // 不同的 Markdown 可能渲染成同一棵树。先找回本次载入的源码，再判断它是否已保存。
@@ -737,7 +733,7 @@ export function createSaveController(deps: SaveControllerDeps) {
         tab.dirty ? `已保存「${tab.title}」的上一版，新改动尚未保存` : `已保存 ${tab.title}`,
       );
     if (hasWorkspaceDir()) requestSilentTreeRefresh([dirname(targetPath)]);
-    if (trigger === "save-as" || oldPath !== targetPath) deps.onSessionChange();
+    if (trigger === "save-as" || oldPath !== targetPath) deps.bus.emit("session:changed");
     return !tab.dirty;
   }
 

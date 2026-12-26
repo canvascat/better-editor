@@ -1,6 +1,7 @@
 // 首帧防闪缓存、侧栏显隐/页签意图、右侧大纲停靠状态机以及字数统计与大纲渲染
 
 import { APP_ID } from "../appInfo";
+import type { AppEventBus } from "../core/eventBus";
 import type { createBlueEditor } from "../editor/createEditor";
 import { bridge, wasSettingsLoadFailed } from "../services/bridge";
 import { countDocumentWords } from "../services/typography";
@@ -52,6 +53,7 @@ type OutlineSnapshot = {
 const outlineKey = (h: Pick<OutlineHeading, "level" | "text">) => `${h.level}\0${h.text}`;
 
 export interface OutlineDockDeps {
+  bus: AppEventBus;
   blueEd: ReturnType<typeof createBlueEditor>;
   primarySource: HTMLTextAreaElement;
   splitScroll: ReturnType<typeof createSplitScroll>;
@@ -62,10 +64,8 @@ export interface OutlineDockDeps {
   currentSource: () => HTMLTextAreaElement | null;
   getCurrentMarkdown: () => string;
   lineStarts: (text: string) => number[];
-  clearJumpHighlights: () => void;
   prepareSplitPreviewForJump: () => boolean;
   toggleImmersive: (animate?: boolean, beforeApply?: () => void) => void;
-  refreshLayout: () => void;
   queueSettingWrite: (task: () => Promise<void>) => void;
   showToast: (msg: string) => void;
 }
@@ -162,7 +162,7 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     if (getViewState().immersiveMode) deps.toggleImmersive();
     const next = force !== undefined ? force : sb.classList.contains("hidden");
     applySidebarVisibility(next);
-    deps.refreshLayout();
+    deps.bus.emit("layout:refresh-requested", { immediate: true });
     if (persist) {
       patchSettings({ sidebar: next });
       syncBootCache();
@@ -299,7 +299,7 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     const hostChanged = ul.parentElement !== host;
     const rightChanged = prevRightVisible !== next.rightVisible;
     const crossed = prevFits !== next.fitsRight;
-    if (hostChanged || rightChanged || crossed) deps.clearJumpHighlights();
+    if (hostChanged || rightChanged || crossed) deps.bus.emit("jump-highlights:clear");
     outlineFitsRight = next.fitsRight;
     outlineRightVisible = next.rightVisible;
     const rightButton = $("btn-outline-right");
@@ -400,9 +400,9 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     const changed = prev !== next;
     const loadFailed = wasSettingsLoadFailed();
     if (next === "right") {
-      deps.clearJumpHighlights();
+      deps.bus.emit("jump-highlights:clear");
       patchSettings({ outlineDock: "right" });
-      deps.refreshLayout();
+      deps.bus.emit("layout:refresh-requested", { immediate: true });
       const notice = outlineDockBlockedNotice();
       if (
         source === "left-button" &&
@@ -416,7 +416,7 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
       saveOutlineDockPreference("right", changed, notice);
       return;
     }
-    deps.clearJumpHighlights();
+    deps.bus.emit("jump-highlights:clear");
     const wasImmersive = getViewState().immersiveMode;
     const applyFinalState = () => {
       patchSettings({ outlineDock: "left" });
@@ -427,7 +427,7 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
       deps.toggleImmersive(false, applyFinalState);
     } else {
       applyFinalState();
-      deps.refreshLayout();
+      deps.bus.emit("layout:refresh-requested", { immediate: true });
     }
     saveOutlineDockPreference("left", changed, null);
     if (loadFailed) deps.showToast("已收回左侧，设置读取失败，这次调整只在当前窗口生效");
@@ -480,7 +480,7 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
 
   // mode 标明 pos 的坐标系：'md' 是源文偏移，'pm' 是编辑器文档位置
   function jumpToHeadingPos(pos: number, mode: "md" | "pm"): void {
-    deps.clearJumpHighlights();
+    deps.bus.emit("jump-highlights:clear");
     const src = mode === "md" ? deps.currentSource() : null;
     if (src) {
       if (deps.isLargeFile()) {
