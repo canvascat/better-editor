@@ -141,8 +141,8 @@ describe("图床粘贴上传流程", () => {
   });
 });
 
-describe("SettingsDialog 图床配置面板", () => {
-  it("支持切换到图床外链、在 GitHub / S3 间切换、保存配置并测试上传", async () => {
+describe("SettingsDialog 图床服务独立标签页", () => {
+  it("从写作页跳转到图床服务 tab、开关直传图床、切换 GitHub / S3、保存配置并测试上传", async () => {
     const showToast = vi.fn();
     initSkinEngine({
       getSettings: () => settingsStore.getState().settings,
@@ -189,9 +189,31 @@ describe("SettingsDialog 图床配置面板", () => {
       hostTabBtn.click();
     });
     expect(settingsStore.getState().settings.assetDirMode).toBe("image-host");
+    const gotoBtn = document.getElementById("btn-goto-image-host-tab")!;
     expect(document.getElementById("set-asset-image-host")?.classList.contains("hidden")).toBe(
       false,
     );
+
+    // 点击「前往图床服务配置」切换到独立 tab
+    flushReactUpdate(() => {
+      gotoBtn.click();
+    });
+    expect(document.getElementById("set-pane-image-host")?.classList.contains("hidden")).toBe(
+      false,
+    );
+    expect(document.getElementById("set-pane-writing")?.classList.contains("hidden")).toBe(true);
+
+    // 验证独立 tab 内的直传开关
+    const enabledSwitch = document.getElementById("set-image-host-enabled")!;
+    expect(enabledSwitch.getAttribute("data-state")).toBe("checked");
+    flushReactUpdate(() => {
+      enabledSwitch.click();
+    });
+    expect(settingsStore.getState().settings.assetDirMode).toBe("per-doc");
+    flushReactUpdate(() => {
+      enabledSwitch.click();
+    });
+    expect(settingsStore.getState().settings.assetDirMode).toBe("image-host");
 
     // 切换到 S3 对象存储并填写保存
     const s3Toggle = document.querySelector<HTMLButtonElement>('[data-image-host-kind="s3"]')!;
