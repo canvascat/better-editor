@@ -937,4 +937,31 @@ describe("MDX 一稿多发、Word、HTML 与打印导出降级", () => {
     expect(xml).toContain("内置组件卡片");
     expect(xml).toContain("三步上手");
   });
+
+  it("一稿多发嵌套任务清单保持节点顺序，且已完成父任务不划掉未完成子任务与代码块", () => {
+    const nested = [
+      "- [x] 父任务",
+      "  - [ ] 子任务",
+      "",
+      "  > 引用说明",
+      "",
+      "  ```js",
+      "  const ok = 1;",
+      "  ```",
+      "",
+      "- [x] 另一项",
+    ].join("\n");
+    const { html } = buildPlatformHtml(nested, "wechat", "blue");
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const topItems = [...doc.querySelectorAll("ul > li")];
+    const parentLi = topItems.find((li) => li.textContent?.includes("父任务"))!;
+    expect(parentLi).toBeDefined();
+    const struck = [...parentLi.querySelectorAll('[style*="line-through"]')];
+    expect(struck.some((el) => el.textContent?.includes("父任务"))).toBe(true);
+    expect(struck.some((el) => el.textContent?.includes("子任务"))).toBe(false);
+    expect(struck.some((el) => el.textContent?.includes("引用说明"))).toBe(false);
+    expect(struck.some((el) => el.textContent?.includes("const"))).toBe(false);
+    const compactText = (parentLi.textContent || "").replace(/\s+/g, "");
+    expect(compactText.indexOf("父任务")).toBeLessThan(compactText.indexOf("子任务"));
+  });
 });
