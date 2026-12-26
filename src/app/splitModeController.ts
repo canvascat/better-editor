@@ -19,6 +19,7 @@ import {
   getViewState,
   setSourceMode,
   setSplitOpen,
+  setSplitSyncScrollUi,
   tabsStore,
   type DocTab,
 } from "../store";
@@ -146,11 +147,7 @@ export function createSplitModeController(deps: SplitModeDeps) {
   }
 
   function updateSplitControls() {
-    const enabled = getSettings().splitSyncScroll !== false;
-    const button = $("btn-split-sync");
-    button.classList.toggle("active", enabled);
-    button.setAttribute("aria-pressed", String(enabled));
-    button.title = enabled ? "关闭同步滚动" : "开启同步滚动";
+    setSplitSyncScrollUi(getSettings().splitSyncScroll !== false);
   }
 
   function scheduleSplit(side: 0 | 1) {

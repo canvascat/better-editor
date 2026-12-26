@@ -11,9 +11,100 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { cn } from "@/lib/utils";
+import { useViewStore } from "@/store/useStore";
 import { WritingPreferencesPopover } from "./WritingPreferences";
 
 const STATUS_ACTIVE_CLASS = "[&.active]:bg-accent [&.active]:text-accent-foreground";
+
+function StatusMetrics() {
+  const wordsText = useViewStore((s) => s.wordsText);
+  const wordsTitle = useViewStore((s) => s.wordsTitle);
+  const readTimeText = useViewStore((s) => s.readTimeText);
+  const showReadTime = useViewStore((s) => s.showReadTime);
+  const perfText = useViewStore((s) => s.perfText);
+  return (
+    <>
+      <span id="stat-words" title={wordsTitle || undefined}>
+        {wordsText}
+      </span>
+      <span
+        id="stat-read-sep"
+        className={cn("sep text-[var(--ui-muted)]", !showReadTime && "hidden")}
+        aria-hidden="true"
+      >
+        ·
+      </span>
+      <span id="stat-read" className={cn(!showReadTime && "hidden")}>
+        {readTimeText}
+      </span>
+      <SplitSyncControls />
+      <span id="stat-perf" className="hidden" title="文档加载与渲染耗时">
+        {perfText}
+      </span>
+    </>
+  );
+}
+
+function SplitSyncControls() {
+  const displaySplit = useViewStore((s) => s.displaySplit);
+  const splitSyncScroll = useViewStore((s) => s.splitSyncScroll);
+  return (
+    <span
+      id="split-status-controls"
+      className={cn(
+        "split-status-controls ml-1 inline-flex items-center gap-1 before:h-3.5 before:w-px before:bg-[var(--ui-border)] before:content-['']",
+        !displaySplit && "hidden",
+      )}
+    >
+      <Button
+        id="btn-split-sync"
+        variant="ghost"
+        size="sm"
+        className={cn(STATUS_ACTIVE_CLASS, splitSyncScroll && "active")}
+        aria-label="同步滚动"
+        aria-pressed={splitSyncScroll}
+        title={splitSyncScroll ? "关闭同步滚动" : "开启同步滚动"}
+      >
+        <ArrowUpDown className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
+        <span>同步滚动</span>
+      </Button>
+    </span>
+  );
+}
+
+function WidthPopoverControl() {
+  const open = useViewStore((s) => s.widthPopoverOpen);
+  return (
+    <div className="width-control relative flex items-center">
+      <Button
+        id="btn-width-popover"
+        variant="ghost"
+        size="sm"
+        className="width-btn tabular-nums"
+        aria-haspopup="dialog"
+        aria-controls="width-popover"
+        aria-expanded={open}
+        aria-label="写作偏好"
+        title="写作偏好"
+      >
+        <SlidersHorizontal className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
+        <span id="btn-width-label">写作偏好</span>
+      </Button>
+      <div
+        id="width-popover"
+        className={cn(
+          "width-popover absolute right-0 bottom-[calc(100%+8px)] z-[90] max-h-[calc(100vh-84px)] w-[336px] overflow-y-auto rounded-2xl border border-[var(--ui-border)] bg-[color-mix(in_srgb,var(--ui-panel)_42%,var(--ui-sheet))] p-3 [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)] [box-shadow:var(--ui-inner-highlight),var(--ui-shadow-md)]",
+          !open && "hidden",
+        )}
+        role="dialog"
+        aria-label="写作偏好"
+      >
+        <WritingPreferencesPopover />
+      </div>
+    </div>
+  );
+}
 
 export const StatusBar = memo(function StatusBar() {
   return (
@@ -52,31 +143,7 @@ export const StatusBar = memo(function StatusBar() {
           v—
         </Button>
         <span className="h-3.5 w-px bg-[var(--ui-border)]" aria-hidden="true" />
-        <span id="stat-words">0 字</span>
-        <span id="stat-read-sep" className="sep text-[var(--ui-muted)]" aria-hidden="true">
-          ·
-        </span>
-        <span id="stat-read" />
-        <span
-          id="split-status-controls"
-          className="split-status-controls ml-1 inline-flex items-center gap-1 before:h-3.5 before:w-px before:bg-[var(--ui-border)] before:content-[''] hidden"
-        >
-          <Button
-            id="btn-split-sync"
-            variant="ghost"
-            size="sm"
-            className={STATUS_ACTIVE_CLASS}
-            aria-label="同步滚动"
-            aria-pressed="true"
-            title="关闭同步滚动"
-          >
-            <ArrowUpDown className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
-            <span>同步滚动</span>
-          </Button>
-        </span>
-        <span id="stat-perf" className="hidden" title="文档加载与渲染耗时">
-          就绪
-        </span>
+        <StatusMetrics />
       </div>
       <div className="status-right flex items-center gap-[5px]">
         <Button
@@ -89,30 +156,7 @@ export const StatusBar = memo(function StatusBar() {
           <History className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
           <span>时光机</span>
         </Button>
-        <div className="width-control relative flex items-center">
-          <Button
-            id="btn-width-popover"
-            variant="ghost"
-            size="sm"
-            className="width-btn tabular-nums"
-            aria-haspopup="dialog"
-            aria-controls="width-popover"
-            aria-expanded="false"
-            aria-label="写作偏好"
-            title="写作偏好"
-          >
-            <SlidersHorizontal className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
-            <span id="btn-width-label">写作偏好</span>
-          </Button>
-          <div
-            id="width-popover"
-            className="width-popover absolute right-0 bottom-[calc(100%+8px)] z-[90] max-h-[calc(100vh-84px)] w-[336px] overflow-y-auto rounded-2xl border border-[var(--ui-border)] bg-[color-mix(in_srgb,var(--ui-panel)_42%,var(--ui-sheet))] p-3 [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)] [box-shadow:var(--ui-inner-highlight),var(--ui-shadow-md)] hidden"
-            role="dialog"
-            aria-label="写作偏好"
-          >
-            <WritingPreferencesPopover />
-          </div>
-        </div>
+        <WidthPopoverControl />
         <Button
           id="btn-theme-toggle"
           variant="ghost"

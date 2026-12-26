@@ -7,7 +7,7 @@ import {
   utf8Bytes,
   type DocumentComplexity,
 } from "../ui/largeFile";
-import type { DocTab } from "../store";
+import { setDocLoading, type DocTab } from "../store";
 import { showConfirmDialog } from "../ui/dialogs";
 
 export function tabComplexity(tab: DocTab): DocumentComplexity | undefined {
@@ -49,11 +49,7 @@ export function createDocLoadingController(deps: DocLoadingDeps) {
   const complexPrompting = new Map<string, Promise<"source" | "rich">>();
 
   function syncDocLoadingBar(): void {
-    const bar = document.getElementById("doc-loading-bar");
-    if (!bar) return;
-    const hidden = loadingTimed + loadingHeld <= 0;
-    bar.classList.toggle("hidden", hidden);
-    bar.hidden = hidden;
+    setDocLoading(loadingTimed + loadingHeld > 0);
   }
 
   /** 包住一次读盘：超过 300 ms 仍未完成才亮出提示，小文档零打扰 */

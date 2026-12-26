@@ -1,3 +1,4 @@
+import { flushReactUpdate } from "../ui/reactMount";
 import type { SidebarPane } from "../ui/sidebarState";
 import { createStore } from "./createStore";
 
@@ -11,6 +12,15 @@ export interface ViewState {
   sidebarPane: SidebarPane;
   outlineFitsRight: boolean;
   widthPopoverOpen: boolean;
+  docLoading: boolean;
+  displaySource: boolean;
+  displaySplit: boolean;
+  splitSyncScroll: boolean;
+  wordsText: string;
+  wordsTitle: string;
+  readTimeText: string;
+  showReadTime: boolean;
+  perfText: string;
 }
 
 function createInitialViewState(): ViewState {
@@ -24,6 +34,15 @@ function createInitialViewState(): ViewState {
     sidebarPane: "files",
     outlineFitsRight: false,
     widthPopoverOpen: false,
+    docLoading: false,
+    displaySource: false,
+    displaySplit: false,
+    splitSyncScroll: true,
+    wordsText: "0 字",
+    wordsTitle: "",
+    readTimeText: "",
+    showReadTime: true,
+    perfText: "就绪",
   };
 }
 
@@ -42,7 +61,9 @@ export function setSplitOpen(splitOpen: boolean): void {
 }
 
 export function setImmersiveMode(immersiveMode: boolean): void {
-  viewStore.setState({ immersiveMode });
+  flushReactUpdate(() => {
+    viewStore.setState({ immersiveMode });
+  });
 }
 
 export function setFocusMode(focusMode: boolean): void {
@@ -54,7 +75,9 @@ export function setTypewriterMode(typewriterMode: boolean): void {
 }
 
 export function setSidebarOpen(sidebarOpen: boolean): void {
-  viewStore.setState({ sidebarOpen });
+  flushReactUpdate(() => {
+    viewStore.setState({ sidebarOpen });
+  });
 }
 
 export function setSidebarPane(sidebarPane: SidebarPane): void {
@@ -66,5 +89,38 @@ export function setOutlineFitsRight(outlineFitsRight: boolean): void {
 }
 
 export function setWidthPopoverOpen(widthPopoverOpen: boolean): void {
-  viewStore.setState({ widthPopoverOpen });
+  flushReactUpdate(() => {
+    viewStore.setState({ widthPopoverOpen });
+  });
+}
+
+export function setDocLoading(docLoading: boolean): void {
+  flushReactUpdate(() => {
+    viewStore.setState({ docLoading });
+  });
+}
+
+export function setDisplayModeState(patch: {
+  displaySource: boolean;
+  displaySplit: boolean;
+}): void {
+  flushReactUpdate(() => {
+    viewStore.setState(patch);
+  });
+}
+
+export function setSplitSyncScrollUi(splitSyncScroll: boolean): void {
+  flushReactUpdate(() => {
+    viewStore.setState({ splitSyncScroll });
+  });
+}
+
+export function setStatusMetrics(
+  patch: Partial<
+    Pick<ViewState, "wordsText" | "wordsTitle" | "readTimeText" | "showReadTime" | "perfText">
+  >,
+): void {
+  flushReactUpdate(() => {
+    viewStore.setState(patch);
+  });
 }

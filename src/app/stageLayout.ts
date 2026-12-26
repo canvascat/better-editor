@@ -172,11 +172,6 @@ export function createStageLayoutController(deps: StageLayoutDeps) {
     document.body.classList.toggle("immersive-mode", nextImmersive);
     scheduleSyncWindowChrome();
     $("sidebar").inert = nextImmersive;
-    const immersiveBtn = $("btn-immersive");
-    const label = nextImmersive ? "退出沉浸" : "沉浸";
-    immersiveBtn.setAttribute("aria-label", label);
-    immersiveBtn.title = nextImmersive ? "退出沉浸模式 (F11)" : "切换沉浸模式 (F11)";
-    immersiveBtn.setAttribute("aria-pressed", String(nextImmersive));
     deps.syncOutlineDock();
     const correct = () => {
       if (

@@ -14,6 +14,7 @@ import {
   setSettingsDialogState,
 } from "../store/dialogStore";
 import { formatFontSizeLabel } from "../store/settingsStore";
+import { setStatusMetrics } from "../store/viewStore";
 import { getSkinMeta } from "../styles/skins";
 import { copyProjectRecommendation, openProjectRepo, PROJECT_ISSUES_URL } from "./projectShare";
 import { flushReactUpdate } from "./reactMount";
@@ -73,8 +74,7 @@ export function initSettingsDialog(next: SettingsDialogDeps): void {
 
 export function applyShowReadingTime(show: boolean): void {
   const visible = show && !deps?.isLargeFile?.();
-  document.getElementById("stat-read")?.classList.toggle("hidden", !visible);
-  document.getElementById("stat-read-sep")?.classList.toggle("hidden", !visible);
+  setStatusMetrics({ showReadTime: visible });
 }
 
 function writeSettings(patch: Partial<AppSettings>) {
