@@ -1,9 +1,9 @@
-// 可扩展工作区提供者抽象层（本地目录 / GitHub / 后续可扩展 Gitee、WebDAV 等）
+// 可扩展工作区提供者抽象层（本地目录 / 浏览器内工作区 / GitHub / Gitee / WebDAV）
 
-export type WorkspaceKind = "local" | "github" | "gitee" | "webdav";
+export type WorkspaceKind = "local" | "browser" | "github" | "gitee" | "webdav";
 
 export function isCloudWorkspaceKind(kind: WorkspaceKind | null | undefined): boolean {
-  return Boolean(kind && kind !== "local");
+  return kind === "github" || kind === "gitee" || kind === "webdav";
 }
 
 export interface ActiveWorkspaceMeta {

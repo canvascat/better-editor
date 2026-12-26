@@ -9,6 +9,7 @@ export interface AppShellHandlers {
   onExternalDiff: () => void;
   onExternalIgnore: () => void;
   onPickFolder: () => void;
+  onCreateBrowserWorkspace: () => void;
   onOpenCloudWorkspace: () => void;
   onCloudWorkspaceConnected: (meta: ActiveWorkspaceMeta) => void;
   onCloseFolder: () => void;
@@ -27,6 +28,7 @@ function createDefaultHandlers(): AppShellHandlers {
     onExternalDiff: noop,
     onExternalIgnore: noop,
     onPickFolder: noop,
+    onCreateBrowserWorkspace: noop,
     onOpenCloudWorkspace: noop,
     onCloudWorkspaceConnected: noop,
     onCloseFolder: noop,

@@ -60,6 +60,7 @@ export interface FileTreeDeps {
   refreshExternalBanner: () => void;
   openFileByPath: (path: string) => Promise<unknown>;
   pickFolder: () => Promise<void>;
+  createBrowserWorkspace?: () => Promise<void> | void;
   openCloudWorkspace?: () => void;
   toggleSidebar: (force?: boolean, persist?: boolean) => void;
   switchSidebarPane: (pane: SidebarPane, opts?: SidebarOptions) => void;
@@ -459,7 +460,16 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
   };
   if (!root) {
     if (bridge.isFsApiSupported()) {
-      const empty = emptyTip("从本地文件夹开始", "选择一个文件夹作为写作工作区");
+      const empty = emptyTip("从这里开始写作", "创建浏览器内工作区实时保存，或打开本地文件夹");
+      if (d().createBrowserWorkspace) {
+        const createBtn = document.createElement("button");
+        createBtn.id = "btn-empty-create-workspace";
+        styleAsButton(createBtn, { className: "ws-open-btn" });
+        createBtn.textContent = "创建工作区";
+        createBtn.title = "创建浏览器内工作区，实时保存，无需连接本地文件夹";
+        createBtn.addEventListener("click", () => void d().createBrowserWorkspace?.());
+        empty.append(createBtn);
+      }
       const btn = document.createElement("button");
       styleAsButton(btn, { className: "ws-open-btn" });
       btn.textContent = "打开本地文件夹";
@@ -470,8 +480,17 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
     } else {
       const empty = emptyTip(
         "本地文件夹暂不可用",
-        "需使用桌面端 Chrome / Edge 才能直接读写本地文件夹；当前仍可连接云端仓库，或直接写作并导出文档。",
+        "当前浏览器仍可创建浏览器内工作区实时保存，或连接云端仓库。",
       );
+      if (d().createBrowserWorkspace) {
+        const createBtn = document.createElement("button");
+        createBtn.id = "btn-empty-create-workspace";
+        styleAsButton(createBtn, { className: "ws-open-btn" });
+        createBtn.textContent = "创建工作区";
+        createBtn.title = "创建浏览器内工作区，实时保存，无需连接本地文件夹";
+        createBtn.addEventListener("click", () => void d().createBrowserWorkspace?.());
+        empty.append(createBtn);
+      }
       if (d().openCloudWorkspace) {
         const btn = document.createElement("button");
         btn.id = "btn-empty-open-cloud";
