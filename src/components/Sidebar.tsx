@@ -25,6 +25,7 @@ const SIDEBAR_TABS = [
 
 function SidebarTabs() {
   const sidebarPane = useViewStore((s) => s.sidebarPane);
+  const outlineFitsRight = useViewStore((s) => s.outlineFitsRight);
 
   return (
     <Tabs value={sidebarPane}>
@@ -33,14 +34,20 @@ function SidebarTabs() {
         aria-label="侧栏内容"
       >
         {SIDEBAR_TABS.map((tab) => {
-          const active = sidebarPane === tab.id;
+          const hiddenOutline = tab.id === "outline" && outlineFitsRight;
+          const active = !hiddenOutline && sidebarPane === tab.id;
           return (
             <TabsTrigger
               key={tab.id}
+              id={`tab-${tab.id}`}
               value={tab.id}
+              aria-controls={`pane-${tab.id}`}
+              aria-selected={active}
+              tabIndex={active ? 0 : -1}
               className={cn(
                 "stab min-w-0 flex-1 px-0.5 data-[state=active]:bg-[var(--ui-sheet)] data-[state=active]:font-semibold data-[state=active]:text-[var(--ui-accent)] data-[state=active]:shadow-[0_1px_2px_var(--ui-border)]",
                 active ? "active" : "hover:bg-[color-mix(in_srgb,var(--ui-sheet)_45%,transparent)]",
+                hiddenOutline && "hidden",
               )}
               data-pane={tab.id}
             >
@@ -53,9 +60,13 @@ function SidebarTabs() {
   );
 }
 
-// 隔离文件树指令式 DOM 节点，避免右键菜单状态变化影响已渲染的 <li>
+// 隔离文件树与大纲列表的指令式 DOM 节点，避免 React 重绘干扰跨容器移动或已渲染的 <li>
 const FileTreePaneContent = memo(function FileTreePaneContent() {
   return <ul id="file-tree" className="tree-list" />;
+});
+
+const OutlineListMount = memo(function OutlineListMount() {
+  return <ul id="outline-list" className="outline-list" aria-label="文档大纲" />;
 });
 
 function FileTreePane() {
@@ -133,7 +144,7 @@ export const Sidebar = memo(function Sidebar() {
     <>
       <aside
         id="sidebar"
-        className="flex w-[clamp(180px,var(--sidebar-width,248px),45vw)] shrink-0 flex-col pr-[2px] pl-[7px] select-none"
+        className="flex w-[clamp(180px,var(--sidebar-width,var(--boot-sidebar-width,248px)),45vw)] shrink-0 flex-col pr-[2px] pl-[7px] select-none"
       >
         <div className="workspace-head mt-1 mr-2 mb-1.5 ml-2 flex items-center">
           <WorkspaceSwitcher />
@@ -145,13 +156,22 @@ export const Sidebar = memo(function Sidebar() {
 
         <section
           id="pane-outline"
+          role="tabpanel"
+          aria-labelledby="tab-outline"
           className="spane flex min-h-0 flex-1 flex-col overflow-y-auto hidden"
         >
-          <ul id="outline-list" className="outline-list" />
+          <div className="outline-head">
+            <button type="button" id="btn-outline-right" title="停靠到右侧">
+              停靠右侧
+            </button>
+          </div>
+          <OutlineListMount />
         </section>
 
         <section
           id="pane-search"
+          role="tabpanel"
+          aria-labelledby="tab-search"
           className="spane flex min-h-0 flex-1 flex-col overflow-y-auto hidden"
         >
           <div className="search-box border-b border-[var(--ui-border)] p-2">

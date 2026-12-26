@@ -192,6 +192,7 @@ describe("viewStore", () => {
       typewriterMode: true,
       sidebarOpen: false,
       sidebarPane: "outline",
+      outlineFitsRight: false,
       widthPopoverOpen: true,
     });
 
@@ -204,6 +205,7 @@ describe("viewStore", () => {
       typewriterMode: false,
       sidebarOpen: true,
       sidebarPane: "files",
+      outlineFitsRight: false,
       widthPopoverOpen: false,
     });
   });

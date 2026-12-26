@@ -94,6 +94,25 @@ body {
 /* ---------- 动态 DOM 按钮（fileTree 恢复卡片 / historyDialog 展开差异） ---------- */
 
 /* ---------- 主工作区与左侧栏 ---------- */
+#workspace {
+  --outline-dock-width: 208px;
+  --outline-reserve: 0px;
+}
+
+/* 右侧大纲栏：与舞台平级，固定 208px（含左分隔线与左右内边距），背景用桌面底色 */
+#outline-dock {
+  position: relative;
+  z-index: 6;
+  flex: 0 0 var(--outline-dock-width);
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding-inline: 6px;
+  background: var(--ui-desk);
+  border-left: 1px solid var(--ui-border);
+}
+
 /* 侧栏拖拽手柄：负边距叠在边框上，不额外占用布局宽度 */
 .sidebar-resizer {
   position: relative;
@@ -131,6 +150,117 @@ body {
 html.boot-sidebar-hidden #sidebar,
 html.boot-sidebar-hidden #sidebar-resizer {
   display: none !important;
+}
+
+@media screen {
+  /* 首帧右栏占位：只预留 208px 桌面底色，真实右栏节点始终从 .hidden 与 inert 开始 */
+  html.boot-outline-right #workspace::after {
+    content: "";
+    flex: 0 0 var(--outline-dock-width);
+    background: var(--ui-desk);
+    border-left: 1px solid var(--ui-border);
+  }
+
+  /* 占位期间先隐藏左侧大纲页签与面板，避免闪出空按钮或旧页 */
+  html.boot-outline-right #tab-outline,
+  html.boot-outline-right #pane-outline {
+    display: none !important;
+  }
+
+  .immersive-mode #outline-dock {
+    display: none !important;
+  }
+}
+
+/* 大纲无论停在左栏还是右栏，外层不滚动，固定栏头，只让唯一的 #outline-list 纵向滚动 */
+#pane-outline,
+#outline-dock {
+  overflow: clip;
+}
+
+#outline-dock:focus,
+#outline-dock:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.outline-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 32px;
+  padding-inline: 10px 4px;
+  margin-top: 2px;
+}
+
+#outline-dock .outline-head {
+  justify-content: space-between;
+  padding-inline: 2px;
+}
+
+.outline-head h2 {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-ui, var(--font-body));
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ui-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outline-head button {
+  flex: none;
+  min-height: 26px;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-text2);
+  font-family: var(--font-ui, var(--font-body));
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.outline-head button:hover {
+  background: var(--ui-hover);
+  color: var(--ui-text);
+}
+
+.outline-head button:active {
+  background: var(--ui-hover);
+  color: var(--ui-accent);
+}
+
+.outline-head button:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+@media (forced-colors: active) {
+  .outline-head button:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+}
+
+#pane-outline .outline-list,
+#outline-dock .outline-list {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 
 .tree-list,
@@ -265,7 +395,7 @@ html.boot-sidebar-hidden #sidebar-resizer {
   text-wrap: balance;
 }
 
-:is(.spane, #hist-diff) .empty-tip {
+:is(.spane, #outline-dock, #hist-diff) .empty-tip {
   margin: 8vh auto 0;
   max-width: 24em;
 }
@@ -278,7 +408,7 @@ html.boot-sidebar-hidden #sidebar-resizer {
 }
 
 /* 线稿随主题强调色变化 */
-:is(.spane, #hist-diff) .empty-tip::before {
+:is(.spane, #outline-dock, #hist-diff) .empty-tip::before {
   content: "";
   display: block;
   margin: 0 auto 14px;
@@ -3426,7 +3556,7 @@ input[type="checkbox"]:focus-visible {
     background: var(--ui-sheet);
   }
   .immersive-mode :is(#panes, #external-change-banner, #fs-unsupported-banner) {
-    margin-inline: calc(var(--rail) / 2);
+    margin-inline: calc((var(--rail) + var(--outline-reserve)) / 2);
   }
   .immersive-mode :is(.editor-sheet, #primary-pane .source-editor) {
     background: transparent;
@@ -3678,12 +3808,28 @@ input[type="checkbox"]:focus-visible {
   }
 }
 
+/* 沉浸切换会同时改动外边距与宽度：这些布局节点本身不做 CSS 过渡，避免同一轮布局量到旧尺寸 */
+@media screen {
+  #editor-stage,
+  #panes,
+  #external-change-banner,
+  #outline-dock {
+    transition: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+  #editor-stage,
+  #panes,
+  #external-change-banner,
+  #outline-dock {
+    transition: none !important;
   }
 }
 
@@ -3761,7 +3907,8 @@ input[type="checkbox"]:focus-visible {
   .mdx-edit-btn,
   .mdx-editor,
   .mdx-inline-popover,
-  .toast {
+  .toast,
+  #outline-dock {
     display: none !important;
   }
   html,

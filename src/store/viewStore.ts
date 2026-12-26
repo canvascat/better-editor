@@ -9,6 +9,7 @@ export interface ViewState {
   typewriterMode: boolean;
   sidebarOpen: boolean;
   sidebarPane: SidebarPane;
+  outlineFitsRight: boolean;
   widthPopoverOpen: boolean;
 }
 
@@ -21,6 +22,7 @@ function createInitialViewState(): ViewState {
     typewriterMode: false,
     sidebarOpen: true,
     sidebarPane: "files",
+    outlineFitsRight: false,
     widthPopoverOpen: false,
   };
 }
@@ -57,6 +59,10 @@ export function setSidebarOpen(sidebarOpen: boolean): void {
 
 export function setSidebarPane(sidebarPane: SidebarPane): void {
   viewStore.setState({ sidebarPane });
+}
+
+export function setOutlineFitsRight(outlineFitsRight: boolean): void {
+  viewStore.setState({ outlineFitsRight });
 }
 
 export function setWidthPopoverOpen(widthPopoverOpen: boolean): void {
