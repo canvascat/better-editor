@@ -131,6 +131,9 @@ importers:
       docx:
         specifier: ^9.5.0
         version: 9.18.0
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       katex:
         specifier: ^0.16.21
         version: 0.16.47
@@ -180,9 +183,6 @@ importers:
       cf:
         specifier: ^1.4.0
         version: 1.4.0(@types/node@26.6.11)
-      fflate:
-        specifier: ^0.8.4
-        version: 0.8.4
       jsdom:
         specifier: ^31.0.1
         version: 31.3.0
