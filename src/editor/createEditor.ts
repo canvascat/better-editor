@@ -1,3 +1,4 @@
+import { createMarkdownPaste, editorMarkdownHtml } from "./markdownPaste";
 // 编辑器组装工厂：整合 TipTap 真所见即所得内核、图片自动压缩落盘、专注/打字机模式与大纲提取
 
 import { createDocument, Editor, mergeAttributes, type Range } from "@tiptap/core";
@@ -45,7 +46,6 @@ import { bridge, type AppSettings } from "../services/bridge";
 import {
   isAllowedImage,
   editorJsonToMarkdown,
-  markdownToEditorHtml,
   type BlockLine,
   type PreviewAnchor,
 } from "../services/markdown";
@@ -380,6 +380,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
       ) {
         throw new Error("文档已切换，请回到原文重新插入图片");
       }
+      if (!editor.isEditable) throw new Error("文档当前为只读");
       const pos = imageAnchorKey.getState(editor.state)?.get(id);
       if (pos === undefined) throw new Error("原插入位置已删除，请重新插入图片");
       return pos;
@@ -444,7 +445,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
   }
 
   function handleImageFiles(editor: Editor, files: File[], pos: number) {
-    if (opts.canInsertImage?.() === false) return;
+    if (!editor.isEditable || opts.canInsertImage?.() === false) return;
     const id = Symbol();
     editor.view.dispatch(editor.state.tr.setMeta(imageAnchorKey, { id, pos }));
     const task = insertImages(editor, files, id).then(
@@ -472,6 +473,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
     opts.onOpenLink(href.startsWith("//") ? `https:${href}` : href);
   };
 
+  const markdownPaste = createMarkdownPaste(() => opts.isMdx?.() ?? isMdxPath(opts.getDocPath()));
   const editor = new Editor({
     element: opts.element,
     extensions: [
@@ -616,6 +618,10 @@ export function createBlueEditor(opts: EditorHostOptions) {
       SmartClipboard,
     ],
     editorProps: {
+      // ProseMirror accepts null at runtime to fall back to its default parser.
+      clipboardTextParser: markdownPaste.clipboardTextParser as NonNullable<
+        Editor["view"]["props"]["clipboardTextParser"]
+      >,
       handleDOMEvents: {
         keydown(_view, event) {
           // 输入法组词期间的按键（部分浏览器只给出 keyCode 229）可能先于 view.composing 更新到达。
@@ -656,9 +662,9 @@ export function createBlueEditor(opts: EditorHostOptions) {
           return true;
         },
         paste(view, event) {
+          markdownPaste.take(event);
           const data = event.clipboardData;
           if (
-            !opts.onLargePaste ||
             !view.editable ||
             !data?.getData ||
             event.target instanceof HTMLInputElement ||
@@ -667,9 +673,12 @@ export function createBlueEditor(opts: EditorHostOptions) {
           )
             return false;
           const text = data.getData("text/plain");
-          if (!text || !opts.onLargePaste(text, view)) return false;
-          event.preventDefault();
-          return true;
+          if (text && opts.onLargePaste?.(text, view)) {
+            event.preventDefault();
+            return true;
+          }
+          markdownPaste.prepare(event);
+          return false;
         },
         beforeinput(view, event): boolean {
           // 浏览器菜单触发的撤销和重做也走同一套 HTML 提交检查。
@@ -698,7 +707,9 @@ export function createBlueEditor(opts: EditorHostOptions) {
         }
         return false;
       },
-      handlePaste(view, event) {
+      handlePaste(view, event, slice) {
+        const current = markdownPaste.take(event);
+        if (!view.editable) return true;
         const { $from, $to } = view.state.selection;
         if (
           (inTableCell($from) || inTableCell($to)) &&
@@ -711,14 +722,18 @@ export function createBlueEditor(opts: EditorHostOptions) {
         const files = [...(event.clipboardData?.files || [])].filter((f) =>
           f.type.startsWith("image/"),
         );
-        if (files.length) {
+        const hasHtmlText =
+          !!event.clipboardData?.getData?.("text/plain") &&
+          !!event.clipboardData?.getData?.("text/html");
+        if (files.length && !hasHtmlText) {
           event.preventDefault();
           handleImageFiles(editor, files, view.state.selection.from);
           return true;
         }
-        return false;
+        return markdownPaste.handlePaste(view, event, slice, current);
       },
       handleDrop(view, event) {
+        if (!view.editable) return true;
         const files = [...(event.dataTransfer?.files || [])].filter((f) =>
           f.type.startsWith("image/"),
         );
@@ -1044,7 +1059,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
         // Markdown 解析与 TipTap 建树共用一次图片校验作用域，同一 data:image 不重复扫描，结束后立即释放。
         const parsed = withImageValidationScope(() =>
           createDocument(
-            useMdx ? markdownToEditorHtml(md, { mdx: true }) : markdownToEditorHtml(md),
+            editorMarkdownHtml(md, useMdx ? { mdx: true } : undefined),
             editor.schema,
             undefined,
             {
@@ -1096,10 +1111,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
       try {
         const useMdx = mdx ?? opts.isMdx?.() ?? isMdxPath(opts.getDocPath());
         const doc = withImageValidationScope(() =>
-          createDocument(
-            useMdx ? markdownToEditorHtml(md, { mdx: true }) : markdownToEditorHtml(md),
-            editor.schema,
-          ),
+          createDocument(editorMarkdownHtml(md, useMdx ? { mdx: true } : undefined), editor.schema),
         );
         cancelScroll();
         // 单独记录这一次整篇替换，不和前后紧挨着的输入合并。
