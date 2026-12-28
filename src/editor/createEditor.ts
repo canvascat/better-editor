@@ -58,6 +58,21 @@ function textAttribute(name: string) {
   return { default: null, parseHTML: (element: HTMLElement) => element.getAttribute(name) };
 }
 
+function normalizeAlign(value: unknown): "left" | "center" | "right" | null {
+  const align = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return align === "left" || align === "center" || align === "right" ? align : null;
+}
+
+const cellAlignment = {
+  default: null,
+  parseHTML: (element: HTMLElement) =>
+    normalizeAlign(element.style.textAlign || element.getAttribute("align")),
+  renderHTML(attrs: Record<string, unknown>) {
+    const align = normalizeAlign(attrs.textAlign);
+    return align ? { style: `text-align: ${align}` } : {};
+  },
+};
+
 const LOCAL_DOC_LINK_RE = DOC_LINK_EXT_RE;
 
 function linkHoverHint(href: string): string {
@@ -501,8 +516,16 @@ export function createBlueEditor(opts: EditorHostOptions) {
         renderWrapper: true,
       }),
       TableRow,
-      TableHeader,
-      TableCell,
+      TableHeader.extend({
+        addAttributes() {
+          return { ...this.parent?.(), textAlign: cellAlignment };
+        },
+      }),
+      TableCell.extend({
+        addAttributes() {
+          return { ...this.parent?.(), textAlign: cellAlignment };
+        },
+      }),
       TaskList,
       TaskItem.configure({ nested: true }),
       ResizableImage.extend({

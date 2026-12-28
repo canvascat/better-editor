@@ -2,7 +2,7 @@
 
 import type { Editor } from "@tiptap/core";
 import { insertMdxComponent, MDX_COMPONENT_ITEMS, type MdxComponentId } from "./mdxInsert";
-import { insertMermaid } from "./mermaidInsert";
+import { inTableCell, insertMermaid } from "./mermaidInsert";
 import { iconSvg, type IconName } from "../utils/icons";
 
 interface SlashItem {
@@ -146,7 +146,7 @@ const SLASH_ITEMS: SlashItem[] = [
         .chain()
         .focus()
         .insertContent({
-          type: "mathBlock",
+          type: inTableCell(ed.state.selection.$from) ? "mathInline" : "mathBlock",
           attrs: { latex: "E = mc^2" },
         })
         .run(),
