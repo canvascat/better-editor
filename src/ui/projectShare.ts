@@ -41,32 +41,3 @@ export async function copyProjectRecommendation(
   }
   showToast(copied ? "已复制推荐文案，感谢分享" : "复制失败，请手动复制仓库地址");
 }
-
-const timers = new WeakMap<HTMLElement, number>();
-
-export function presentToast(el: HTMLElement, msg: string, durationMs = 2400): void {
-  window.clearTimeout(timers.get(el));
-  el.textContent = msg;
-  el.classList.remove("hidden");
-  if (typeof el.showPopover === "function") {
-    try {
-      // 再次打开，让提示出现在最近打开的弹窗上方。
-      if (el.matches(":popover-open")) el.hidePopover();
-      el.showPopover();
-    } catch {
-      el.removeAttribute("popover");
-    }
-  }
-  timers.set(
-    el,
-    window.setTimeout(() => {
-      try {
-        el.hidePopover?.();
-      } catch {
-        // 提示可能已随页面关闭。
-      }
-      el.classList.add("hidden");
-      timers.delete(el);
-    }, durationMs),
-  );
-}

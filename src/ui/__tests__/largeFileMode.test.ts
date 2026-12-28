@@ -158,7 +158,9 @@ it("真实入口隔离保护标签、单次查找替换和三篇文档树，越�
       to: editor.state.doc.content.size - 1,
     });
     paste();
-    expect(el("toast").textContent).toContain("这次粘贴内容较大，请切到源码，选好位置后再粘贴");
+    await vi.waitFor(() =>
+      expect(el("toast").textContent).toContain("这次粘贴内容较大，请切到源码，选好位置后再粘贴"),
+    );
     expect(host.getMarkdown()).toBe(content);
     selectAll();
     expect(editor.state.selection).toBeInstanceOf(AllSelection);

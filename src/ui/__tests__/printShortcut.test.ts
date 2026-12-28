@@ -155,6 +155,7 @@ describe("全局打印快捷键 Ctrl/⌘+P", () => {
     $("btn-source").click();
     input("source-editor", "   \n  ");
     await printCurrentDocument();
+    await tick();
     expect(print).not.toHaveBeenCalled();
     expect($("toast").textContent).toBe("当前文档为空，暂无可打印内容");
   });
@@ -188,6 +189,7 @@ describe("全局打印快捷键 Ctrl/⌘+P", () => {
     const task = printCurrentDocument();
     await tick(10_000);
     await task;
+    await tick(1);
     expect(print).not.toHaveBeenCalled();
     expect(document.getElementById("publish-print")).toBeNull();
     expect(document.body.classList.contains("printing-article")).toBe(false);
@@ -237,6 +239,7 @@ describe("全局打印快捷键 Ctrl/⌘+P", () => {
     window.dispatchEvent(new Event("afterprint"));
     await tick(10_000);
     await second;
+    await tick(1);
     expect(document.getElementById("publish-print")).toBeNull();
     expect($("toast").textContent).toBe("图片加载超时，已取消本次打印，请稍后重试");
     expect(print).toHaveBeenCalledOnce();

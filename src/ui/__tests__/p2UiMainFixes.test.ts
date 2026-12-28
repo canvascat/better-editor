@@ -151,6 +151,7 @@ describe("M1 和 M5 导出 PDF", () => {
         throw new Error("打印失败");
       });
     await handleExportPdf();
+    await tick();
     expect($("toast").textContent).toBe("无法打印，请检查系统打印设置后重试");
     expect($("publish-print")).toBeNull();
     await handleExportPdf();

@@ -1,13 +1,16 @@
+import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { repository } from "../../../package.json";
+import { showAppToast, Toaster } from "../../components/ui/sonner";
 import { bridge } from "../../services/bridge";
+import { settingsStore } from "../../store";
 import {
   copyProjectRecommendation,
   openProjectRepo,
-  presentToast,
   PROJECT_REPO_URL,
   PROJECT_SHARE_TEXT,
 } from "../projectShare";
+import { flushReactUpdate, mountReactIsland } from "../reactMount";
 
 const originalCopy = Object.getOwnPropertyDescriptor(document, "execCommand");
 
@@ -15,48 +18,56 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  settingsStore.reset();
   if (originalCopy) Object.defineProperty(document, "execCommand", originalCopy);
   else Reflect.deleteProperty(document, "execCommand");
   document.body.replaceChildren();
 });
 
-it("重复提示先关再开，旧计时器不提前关闭新提示", () => {
-  vi.useFakeTimers();
-  const el = document.createElement("div");
-  el.className = "hidden";
-  el.setAttribute("popover", "manual");
-  const calls: string[] = [];
-  let open = false;
-  el.matches = ((selector: string) => selector === ":popover-open" && open) as typeof el.matches;
-  el.showPopover = () => {
-    open = true;
-    calls.push("显示");
-  };
-  el.hidePopover = () => {
-    open = false;
-    calls.push("隐藏");
-  };
-  presentToast(el, "第一条");
-  vi.advanceTimersByTime(1000);
-  presentToast(el, "第二条");
-  vi.advanceTimersByTime(2399);
-  expect(el.textContent).toBe("第二条");
-  expect(el.classList.contains("hidden")).toBe(false);
-  expect(calls).toEqual(["显示", "隐藏", "显示"]);
-  vi.advanceTimersByTime(1);
-  expect(calls).toEqual(["显示", "隐藏", "显示", "隐藏"]);
-  expect(el.classList.contains("hidden")).toBe(true);
+it("使用 shadcn/ui Sonner 更新单条提示并避免重复堆叠", async () => {
+  const host = document.createElement("div");
+  host.id = "toast";
+  document.body.append(host);
+  const unmount = mountReactIsland(host, createElement(Toaster));
+  try {
+    showAppToast("第一条");
+    await vi.waitFor(() => expect(host.textContent).toBe("第一条"));
+    expect(host.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
+
+    showAppToast("第二条");
+    await vi.waitFor(() => expect(host.textContent).toBe("第二条"));
+    expect(host.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
+  } finally {
+    unmount();
+  }
 });
 
-it("不支持弹出层时仍按时显示和隐藏", () => {
-  vi.useFakeTimers();
-  const el = document.createElement("div");
-  Object.defineProperty(el, "showPopover", { value: undefined });
-  el.className = "hidden";
-  presentToast(el, "完成", 100);
-  expect(el.classList.contains("hidden")).toBe(false);
-  vi.advanceTimersByTime(100);
-  expect(el.classList.contains("hidden")).toBe(true);
+it("Toaster 主题随当前皮肤明暗色调自动同步", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  flushReactUpdate(() => {
+    settingsStore.setState((s) => ({ settings: { ...s.settings, skin: "porcelain" } }));
+  });
+  const unmount = mountReactIsland(host, createElement(Toaster));
+  try {
+    showAppToast("亮色提示");
+    await vi.waitFor(() =>
+      expect(host.querySelector("[data-sonner-toaster]")?.getAttribute("data-sonner-theme")).toBe(
+        "light",
+      ),
+    );
+
+    flushReactUpdate(() => {
+      settingsStore.setState((s) => ({ settings: { ...s.settings, skin: "midnight" } }));
+    });
+    await vi.waitFor(() =>
+      expect(host.querySelector("[data-sonner-toaster]")?.getAttribute("data-sonner-theme")).toBe(
+        "dark",
+      ),
+    );
+  } finally {
+    unmount();
+  }
 });
 
 it("通过系统浏览器打开项目地址", async () => {

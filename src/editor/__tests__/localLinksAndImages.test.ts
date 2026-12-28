@@ -619,9 +619,13 @@ describe("主控 handleOpenLink 本地文档与锚点", () => {
     delete win.__blueV1;
     await import("../../main");
     await vi.waitFor(() => expect(win.__blueV1).toBeTruthy());
+    const { unmountApp } = await import("../../components/mountApp");
+    const { unmountAppDialogs } = await import("../../components/mountAppDialogs");
     const app = win.__blueV1!;
     app.editor.editor.view.setProps({ handleScrollToSelection: () => true });
     const cleanup = () => {
+      unmountAppDialogs();
+      unmountApp();
       app.editor.destroy();
       delete win.__blueV1;
       cleanupListeners.reverse().forEach((fn) => fn());
@@ -706,7 +710,9 @@ describe("主控 handleOpenLink 本地文档与锚点", () => {
       expect(booted.openExternal).not.toHaveBeenCalled();
       // 不存在的文档给出温和提示
       await booted.app.handleOpenLink("./missing.md");
-      expect(document.getElementById("toast")!.textContent).toBe("找不到链接指向的文件");
+      await vi.waitFor(() =>
+        expect(document.getElementById("toast")!.textContent).toBe("找不到链接指向的文件"),
+      );
       expect(booted.openExternal).not.toHaveBeenCalled();
     } finally {
       booted.cleanup();
@@ -724,8 +730,10 @@ describe("主控 handleOpenLink 本地文档与锚点", () => {
     );
     try {
       await booted.app.handleOpenLink("./other.md");
-      expect(document.getElementById("toast")!.textContent).toBe(
-        "当前文档还没保存，无法打开相对路径链接",
+      await vi.waitFor(() =>
+        expect(document.getElementById("toast")!.textContent).toBe(
+          "当前文档还没保存，无法打开相对路径链接",
+        ),
       );
       expect(booted.readTextFile).not.toHaveBeenCalled();
       await booted.app.handleOpenLink("/Users/alice/Notes/abs.md");

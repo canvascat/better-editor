@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { cn } from "@/lib/utils";
+import { Toaster } from "@/components/ui/sonner";
 import { useViewStore } from "@/store/useStore";
 import { AppDialogs } from "./AppDialogs";
 import { EditorStage } from "./EditorStage";
@@ -56,7 +57,9 @@ export function App() {
         <StatusBar />
       </div>
       <DocLoadingBar />
-      <div id="toast" className="toast hidden" popover="manual" role="status" aria-live="polite" />
+      <div id="toast" className="contents">
+        <Toaster />
+      </div>
       <AppDialogs />
     </>
   );

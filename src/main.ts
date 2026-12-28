@@ -91,8 +91,8 @@ import { createImmersivePeek, type PeekTarget } from "./ui/immersivePeek";
 import { clearJumpFlash } from "./ui/jumpFlash";
 import { errorText, isLargeDocument } from "./ui/largeFile";
 import { initLaunchQueue } from "./ui/launchQueue";
+import { showAppToast } from "./components/ui/sonner";
 import { initNativeFileDrop } from "./ui/nativeFileDrop";
-import { presentToast } from "./ui/projectShare";
 import { initPublishDialog, invalidatePublish, openPublishDialog } from "./ui/publishDialog";
 import { createSessionSaver, normalizeSession, restoreSetting } from "./ui/session";
 import {
@@ -195,7 +195,7 @@ function queueSettingWrite(task: () => Promise<void>): void {
 }
 
 function showToast(msg: string): void {
-  presentToast($("toast"), msg);
+  showAppToast(msg);
 }
 
 const {
