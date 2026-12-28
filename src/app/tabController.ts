@@ -211,7 +211,7 @@ export function createTabController(deps: TabControllerDeps) {
 
   function commitHtml(): boolean {
     if (blueEd.commitPendingRawHtmlEdits()) return true;
-    deps.showToast("HTML 块已变化，请核对正文后重试");
+    deps.showToast("正在编辑的内容已变化，请核对正文后重试");
     return false;
   }
 
@@ -240,7 +240,7 @@ export function createTabController(deps: TabControllerDeps) {
     return getCurrentMarkdown();
   }
 
-  // 草稿和外部重载前的备份要包含正在输入的 HTML，不能提前关闭表单。
+  // 草稿和外部重载前的备份要包含尚未应用的正文内编辑，不能提前关闭输入框。
   function draftMarkdown(): string {
     if (deps.usesSource() || deps.getPendingSplit()?.side === 1 || !blueEd.hasPendingRawHtmlEdit())
       return getCurrentMarkdown();
@@ -265,6 +265,7 @@ export function createTabController(deps: TabControllerDeps) {
         if (input) copy.setNodeMarkup(pos, undefined, { ...node.attrs, raw: input.value });
       }
     });
+    blueEd.includeMathDraft(copy);
     return editorJsonToMarkdown(copy.doc.toJSON());
   }
 
