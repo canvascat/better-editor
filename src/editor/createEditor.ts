@@ -5,7 +5,7 @@ import { closeHistory, isHistoryTransaction, redoDepth, undoDepth } from "@tipta
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { isBulkEdit } from "./codeHighlight";
 import { ReplaceStep } from "@tiptap/pm/transform";
-import { EditorState, Plugin, PluginKey, Selection } from "@tiptap/pm/state";
+import { EditorState, Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import Link, { isAllowedUri as defaultLinkIsAllowedUri } from "@tiptap/extension-link";
@@ -72,6 +72,51 @@ const cellAlignment = {
     return align ? { style: `text-align: ${align}` } : {};
   },
 };
+
+function indentCode(view: EditorView, outdent: boolean): boolean {
+  const { selection, tr } = view.state;
+  const { $from, $to, empty, anchor, head } = selection;
+  if (
+    !(selection instanceof TextSelection) ||
+    $from.parent.type.name !== "codeBlock" ||
+    !$from.sameParent($to)
+  )
+    return false;
+  if (empty && !outdent) {
+    view.dispatch(tr.insertText("  ").scrollIntoView());
+    return true;
+  }
+  const text = $from.parent.textContent;
+  const start = $from.start();
+  const first = $from.parentOffset ? text.lastIndexOf("\n", $from.parentOffset - 1) + 1 : 0;
+  // 正好选到下一行的行首时，下一行不参与缩进。
+  const end = text.indexOf("\n", Math.max($from.parentOffset, $to.parentOffset - 1));
+  const last = end < 0 ? text.length : end;
+  const lines = text.slice(first, last).split("\n");
+  let offset = start + first;
+  let nextAnchor = anchor,
+    nextHead = head;
+  // 一次替换整段，避免长代码逐行修改时反复复制整块文本。
+  const updated = lines
+    .map((line) => {
+      const remove = outdent ? (line.match(/^(?: {1,2}|\t)/)?.[0].length ?? 0) : 0;
+      const shift = (pos: number) =>
+        pos <= offset ? 0 : outdent ? -Math.min(remove, pos - offset) : 2;
+      nextAnchor += shift(anchor);
+      nextHead += shift(head);
+      offset += line.length + 1;
+      return outdent ? line.slice(remove) : `  ${line}`;
+    })
+    .join("\n");
+  if (updated !== text.slice(first, last)) {
+    closeHistory(tr)
+      .setTime(0)
+      .insertText(updated, start + first, start + last);
+    tr.setSelection(TextSelection.create(tr.doc, nextAnchor, nextHead));
+    view.dispatch(tr.scrollIntoView());
+  }
+  return true;
+}
 
 const LOCAL_DOC_LINK_RE = DOC_LINK_EXT_RE;
 
@@ -637,16 +682,10 @@ export function createBlueEditor(opts: EditorHostOptions) {
             : editor.commands.redo();
         },
       },
-      handleKeyDown(_view, event) {
+      handleKeyDown(view, event) {
         // 输入法组词期间的按键已在 handleDOMEvents.keydown 中跳过整个 ProseMirror 按键派发。
         if (slashCtrl?.handleKeyDown(event)) return true;
-        // 代码块内按 Tab 插入两个空格，不再切走焦点
-        if (event.key === "Tab" && editor.isActive("codeBlock")) {
-          event.preventDefault();
-          editor.commands.insertContent("  ");
-          return true;
-        }
-        return false;
+        return event.key === "Tab" && view.editable && indentCode(view, event.shiftKey);
       },
       handleClick(_view, _pos, event) {
         const target = event.target as HTMLElement | null;
