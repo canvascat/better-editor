@@ -34,6 +34,7 @@ import {
   handleCopyPublishArticle,
   handleCopyQuoteCard,
   handleExportDocx,
+  handleExportEpub,
   handleExportHtml,
   handleExportMarkdown,
   handleExportPdf,
@@ -56,10 +57,52 @@ const PUB_PANE_CLASS = "pub-pane flex min-h-0 flex-1 flex-col gap-2.5 px-4 py-3.
 const PUBLISH_TABS: { id: PublishTab; label: string }[] = [
   { id: "wechat", label: "公众号 / 知乎 / 掘金" },
   { id: "card", label: "小红书 / 朋友圈金句卡片" },
-  { id: "export", label: "导出 Word / PDF / HTML" },
+  { id: "export", label: "文件导出" },
 ];
 
 // 独立于 Dialog 外壳挂载，确保 Radix Portal 子树渲染后再执行 useLayoutEffect 绑定原生 ref 与事件
+function EpubExportCard({ open }: { open: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const active = useRef<AbortController>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => {
+    if (!open) active.current?.abort();
+  }, [open]);
+  const start = () => {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    void handleExportEpub(controller.signal).finally(() => {
+      active.current = null;
+      setBusy(false);
+    });
+  };
+  return (
+    <Card className="flex flex-col justify-between">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
+          EPUB 电子书 (.epub)
+        </CardTitle>
+        <CardDescription>
+          按标题组织章节和目录，保留公式与脚注，并尽量嵌入图片和图表。远程图片需要联网且允许下载。
+        </CardDescription>
+      </CardHeader>
+      <CardFooter className="gap-2">
+        <Button onClick={start} disabled={busy}>
+          {busy ? "正在整理电子书…" : "导出 EPUB"}
+        </Button>
+        {busy && (
+          <Button variant="outline" onClick={() => active.current?.abort()}>
+            取消
+          </Button>
+        )}
+      </CardFooter>
+    </Card>
+  );
+}
+
 function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
   const [multiCard, setMultiCard] = useState(false);
   const platformRef = useRef<HTMLSelectElement | null>(null);
@@ -503,6 +546,7 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
               </Button>
             </CardFooter>
           </Card>
+          <EpubExportCard open={publish.open && publish.tab === "export"} />
         </div>
       </div>
     </>

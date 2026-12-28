@@ -589,6 +589,47 @@ export async function handleExportHtml(): Promise<void> {
   }
 }
 
+export async function handleExportEpub(signal: AbortSignal): Promise<void> {
+  if (blocked() || signal.aborted) return;
+  const doc = exportDocument();
+  const openSeq = dialogStore.getState().publish.openSeq;
+  const current = () => {
+    const publish = dialogStore.getState().publish;
+    return (
+      !signal.aborted &&
+      publish.open &&
+      publish.openSeq === openSeq &&
+      isSamePublishTab() &&
+      bridge.getActiveWorkspace()?.id === doc.workspaceId
+    );
+  };
+  if (!current()) return;
+  try {
+    const { exportEpubBytes } = await import("../services/epub");
+    if (!current()) return;
+    const { bytes, stats } = await exportEpubBytes(doc, { signal });
+    if (!current()) return;
+    const name = doc.title.replace(/\.(?:md|markdown|mdown|mdx)$/i, "") || "未命名";
+    const saved = await bridge.exportBinaryFile(name + ".epub", bytes, {
+      description: "EPUB 电子书",
+      mime: "application/epub+zip",
+      extensions: ["epub"],
+    });
+    if (!saved || !current()) return;
+    const notes = [
+      stats.missingImageCount && stats.missingImageCount + " 张图片使用占位",
+      stats.diagramFallbackCount && stats.diagramFallbackCount + " 张图表保留为代码",
+      stats.mathFallbackCount && stats.mathFallbackCount + " 个公式保留为源码",
+    ].filter(Boolean);
+    d().showToast(notes.length ? "EPUB 已导出，" + notes.join("、") : "EPUB 电子书已导出");
+  } catch (error) {
+    if (current())
+      d().showToast(
+        "EPUB 导出失败（" + (error instanceof Error ? error.message : String(error)) + "）",
+      );
+  }
+}
+
 export async function handleExportMarkdown(): Promise<void> {
   const tab = exportDocument();
   const defName = /\.[^.]+$/.test(tab.title) ? tab.title : `${tab.title}.md`;
