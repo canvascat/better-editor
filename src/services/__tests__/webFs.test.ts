@@ -236,6 +236,25 @@ describe("webFs 工作区文件系统核心", () => {
     expect(await historyRead(movedFile, snaps[0].ts)).toBe("快照正文");
   });
 
+  it("fileHandle.move 失败时回退到复制写入并删除原文件", async () => {
+    const file = await createFile("/MyNotes", "move-fail.md");
+    const init = await readTextFile(file);
+    await writeTextFile(file, "回退内容", "LF", {
+      saveMode: "manual",
+      expectedFingerprint: init.fingerprint,
+    });
+    const moveSpy = vi
+      .spyOn(MockFileHandle.prototype, "move")
+      .mockRejectedValueOnce(new Error("move not supported"));
+
+    const renamed = await renameItem(file, "moved.md");
+    expect(moveSpy).toHaveBeenCalledOnce();
+    expect(renamed).toBe("/MyNotes/moved.md");
+    expect((await readTextFile(renamed)).content).toBe("回退内容");
+    expect((await listDir("/MyNotes")).files.map((f) => f.name)).not.toContain("move-fail.md");
+    moveSpy.mockRestore();
+  });
+
   it("saveAsset 支持 per-doc 和 shared 并能读取 base64", async () => {
     const doc = await createFile("/MyNotes", "post.md");
     const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);

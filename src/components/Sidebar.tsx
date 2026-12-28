@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useRef } from "react";
 import { FilePlus2, FolderPlus, Pencil, Trash2 } from "lucide-react";
 import {
   ContextMenu,
@@ -12,12 +12,18 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { bridge } from "@/services/bridge";
-import { resetTreeContextMenuState, setTreeContextMenuState } from "@/store/dialogStore";
+import {
+  dialogStore,
+  resetTreeContextMenuState,
+  setTreeContextMenuState,
+} from "@/store/dialogStore";
 import { useDialogStore, useViewStore, useWorkspaceStore } from "@/store/useStore";
 import {
+  clearTreeContextTarget,
+  executeTreeContextMenuAction,
   notifyTreeInteractionEnd,
   prepareTreeContextMenu,
-  runTreeContextMenuAction,
+  type TreeContextMenuActionTarget,
 } from "@/ui/fileTree";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
@@ -78,6 +84,15 @@ function FileTreePane() {
   const workspaceReadOnly = useWorkspaceStore((s) => s.workspaceReadOnly);
   const treeMenu = useDialogStore((s) => s.treeMenu);
   const hasItem = Boolean(treeMenu.itemPath && treeMenu.itemKind);
+  const pendingActionRef = useRef<{
+    act: "new-file" | "new-dir" | "rename" | "delete";
+    target: TreeContextMenuActionTarget;
+  } | null>(null);
+
+  const queueMenuAction = (act: "new-file" | "new-dir" | "rename" | "delete") => {
+    const { targetDir, itemPath, itemKind } = dialogStore.getState().treeMenu;
+    pendingActionRef.current = { act, target: { targetDir, itemPath, itemKind } };
+  };
 
   return (
     <ContextMenu
@@ -85,6 +100,7 @@ function FileTreePane() {
         if (open) setTreeContextMenuState({ open: true });
         else {
           resetTreeContextMenuState();
+          clearTreeContextTarget();
           notifyTreeInteractionEnd();
         }
       }}
@@ -102,28 +118,29 @@ function FileTreePane() {
           <FileTreePaneContent />
         </section>
       </ContextMenuTrigger>
-      <ContextMenuContent id="tree-context-menu" aria-label="文件树操作">
-        <ContextMenuItem
-          data-tree-act="new-file"
-          onSelect={() => void runTreeContextMenuAction("new-file")}
-        >
+      <ContextMenuContent
+        id="tree-context-menu"
+        aria-label="文件树操作"
+        onCloseAutoFocus={(e) => {
+          const pending = pendingActionRef.current;
+          if (!pending) return;
+          pendingActionRef.current = null;
+          e.preventDefault();
+          void executeTreeContextMenuAction(pending.act, pending.target);
+        }}
+      >
+        <ContextMenuItem data-tree-act="new-file" onSelect={() => queueMenuAction("new-file")}>
           <FilePlus2 aria-hidden="true" />
           <span>新建文档</span>
         </ContextMenuItem>
-        <ContextMenuItem
-          data-tree-act="new-dir"
-          onSelect={() => void runTreeContextMenuAction("new-dir")}
-        >
+        <ContextMenuItem data-tree-act="new-dir" onSelect={() => queueMenuAction("new-dir")}>
           <FolderPlus aria-hidden="true" />
           <span>新建文件夹</span>
         </ContextMenuItem>
         {hasItem && (
           <>
             <ContextMenuSeparator />
-            <ContextMenuItem
-              data-tree-act="rename"
-              onSelect={() => void runTreeContextMenuAction("rename")}
-            >
+            <ContextMenuItem data-tree-act="rename" onSelect={() => queueMenuAction("rename")}>
               <Pencil aria-hidden="true" />
               <span>重命名</span>
               <ContextMenuShortcut>F2</ContextMenuShortcut>
@@ -132,7 +149,7 @@ function FileTreePane() {
             <ContextMenuItem
               variant="destructive"
               data-tree-act="delete"
-              onSelect={() => void runTreeContextMenuAction("delete")}
+              onSelect={() => queueMenuAction("delete")}
             >
               <Trash2 aria-hidden="true" />
               <span>删除</span>

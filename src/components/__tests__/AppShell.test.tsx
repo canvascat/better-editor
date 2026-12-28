@@ -11,7 +11,12 @@ import {
   tabsStore,
   workspaceStore,
 } from "@/store";
-import { closeTreeContextMenu, prepareTreeContextMenu } from "@/ui/fileTree";
+import {
+  closeTreeContextMenu,
+  type FileTreeDeps,
+  initFileTree,
+  prepareTreeContextMenu,
+} from "@/ui/fileTree";
 import { flushReactUpdate } from "@/ui/reactMount";
 import { validateCustomCss } from "@/ui/skinEngine";
 import { setAppShellHandlers } from "../appShellHandlers";
@@ -154,10 +159,38 @@ describe("App single-root shell", () => {
     expect(onExternalIgnore).toHaveBeenCalledOnce();
   });
 
-  it("opens shadcn ContextMenu on right-click and toggles item actions", () => {
+  it("opens shadcn ContextMenu on right-click and toggles item actions", async () => {
     mountApp();
     flushReactUpdate(() => {
       setWorkspaceRoot("/notes");
+    });
+
+    const renameSpy = vi.spyOn(bridge, "renameItem").mockResolvedValue("/notes/b.md");
+    vi.spyOn(bridge, "listDir").mockResolvedValue({
+      path: "/notes",
+      dirs: [],
+      files: [{ name: "b.md", path: "/notes/b.md" }],
+    });
+    initFileTree({
+      onSessionChange: vi.fn(),
+      pauseFileChanges: async () => () => {},
+      clearTabDraft: vi.fn(),
+      getTabs: () => [],
+      getActiveTab: () => null,
+      getActiveTabId: () => "",
+      activateTabFresh: vi.fn(),
+      createTab: vi.fn() as unknown as FileTreeDeps["createTab"],
+      renderTabBar: vi.fn(),
+      refreshExternalBanner: vi.fn(),
+      openFileByPath: vi.fn(),
+      pickFolder: vi.fn(),
+      toggleSidebar: vi.fn(),
+      switchSidebarPane: vi.fn(),
+      showToast: vi.fn(),
+      showConfirmDialog: vi.fn(async () => "cancel" as const),
+      retainWatch: vi.fn(),
+      releaseWatch: async () => {},
+      revealSearchHit: vi.fn(),
     });
 
     const paneFiles = document.getElementById("pane-files")!;
@@ -173,22 +206,51 @@ describe("App single-root shell", () => {
     closeTreeContextMenu();
     expect(document.getElementById("tree-context-menu")).toBeNull();
 
-    // 右键文件节点时显示重命名与删除
+    // 右键文件节点时高亮目标行并显示重命名与删除
     const fileItem = document.createElement("li");
     fileItem.dataset.path = "/notes/a.md";
     fileItem.dataset.kind = "file";
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "tree-name";
+    nameSpan.textContent = "a.md";
+    fileItem.appendChild(nameSpan);
     document.getElementById("file-tree")!.appendChild(fileItem);
     prepareTreeContextMenu("/notes", "/notes/a.md", "file");
+    expect(fileItem.classList.contains("ctx-target")).toBe(true);
     flushReactUpdate(() => {
       fileItem.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     });
     const itemMenu = document.getElementById("tree-context-menu");
     expect(itemMenu).not.toBeNull();
-    expect(itemMenu!.querySelector('[data-tree-act="rename"]')).not.toBeNull();
+    const renameBtn = itemMenu!.querySelector<HTMLElement>('[data-tree-act="rename"]')!;
+    expect(renameBtn).not.toBeNull();
     expect(itemMenu!.querySelector('[data-tree-act="delete"]')).not.toBeNull();
 
-    closeTreeContextMenu();
-    expect(document.getElementById("tree-context-menu")).toBeNull();
+    // 点击重命名后菜单关闭、清除高亮，原地输入框保持聚焦且回车可提交
+    flushReactUpdate(() => {
+      renameBtn.click();
+    });
+    await vi.waitFor(() => {
+      expect(document.getElementById("tree-context-menu")).toBeNull();
+      expect(fileItem.classList.contains("ctx-target")).toBe(false);
+      expect(fileItem.querySelector<HTMLInputElement>(".tree-inline-input")).not.toBeNull();
+    });
+    const renameInput = fileItem.querySelector<HTMLInputElement>(".tree-inline-input")!;
+    expect(document.activeElement).toBe(renameInput);
+    renameInput.value = "b.md";
+    renameInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await vi.waitFor(() => {
+      expect(renameSpy).toHaveBeenCalledWith("/notes/a.md", "b.md");
+    });
+
+    // 右键空白处应清除高亮
+    const renamedItem = document.querySelector<HTMLElement>(
+      '#file-tree li[data-path="/notes/b.md"]',
+    )!;
+    prepareTreeContextMenu("/notes", "/notes/b.md", "file");
+    expect(renamedItem.classList.contains("ctx-target")).toBe(true);
+    prepareTreeContextMenu("/notes", null, null);
+    expect(renamedItem.classList.contains("ctx-target")).toBe(false);
   });
 
   it("keeps #root full height on screen, resets it in print, and warns on hiding it", () => {

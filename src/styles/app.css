@@ -47,6 +47,7 @@ body {
 .math-source:focus-visible,
 .code-lang-search:focus-visible,
 .mdx-inline-popover-input:focus-visible,
+[role="menu"]:focus-visible,
 #cmd-input:focus-visible {
   box-shadow: none;
 }
@@ -309,6 +310,18 @@ html.boot-sidebar-hidden #sidebar-resizer {
 
 :is(.tree-list, .outline-list, .search-list) li:where(:not(.empty-tip, .current)):hover {
   background: var(--ui-hover);
+}
+
+.tree-list li.ctx-target:not(.current) {
+  background: var(--ui-hover);
+  color: var(--ui-heading);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent) 42%, var(--ui-border2));
+}
+
+.tree-list li.current.ctx-target {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ui-accent) 55%, var(--ui-sheet-edge)),
+    0 2px 4px var(--ui-hover);
 }
 
 .tree-list li .tw {

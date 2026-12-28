@@ -515,6 +515,8 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
   highlightCurrentInTree();
   const { selectedTreePath, selectedTreeKind } = workspaceStore.getState();
   if (selectedTreePath) setTreeSelection(selectedTreePath, selectedTreeKind);
+  const treeMenu = dialogStore.getState().treeMenu;
+  if (treeMenu.open) syncTreeContextTarget(treeMenu.itemPath);
 }
 
 async function appendTreeNodes(tree: TreeRefresh, dir: string, depth: number): Promise<void> {
@@ -621,11 +623,24 @@ export function highlightCurrentInTree(): void {
     });
 }
 
+function syncTreeContextTarget(itemPath: string | null): void {
+  const tree = document.getElementById("file-tree");
+  if (!tree) return;
+  tree.querySelectorAll<HTMLElement>("li[data-path]").forEach((li) => {
+    li.classList.toggle("ctx-target", Boolean(itemPath && isSamePath(li.dataset.path, itemPath)));
+  });
+}
+
+export function clearTreeContextTarget(): void {
+  syncTreeContextTarget(null);
+}
+
 export function prepareTreeContextMenu(
   targetDir: string,
   itemPath: string | null,
   itemKind: "file" | "dir" | null,
 ): void {
+  syncTreeContextTarget(itemPath);
   flushReactUpdate(() => {
     setTreeContextMenuState({ targetDir, itemPath, itemKind });
   });
@@ -633,6 +648,7 @@ export function prepareTreeContextMenu(
 
 export function closeTreeContextMenu(): void {
   const wasOpen = dialogStore.getState().treeMenu.open;
+  clearTreeContextTarget();
   flushReactUpdate(() => {
     resetTreeContextMenuState();
     if (wasOpen) {
@@ -651,21 +667,34 @@ export function openTreeContextMenu(
   prepareTreeContextMenu(targetDir, itemPath, itemKind);
 }
 
-export async function runTreeContextMenuAction(
+export interface TreeContextMenuActionTarget {
+  targetDir: string;
+  itemPath: string | null;
+  itemKind: "file" | "dir" | null;
+}
+
+export async function executeTreeContextMenuAction(
   act: "new-file" | "new-dir" | "rename" | "delete",
+  target: TreeContextMenuActionTarget,
 ): Promise<void> {
-  const { targetDir: rawDir, itemPath, itemKind } = dialogStore.getState().treeMenu;
-  const targetDir = rawDir || workspaceStore.getState().workspaceDir || "";
-  closeTreeContextMenu();
+  const targetDir = target.targetDir || workspaceStore.getState().workspaceDir || "";
   if (act === "new-file") {
     if (targetDir) await startInlineTreeCreate("file", targetDir);
   } else if (act === "new-dir") {
     if (targetDir) await startInlineTreeCreate("dir", targetDir);
   } else if (act === "rename") {
-    if (itemPath && itemKind) startInlineTreeRename(itemPath, itemKind);
+    if (target.itemPath && target.itemKind) startInlineTreeRename(target.itemPath, target.itemKind);
   } else if (act === "delete") {
-    if (itemPath && itemKind) await deleteTreeItem(itemPath, itemKind);
+    if (target.itemPath && target.itemKind) await deleteTreeItem(target.itemPath, target.itemKind);
   }
+}
+
+export async function runTreeContextMenuAction(
+  act: "new-file" | "new-dir" | "rename" | "delete",
+): Promise<void> {
+  const { targetDir, itemPath, itemKind } = dialogStore.getState().treeMenu;
+  closeTreeContextMenu();
+  await executeTreeContextMenuAction(act, { targetDir, itemPath, itemKind });
 }
 
 export async function startInlineTreeCreate(
@@ -808,7 +837,7 @@ export async function startInlineTreeCreate(
 
   input.addEventListener("keydown", (e) => {
     e.stopPropagation();
-    if (e.isComposing) return;
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter") {
       e.preventDefault();
       void commit();
@@ -960,7 +989,7 @@ export function startInlineTreeRename(itemPath: string, kind: "file" | "dir"): v
   input.addEventListener("click", (e) => e.stopPropagation());
   input.addEventListener("keydown", (e) => {
     e.stopPropagation();
-    if (e.isComposing) return;
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter") {
       e.preventDefault();
       void commit();

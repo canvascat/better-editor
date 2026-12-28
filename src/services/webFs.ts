@@ -997,14 +997,26 @@ export async function renameItem(from: string, newName: string): Promise<string>
   }
 
   if (!isDir && fileHandle) {
+    let moved = false;
     if (typeof fileHandle.move === "function") {
-      await fileHandle.move(cleanName);
-    } else {
+      try {
+        await fileHandle.move(cleanName);
+        moved = true;
+      } catch {
+        // 部分 Chromium 本地句柄不支持直接 move，回退到复制写入后删除原文件
+      }
+    }
+    if (!moved) {
       const srcFile = await fileHandle.getFile();
       const dstFile = await parent.getFileHandle(cleanName, { create: true });
-      const writable = await dstFile.createWritable();
-      await writable.write(await srcFile.arrayBuffer());
-      await writable.close();
+      try {
+        const writable = await dstFile.createWritable();
+        await writable.write(await srcFile.arrayBuffer());
+        await writable.close();
+      } catch (err) {
+        await parent.removeEntry(cleanName).catch(() => {});
+        throw err;
+      }
       await parent.removeEntry(oldName);
     }
   } else {
