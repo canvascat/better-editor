@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - dev
   pull_request:
   workflow_dispatch:
 
@@ -45,7 +46,7 @@ jobs:
   build-pages:
     name: 构建 Pages 产物
     needs: verify
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -77,7 +78,7 @@ jobs:
   deploy:
     name: 发布到 GitHub Pages
     needs: build-pages
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -92,3 +93,41 @@ jobs:
       - name: 发布到 GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  deploy-dev:
+    name: 发布 Dev 到 Cloudflare Workers
+    needs: verify
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: cloudflare-dev
+      cancel-in-progress: false
+    environment:
+      name: cloudflare-dev
+      url: https://better-editor-dev.canvascat.workers.dev
+    env:
+      CF_SEND_TELEMETRY: "false"
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Vite+ 并缓存依赖
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version: "24"
+          cache: true
+
+      - name: 构建 Dev 静态产物
+        env:
+          VITE_BASE: ./
+          VITE_APP_ENV: dev
+        run: vp run build
+
+      - name: 校验 Cloudflare 部署配置
+        run: vp exec cf deploy ./dist --dry-run
+
+      - name: 发布到 Cloudflare Workers
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: vp exec cf deploy ./dist --force

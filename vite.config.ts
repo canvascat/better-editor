@@ -16,6 +16,9 @@ const APP_REPO_URL = repository.url
   .replace(/\.git$/i, "")
   .replace(/\/+$/, "");
 
+const IS_DEV_DEPLOY = process.env.VITE_APP_ENV === "dev";
+const MANIFEST_APP_NAME = IS_DEV_DEPLOY ? `${APP_NAME} (Dev)` : APP_NAME;
+
 function resolveBase(): string {
   const raw = (process.env.VITE_BASE || process.env.BASE_PATH || "./").trim();
   if (!raw || raw === "." || raw === "./") return "./";
@@ -29,7 +32,22 @@ function injectAppName(): Plugin {
   return {
     name: "inject-app-name",
     transformIndexHtml: (html: string) =>
-      html.replaceAll("%APP_NAME%", APP_NAME).replaceAll("%APP_ID%", APP_ID),
+      html.replaceAll("%APP_NAME%", MANIFEST_APP_NAME).replaceAll("%APP_ID%", APP_ID),
+  };
+}
+
+function emitDevHeaders(): Plugin {
+  return {
+    name: "emit-dev-headers",
+    apply: "build",
+    generateBundle() {
+      if (!IS_DEV_DEPLOY) return;
+      this.emitFile({
+        type: "asset",
+        fileName: "_headers",
+        source: "/*\n  X-Robots-Tag: noindex\n",
+      });
+    },
   };
 }
 
@@ -76,12 +94,13 @@ export default defineConfig({
     tailwindcss(),
     katexWoff2Only(),
     injectAppName(),
+    emitDevHeaders(),
     VitePWA({
       disable: Boolean(process.env.VITEST),
       injectRegister: null,
       manifest: {
-        name: APP_NAME,
-        short_name: APP_NAME,
+        name: MANIFEST_APP_NAME,
+        short_name: MANIFEST_APP_NAME,
         description: "极轻极快的本地 Markdown 写作与发布台",
         id: "./",
         start_url: "./",
