@@ -67,44 +67,36 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
       />
       <div
         id="math-popover"
-        className="math-popover fixed z-[90] flex max-h-[calc(100dvh-58px)] w-[min(480px,calc(100vw-24px))] flex-col gap-2 overflow-y-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border2)] bg-[var(--ui-float)] px-3 py-[11px] [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)] [box-shadow:var(--ui-inner-highlight),var(--ui-shadow-md)] hidden"
+        className="math-popover hidden"
         role="dialog"
-        aria-label="编辑数学公式"
+        aria-labelledby="math-pop-title"
       >
-        <div className="math-pop-head flex items-center justify-between gap-2">
-          <span id="math-pop-title" className="text-[12.5px] font-semibold text-[var(--ui-text)]">
-            LaTeX 公式
-          </span>
-          <span id="math-pop-hint" className="text-[11px] text-[var(--ui-muted)]">
-            Enter 应用 · Esc 取消
-          </span>
-        </div>
+        <span id="math-pop-title" className="sr-only">
+          LaTeX 公式
+        </span>
         <Textarea
           id="math-input"
-          rows={3}
+          rows={4}
           spellCheck={false}
           placeholder="输入 LaTeX 公式，例如 E = mc^2"
           aria-label="LaTeX 公式源码"
-          className="min-h-[68px] font-mono text-xs"
+          aria-describedby="math-pop-hint"
+          className="math-pop-input"
         />
         <div
           id="math-snippets"
-          className="math-snippets flex flex-wrap gap-1.5"
+          className="math-snippets"
           role="toolbar"
           aria-label="公式快捷输入"
         />
-        <div
-          id="math-preview"
-          className="math-preview flex max-h-[150px] min-h-[46px] items-center justify-center overflow-auto rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-code-bg)] px-3 py-2 text-[var(--ui-text)]"
-          aria-live="polite"
-        />
-        <div className="math-pop-foot flex items-center justify-between gap-1.5">
-          <Button id="math-edit-in-text" variant="outline" size="sm">
-            在文中编辑
-          </Button>
-          <div className="flex gap-1.5">
-            <Button id="math-cancel" variant="outline" size="sm">
-              取消
+        <div id="math-preview" className="math-preview" aria-live="polite" />
+        <div className="math-pop-foot">
+          <span id="math-pop-hint" className="math-pop-hint">
+            Enter 应用 · 空格展开 \命令 · Esc 取消
+          </span>
+          <div className="math-pop-actions">
+            <Button id="math-edit-in-text" variant="outline" size="sm">
+              在文中编辑
             </Button>
             <Button id="math-save" size="sm">
               应用
