@@ -101,7 +101,10 @@ async function boot(
   vi.spyOn(bridge, "draftClear").mockResolvedValue(undefined);
   vi.spyOn(bridge, "themesList").mockResolvedValue([]);
   const win = window as unknown as {
-    __blueV1?: { editor: ReturnType<typeof createBlueEditor> };
+    __blueV1?: {
+      editor: ReturnType<typeof createBlueEditor>;
+      bus: import("../../core/eventBus").AppEventBus;
+    };
   };
   delete win.__blueV1;
   await import("../../main");
@@ -119,7 +122,7 @@ async function boot(
     dialogStore.reset();
     editor.destroy();
   });
-  return { editor };
+  return { editor, bus: win.__blueV1!.bus };
 }
 
 describe("大纲停靠状态推算（resolveOutlineDock）", () => {
@@ -225,4 +228,21 @@ describe("右侧大纲停靠与 ResizeObserver 宏任务刷新", () => {
     expect($("outline-list").parentElement?.id).toBe("pane-outline");
     expect($("tab-outline").classList.contains("hidden")).toBe(false);
   });
+});
+
+it("显示当前文档标题数量，并在离开文档时清除两侧计数", async () => {
+  const { editor, bus } = await boot({ sidebar: true, sidebarPane: "outline" });
+  const { appendTabRecord, setActiveTabId } = await import("../../store");
+  const { tab } = appendTabRecord({ title: "测试.md" });
+  setActiveTabId(tab.id);
+  editor.setMarkdown("# 第一章\n\n## 第二节");
+  bus.emit("tab:shown", { tab });
+  const counts = () =>
+    [...document.querySelectorAll("[data-outline-count]")].map((element) => element.textContent);
+  expect(counts()).toEqual(["2 个标题", "2 个标题"]);
+  expect($("outline-list").textContent).toContain("第二节");
+  setActiveTabId("");
+  bus.emit("view:cleared");
+  expect(counts()).toEqual(["", ""]);
+  expect($("outline-list").childElementCount).toBe(0);
 });
