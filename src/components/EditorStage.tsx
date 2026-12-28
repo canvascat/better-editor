@@ -67,7 +67,7 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
       />
       <div
         id="math-popover"
-        className="math-popover hidden"
+        className="math-popover group/math fixed z-[90] flex max-h-[calc(100dvh-58px)] w-[min(572px,calc(100vw-24px))] flex-col gap-2.5 overflow-y-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border2)] bg-[var(--ui-float)] p-3 [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)] [box-shadow:var(--ui-inner-highlight),var(--ui-shadow-md)] hidden"
         role="dialog"
         aria-labelledby="math-pop-title"
       >
@@ -76,25 +76,29 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
         </span>
         <Textarea
           id="math-input"
-          rows={4}
+          rows={5}
           spellCheck={false}
           placeholder="输入 LaTeX 公式，例如 E = mc^2"
           aria-label="LaTeX 公式源码"
           aria-describedby="math-pop-hint"
-          className="math-pop-input"
+          className="min-h-[54px] max-h-[240px] resize-y border-[var(--ui-border2)] bg-[var(--ui-input-bg)] px-2.5 py-2 font-mono text-[13px] leading-[1.55] text-[var(--ui-text)] caret-[var(--ui-accent)] group-data-[display=block]/math:min-h-[116px]"
         />
         <div
           id="math-snippets"
-          className="math-snippets"
+          className="grid grid-cols-[repeat(15,minmax(0,1fr))] gap-1 max-[520px]:grid-cols-9"
           role="toolbar"
           aria-label="公式快捷输入"
         />
-        <div id="math-preview" className="math-preview" aria-live="polite" />
-        <div className="math-pop-foot">
-          <span id="math-pop-hint" className="math-pop-hint">
+        <div
+          id="math-preview"
+          className="flex min-h-[54px] max-h-[170px] items-center-safe justify-center-safe overflow-auto rounded-[var(--ui-radius-sm)] border border-dashed border-[var(--ui-border2)] bg-[color-mix(in_srgb,var(--ui-code-bg)_45%,var(--ui-sheet))] px-3.5 py-2.5 text-[var(--ui-text)] [&>*]:m-auto"
+          aria-live="polite"
+        />
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <span id="math-pop-hint" className="text-[11.5px] leading-[1.4] text-[var(--ui-muted)]">
             Enter 应用 · 空格展开 \命令 · Esc 取消
           </span>
-          <div className="math-pop-actions">
+          <div className="ml-auto flex items-center gap-1.5">
             <Button id="math-edit-in-text" variant="outline" size="sm">
               在文中编辑
             </Button>

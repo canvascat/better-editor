@@ -55,12 +55,21 @@ console.log(greet('${APP_NAME}'));
 | 公众号与社区发布 | 一稿多发 + 金句卡片 | 手机视图预览，外链自动转脚注 |
 | 交付与归档 | 导出 Word / HTML / PDF | 免装 Office，完整保留公式与图表 |
 
-## 数学公式（点击公式原地编辑）
+## 数学公式（单击弹层快捷输入，双击直接在文中编辑）
 
-质能方程：$E = mc^2$
+行内质能方程：$E = mc^2$，高斯积分：
 
 $$
 \\int_{-\\infty}^{+\\infty} e^{-x^2} dx = \\sqrt{\\pi}
+$$
+
+多行对齐块公式（麦克斯韦方程组）：
+
+$$
+\\begin{aligned}
+\\nabla \\cdot \\vec{E} &= \\frac{\\rho}{\\varepsilon_0} \\\\
+\\nabla \\times \\vec{B} &= \\mu_0 \\vec{J} + \\mu_0 \\varepsilon_0 \\frac{\\partial \\vec{E}}{\\partial t}
+\\end{aligned}
 $$
 
 ---

@@ -23,7 +23,7 @@ const TEMPLATE_SNIPPET_IDS = new Set(["fraction", "sqrt", "superscript", "subscr
 function render(el: HTMLElement, latex: string, displayMode: boolean, editing = false) {
   if (editing && !latex.trim()) {
     const hint = document.createElement("span");
-    hint.className = "math-preview-hint";
+    hint.className = "math-preview-hint text-xs text-[var(--ui-muted)]";
     hint.textContent = "输入公式实时预览（留空应用将移除）";
     el.replaceChildren(hint);
     return;
@@ -37,7 +37,7 @@ function render(el: HTMLElement, latex: string, displayMode: boolean, editing = 
   } catch {
     if (editing) {
       const err = document.createElement("span");
-      err.className = "math-preview-error";
+      err.className = "math-preview-error text-xs text-[var(--diff-del,#c93b3b)]";
       err.textContent = "公式语法有误，请检查括号或命令";
       el.replaceChildren(err);
     } else {
@@ -291,8 +291,11 @@ function openMathPopover(session: PopoverSession, latex: string) {
   for (const snippet of MATH_SNIPPETS) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "math-snippet-btn";
-    if (TEMPLATE_SNIPPET_IDS.has(snippet.id)) button.dataset.kind = "template";
+    const isTemplate = TEMPLATE_SNIPPET_IDS.has(snippet.id);
+    button.className =
+      "math-snippet-btn inline-flex h-7 w-full min-w-0 cursor-pointer items-center justify-center rounded-[var(--ui-radius-sm)] border border-transparent bg-[var(--ui-hover)] px-1 leading-none text-[var(--ui-text)] transition-colors hover:border-[color-mix(in_srgb,var(--ui-accent)_28%,transparent)] hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent)]" +
+      (isTemplate ? " font-sans text-[12.5px]" : " [font-family:var(--font-math)] text-[13.5px]");
+    if (isTemplate) button.dataset.kind = "template";
     button.title = `${snippet.ariaLabel}：${snippet.template.replaceAll("\u0000", "")}`;
     button.setAttribute("aria-label", snippet.ariaLabel);
     button.textContent = snippet.label;
@@ -393,14 +396,18 @@ export function mathNodeView(display: boolean, onEditChange?: () => void): NodeV
           : "$";
       const closeText = openText === "\\[" ? "\\]" : openText === "\\(" ? "\\)" : openText;
       const openEl = document.createElement("span");
-      openEl.className = "math-delim";
+      openEl.className = "math-delim shrink-0 select-none text-[var(--ui-muted)]";
       openEl.textContent = openText;
       const closeEl = document.createElement("span");
-      closeEl.className = "math-delim";
+      closeEl.className = "math-delim shrink-0 select-none text-[var(--ui-muted)]";
       closeEl.textContent = closeText;
-      source.className = "math-node-source";
+      source.className = display
+        ? "math-node-source flex flex-col items-stretch gap-0.5 px-[18px] py-3 text-left font-mono text-[calc(var(--editor-font-size,15.5px)*0.87)] leading-[1.65] text-[var(--ui-muted)]"
+        : "math-node-source inline-flex max-w-full items-baseline gap-0 rounded-[var(--ui-radius-xs)] border border-[color-mix(in_srgb,var(--ui-accent)_32%,var(--ui-border))] bg-[var(--ui-code-bg)] px-[7px] py-px font-mono text-[0.9em] leading-[1.5] text-[var(--ui-muted)] focus-within:border-[color-mix(in_srgb,var(--ui-accent)_60%,var(--ui-border))]";
       source.append(openEl, field, closeEl);
-      field.className = "math-source";
+      field.className = display
+        ? "math-source m-0 block min-h-[1.65em] max-h-[22em] w-full min-w-0 max-w-full resize-none border-0 bg-transparent p-0 font-[inherit] text-[var(--ui-text)] caret-[var(--ui-accent)] shadow-none outline-none [field-sizing:content]"
+        : "math-source m-0 min-w-[2ch] max-w-[min(38ch,46vw)] resize-none overflow-x-auto overflow-y-hidden whitespace-pre border-0 bg-transparent py-0 pr-[3px] pl-px align-baseline font-[inherit] text-[var(--ui-text)] caret-[var(--ui-accent)] shadow-none outline-none [field-sizing:content]";
       field.spellcheck = false;
       field.setAttribute("aria-label", "正文公式源码");
       field.title = display ? "Enter 应用，Shift+Enter 换行，Esc 取消" : "Enter 应用，Esc 取消";
