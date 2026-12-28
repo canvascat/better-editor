@@ -70,12 +70,34 @@ function captureDocument(includeDom = false) {
     includeDom && !d().isSourceMode() ? (d().getEditorDom()?.cloneNode(true) as HTMLElement) : null;
   return {
     tabId: id,
+    workspaceId: bridge.getActiveWorkspace()?.id,
     title,
     filePath: path,
     markdown,
     editorDom,
     softLineBreaks: d().getSoftLineBreaks?.(),
     mdx: (d().isMdxEnabled?.() ?? true) && isMdxPath(path || title),
+  };
+}
+
+export function getMultiCardSnapshot() {
+  const snapshot = preview;
+  if (!snapshot) return null;
+  const { title, markdown, workspaceId } = snapshot;
+  const openSeq = dialogStore.getState().publish.openSeq;
+  return {
+    title,
+    markdown,
+    isCurrent: () => {
+      const state = dialogStore.getState().publish;
+      return (
+        state.open &&
+        state.openSeq === openSeq &&
+        isSamePublishTab() &&
+        workspaceId === bridge.getActiveWorkspace()?.id
+      );
+    },
+    showToast: d().showToast,
   };
 }
 

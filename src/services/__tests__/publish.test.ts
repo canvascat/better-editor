@@ -346,6 +346,7 @@ describe("renderQuoteCard", () => {
     const ctx = new Proxy(
       {
         font: "",
+        createLinearGradient: () => ({ addColorStop: vi.fn() }),
         measureText(text: string) {
           return { width: text.length * Number(this.font.match(/(\d+)px/)![1]) };
         },

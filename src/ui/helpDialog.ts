@@ -253,7 +253,7 @@ const HELP_GROUPS: Record<HelpGroup, HelpCard[]> = {
     {
       icon: "card",
       name: "金句分享卡片",
-      desc: "选中一段金句一键生成 2× 高清分享图，6 套精品皮肤风格适配小红书 / 朋友圈。",
+      desc: "选中文字可生成单张金句卡。也可把整篇文档分页，添加封面和署名，逐页保存或一次下载 ZIP。",
       try: () => {
         closeHelpDialog();
         d().openPublishDialog("card");

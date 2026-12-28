@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Copy,
   Download,
@@ -49,6 +49,8 @@ import {
 import { attachOverlayScrollbar } from "@/ui/overlayScrollbar";
 import { flushReactUpdate } from "@/ui/reactMount";
 
+const MultiCardStudio = lazy(() => import("./MultiCardStudio"));
+
 const PUB_PANE_CLASS = "pub-pane flex min-h-0 flex-1 flex-col gap-2.5 px-4 py-3.5";
 
 const PUBLISH_TABS: { id: PublishTab; label: string }[] = [
@@ -59,6 +61,7 @@ const PUBLISH_TABS: { id: PublishTab; label: string }[] = [
 
 // 独立于 Dialog 外壳挂载，确保 Radix Portal 子树渲染后再执行 useLayoutEffect 绑定原生 ref 与事件
 function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
+  const [multiCard, setMultiCard] = useState(false);
   const platformRef = useRef<HTMLSelectElement | null>(null);
   const themeRef = useRef<HTMLSelectElement | null>(null);
   const btnCnFixRef = useRef<HTMLButtonElement | null>(null);
@@ -290,7 +293,26 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
       </div>
 
       <div id="pub-pane-card" className={cn(PUB_PANE_CLASS, publish.tab !== "card" && "hidden")}>
-        <div className="card-studio grid min-h-0 flex-1 grid-cols-[1fr_296px] gap-4">
+        <ToggleGroup className="self-start" aria-label="卡片类型">
+          <ToggleGroupItem active={!multiCard} onClick={() => setMultiCard(false)}>
+            单张金句
+          </ToggleGroupItem>
+          <ToggleGroupItem active={multiCard} onClick={() => setMultiCard(true)}>
+            多页图文
+          </ToggleGroupItem>
+        </ToggleGroup>
+        {multiCard && publish.open && publish.tab === "card" && (
+          <Suspense fallback={<p role="status">正在准备图文卡片…</p>}>
+            <MultiCardStudio key={publish.openSeq} initialSkin={publish.cardSkin} />
+          </Suspense>
+        )}
+        <div
+          hidden={multiCard}
+          className={cn(
+            "card-studio grid min-h-0 flex-1 grid-cols-[1fr_296px] gap-4",
+            multiCard && "!hidden",
+          )}
+        >
           <div className="card-controls flex flex-col gap-2.5 overflow-y-auto pr-0.5">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="card-text" className="text-muted-foreground">

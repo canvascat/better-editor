@@ -1,3 +1,4 @@
+import { drawQuoteMotif } from "./cardMotif";
 // 王牌「一稿多发」直出引擎：公众号/知乎/掘金全内联复制 + 2x 金句分享卡片 + 免 Pandoc Word(.docx) + 单文件 HTML
 
 import { APP_NAME } from "../appInfo";
@@ -755,7 +756,7 @@ interface CardPalette {
   paperDots?: boolean;
 }
 
-const CARD_PALETTES: Record<SkinId, CardPalette> = {
+export const CARD_PALETTES: Record<SkinId, CardPalette> = {
   porcelain: {
     bg: "#E1EEF2",
     cardBg: "#FCFEFF",
@@ -862,7 +863,7 @@ function traceRoundedRect(
 
 const NO_LINE_START = new Set("，。、！？；：）》】”’,.!?;:)");
 
-function ellipsize(ctx: CanvasRenderingContext2D, text: string, width: number): string {
+export function ellipsize(ctx: CanvasRenderingContext2D, text: string, width: number): string {
   let out = "";
   for (const char of text) {
     if (ctx.measureText(out + char + "…").width > width) break;
@@ -871,7 +872,7 @@ function ellipsize(ctx: CanvasRenderingContext2D, text: string, width: number): 
   return out + "…";
 }
 
-function wrapCanvasLines(
+export function wrapCanvasLines(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
@@ -977,6 +978,14 @@ export function renderQuoteCard(
   ctx.strokeStyle = pal.border;
   ctx.lineWidth = pal.borderWidth;
   ctx.stroke();
+
+  ctx.save();
+  ctx.clip();
+  const motifScale = cw / 360;
+  ctx.translate(cx, cy + ch - 300 * motifScale);
+  ctx.scale(motifScale, motifScale);
+  drawQuoteMotif(ctx, resolvedSkin, 300 - 82 / motifScale);
+  ctx.restore();
 
   // 顶部引线标尺与引号
   ctx.fillStyle = pal.accent;
