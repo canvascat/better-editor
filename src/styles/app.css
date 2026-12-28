@@ -20,6 +20,12 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+:where(:root) {
+  --font-math:
+    "STIX Two Math", "Cambria Math", "Apple Symbols", "Segoe UI Symbol", "Noto Sans Math",
+    var(--font-ui), serif;
+}
+
 body {
   font-size: 14px;
 }
@@ -1499,69 +1505,24 @@ body.is-resizing-col {
   pointer-events: none;
 }
 
-.math-delim {
-  color: var(--ui-muted);
-  user-select: none;
-  flex-shrink: 0;
-}
-
 .math-block.is-editing {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   padding: 0;
-  border: 0;
-  background: transparent;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-code-bg);
+  overflow: hidden;
   cursor: default;
-  overflow: visible;
   text-align: left;
 }
 
-.math-block.is-editing > .math-node-source {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-code-bg);
-  border: 1px solid color-mix(in srgb, var(--ui-accent) 26%, var(--ui-border));
-  color: var(--ui-muted);
-  font-family: var(--font-mono);
-  font-size: calc(var(--editor-font-size, 15.5px) * 0.88);
-  line-height: 1.65;
-}
-
-.math-block.is-editing > .math-node-source:focus-within {
-  border-color: color-mix(in srgb, var(--ui-accent) 55%, var(--ui-border));
-}
-
-.math-block .math-source {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  field-sizing: content;
-  min-height: 1.65em;
-  max-height: 22em;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  outline: none;
-  box-shadow: none;
-  background: transparent;
-  color: var(--ui-text);
-  caret-color: var(--ui-accent);
-  font: inherit;
-  resize: none;
+.math-block.is-editing:focus-within {
+  border-color: var(--ui-border2);
 }
 
 .math-block.is-editing > .math-node-preview {
-  padding: 14px 16px;
-  border: 1px dashed var(--ui-border2);
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-sheet);
+  padding: 16px 14px;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-bg);
   overflow-x: auto;
   text-align: center;
 }
@@ -1580,45 +1541,6 @@ body.is-resizing-col {
   vertical-align: baseline;
 }
 
-.math-inline.is-editing > .math-node-source {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0;
-  max-width: 100%;
-  padding: 1px 7px;
-  border-radius: var(--ui-radius-xs);
-  background: var(--ui-code-bg);
-  border: 1px solid color-mix(in srgb, var(--ui-accent) 32%, var(--ui-border));
-  color: var(--ui-muted);
-  font-family: var(--font-mono);
-  font-size: 0.9em;
-  line-height: 1.5;
-}
-
-.math-inline.is-editing > .math-node-source:focus-within {
-  border-color: color-mix(in srgb, var(--ui-accent) 60%, var(--ui-border));
-}
-
-.math-inline .math-source {
-  min-width: 2ch;
-  max-width: min(38ch, 46vw);
-  field-sizing: content;
-  padding: 0 3px 0 1px;
-  margin: 0;
-  border: 0;
-  outline: none;
-  box-shadow: none;
-  background: transparent;
-  color: var(--ui-text);
-  caret-color: var(--ui-accent);
-  font: inherit;
-  white-space: pre;
-  overflow-x: auto;
-  overflow-y: hidden;
-  resize: none;
-  vertical-align: baseline;
-}
-
 .math-inline.is-editing > .math-node-preview {
   display: inline-flex;
   align-items: center;
@@ -1628,132 +1550,6 @@ body.is-resizing-col {
   border-radius: var(--ui-radius-xs);
   background: var(--ui-sheet);
   overflow-x: auto;
-}
-
-/* 公式快捷输入浮层 */
-.math-popover {
-  position: fixed;
-  z-index: 90;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: min(572px, calc(100vw - 24px));
-  max-height: calc(100dvh - 58px);
-  overflow-y: auto;
-  padding: 12px;
-  border: 1px solid var(--ui-border2);
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-float);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--ui-inner-highlight), var(--ui-shadow-md);
-}
-
-.math-pop-input {
-  min-height: 54px;
-  max-height: 240px;
-  padding: 8px 10px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.55;
-  resize: vertical;
-  background: var(--ui-input-bg);
-  border-color: var(--ui-border2);
-  color: var(--ui-text);
-  caret-color: var(--ui-accent);
-}
-
-.math-popover[data-display="block"] .math-pop-input {
-  min-height: 116px;
-}
-
-.math-snippets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.math-snippet-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 31px;
-  height: 28px;
-  padding: 0 5px;
-  border: 1px solid transparent;
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-hover);
-  color: var(--ui-text);
-  font-family:
-    "STIX Two Math", "Cambria Math", "Apple Symbols", "Segoe UI Symbol", "Noto Sans Math",
-    var(--font-ui), serif;
-  font-size: 13.5px;
-  line-height: 1;
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    color 120ms ease;
-}
-
-.math-snippet-btn[data-kind="template"] {
-  font-family: var(--font-ui);
-  font-size: 12.5px;
-}
-
-.math-snippet-btn:hover {
-  background: var(--ui-accent-soft);
-  color: var(--ui-accent);
-  border-color: color-mix(in srgb, var(--ui-accent) 28%, transparent);
-}
-
-.math-preview {
-  display: flex;
-  align-items: safe center;
-  justify-content: safe center;
-  min-height: 54px;
-  max-height: 170px;
-  padding: 10px 14px;
-  overflow: auto;
-  border: 1px dashed var(--ui-border2);
-  border-radius: var(--ui-radius-sm);
-  background: color-mix(in srgb, var(--ui-code-bg) 45%, var(--ui-sheet));
-  color: var(--ui-text);
-}
-
-.math-preview > * {
-  margin: auto;
-}
-
-.math-preview-hint {
-  color: var(--ui-muted);
-  font-size: 12px;
-}
-
-.math-preview-error {
-  color: var(--diff-del, #c93b3b);
-  font-size: 12px;
-}
-
-.math-pop-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.math-pop-hint {
-  font-size: 11.5px;
-  color: var(--ui-muted);
-  line-height: 1.4;
-}
-
-.math-pop-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
 }
 
 .split-preview :is(.math-inline, .math-block) {

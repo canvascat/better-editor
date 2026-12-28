@@ -48,6 +48,7 @@ const SYMBOL_SNIPPETS = [
   ["σ", "sigma"],
   ["φ", "phi"],
   ["ω", "omega"],
+  ["Δ", "Delta"],
   ["Ω", "Omega"],
 ] as const;
 
