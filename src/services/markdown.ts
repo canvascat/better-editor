@@ -186,6 +186,100 @@ function rawBlockMarker(raw: string): string {
   return `<div data-type="raw-html-block" data-raw-b64="${encodeRawHtml(raw)}"></div>`;
 }
 
+// 文件头只从文档第一行开始。带引号的键可以包含中文和冒号，裸键只接受常用的 ASCII 标识符。
+const metadataKey =
+  /^(?:[A-Za-z_][A-Za-z0-9_.-]*|"(?:[^"\\]|\\.)+"|'(?:[^']|'')+')[ \t]*:(?:[ \t]+|$)/;
+const blockScalar = /^[|>](?:[1-9][+-]?|[+-][1-9]?)?(?:[ \t]+#.*)?$/;
+function hasInlineFormatting(value: string): boolean {
+  if (!/[~*_[]/.test(value)) return false;
+  return (
+    mdHtmlParser
+      .parseInline(value, {})[0]
+      .children?.some((token) =>
+        ["s_open", "strong_open", "em_open", "link_open", "image"].includes(token.type),
+      ) ?? false
+  );
+}
+
+mdHtmlParser.block.ruler.before("hr", "frontmatter", (state, start, end, silent) => {
+  if (
+    start !== 0 ||
+    state.level !== 0 ||
+    state.bMarks[0] !== 0 ||
+    state.src.slice(0, state.eMarks[0]).trimEnd() !== "---"
+  )
+    return false;
+  let field: "none" | "empty" | "single" | "block" = "none";
+  let afterBlank = false;
+  for (let line = 1; line < end; line++) {
+    const value = state.src.slice(state.bMarks[line], state.eMarks[line]).trimEnd();
+    if (!value) {
+      if (field === "none") return false;
+      afterBlank = true;
+      continue;
+    }
+    const listItem = /^-(?:\s|$)/.test(value.trimStart());
+    const continuation = state.tShift[line] > 0 || listItem;
+    const isEnd = value === "---" || value === "...";
+    const isComment = value.trimStart().startsWith("#");
+    const isNextKey = !continuation && metadataKey.test(value);
+    // 普通字段隔空行后，允许接新的合法 YAML 键、注释、闭合符或缩进续行；列表仍只能跟在空键后。
+    if (
+      afterBlank &&
+      field !== "block" &&
+      !isEnd &&
+      !isComment &&
+      !isNextKey &&
+      (!continuation || (listItem && field !== "empty"))
+    )
+      return false;
+    afterBlank = false;
+    if (isEnd) {
+      if (field === "none") return false;
+      if (silent) return true;
+      const token = state.push("frontmatter", "", 0);
+      token.content = state.src.slice(0, state.eMarks[line]);
+      state.line = line + 1;
+      token.map = [start, state.line];
+      return true;
+    }
+    if (field !== "none" && continuation) {
+      field = "block";
+      continue;
+    }
+    if (value.trimStart().startsWith("#")) continue;
+    const key = metadataKey.exec(value);
+    if (!key) return false;
+    const scalar = value.slice(key[0].length);
+    if (
+      !/^(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')(?:\s+#.*)?$/.test(scalar) &&
+      hasInlineFormatting(scalar)
+    )
+      return false;
+    field =
+      !scalar || scalar.startsWith("#") ? "empty" : blockScalar.test(scalar) ? "block" : "single";
+  }
+  return false;
+});
+mdHtmlParser.renderer.rules.frontmatter = (tokens, i) => rawBlockMarker(tokens[i].content);
+
+// 两条分隔线紧夹着一行提示时，单独解析正文，避免末尾的 --- 把它变成 Setext 标题。
+mdHtmlParser.block.ruler.before("lheading", "separated_note", (state, start, end, silent) => {
+  if (
+    start !== 1 ||
+    start + 1 >= end ||
+    state.level ||
+    state.tokens[0]?.type !== "hr" ||
+    state.src.slice(0, state.eMarks[0]).trimEnd() !== "---" ||
+    state.src.slice(state.bMarks[start + 1], state.eMarks[start + 1]).trimEnd() !== "---"
+  )
+    return false;
+  const line = state.src.slice(state.bMarks[start], state.eMarks[start]);
+  if (!/[:：]/.test(line) && !hasInlineFormatting(line)) return false;
+  if (!silent) state.md.block.tokenize(state, start, start + 1);
+  return true;
+});
+
 function mdxBlockMarker(kind: MdxBlockKind, raw: string): string {
   return `<div data-type="mdx-block" data-kind="${escapeAttr(kind)}" data-raw-b64="${encodeRawHtml(raw)}"></div>`;
 }
@@ -302,12 +396,38 @@ mdHtmlParser.renderer.rules.html_inline = (tokens, idx) => {
   return mdHtmlParser.utils.escapeHtml(raw);
 };
 
+// 金额后的标点或叙述文字不属于公式。保留纯数字、带小数、阶乘和运算符的表达式。
+function startsWithPrice(latex: string, next: string): boolean {
+  const amount = /^\d+(?:,\d{3})*(?:\.\d+)?/.exec(latex);
+  if (!amount) return false;
+  const rest = latex.slice(amount[0].length);
+  // 币种缩写或英文括号说明（如 (incl. tax)）后接中文或标点常出现在价格叙述中；单凭英文字母不能判为价格，如 $2 xy$。
+  if (
+    /^\s*(?:[A-Za-z]{3}\s*)?(?:[\p{Script=Han}，。！？、；：（）【】《》「」“”‘’…～]|\(\s*\p{Script=Han})/u.test(
+      rest,
+    )
+  )
+    return true;
+  if (
+    /^\s*\([^()\r\n]*[A-Za-z]{2,}[^()\r\n]*\)\s*(?:[,;:.!?，。；：、]|\p{Script=Han})/u.test(rest)
+  )
+    return true;
+  // 区分价格后面的叙述和公式里的阶乘（如 共有$5!$种排列）、比例、数列等写法。
+  const punctuation = /^\s*[,;:.!?]\s*/.exec(rest);
+  if (!punctuation) return false;
+  const innerFollowing = rest.slice(punctuation[0].length);
+  if (innerFollowing) return /^[\p{L}\\({]/u.test(innerFollowing);
+  if (punctuation[0].trim() === "!") return false;
+  return /^[\p{L}\\({]/u.test(next);
+}
+
 // 由分词器识别公式。代码、HTML 块和链接目标由各自的规则直接读取。
 mdHtmlParser.inline.ruler.before("escape", "math_inline", (state, silent) => {
   const { src, pos, posMax } = state;
   if (!state.env.mathToNodes || (src[pos] !== "$" && !src.startsWith("\\(", pos))) return false;
   const close = src[pos] === "$" ? "$" : "\\)";
   const start = pos + close.length;
+  if (close === "$" && /\s/.test(src[start])) return false;
   let end = start;
   for (; end < posMax && !src.startsWith(close, end); end++) {
     if (src[end] === "\n" || (close === "\\)" && src.startsWith("\\(", end))) return false;
@@ -333,7 +453,11 @@ mdHtmlParser.inline.ruler.before("escape", "math_inline", (state, silent) => {
   }
   if (end + close.length > posMax || end === start) return false;
   const latex = src.slice(start, end);
-  if (close === "$" ? /^\s|\s$/.test(latex) : !latex.trim()) return false;
+  if (close === "$") {
+    // $10-$20 的第二个 $ 不能闭合公式，也不能抢走后面真正的公式起点。
+    const next = end + 1 < posMax ? src[end + 1] : "";
+    if (/\s/.test(src[end - 1]) || /[0-9]/.test(next) || startsWithPrice(latex, next)) return false;
+  } else if (!latex.trim()) return false;
   state.pos = end + close.length;
   if (!silent) {
     const token = state.push("math_inline", "span", 0);
@@ -603,7 +727,7 @@ function renderMarkdownCore(
     mdHtmlParser.block.parse(pre, mdHtmlParser, { mathToNodes }, blocks);
     const rows = pre.split("\n");
     for (const { type, map } of blocks) {
-      if (!map || (type !== "fence" && type !== "code_block")) continue;
+      if (!map || (type !== "fence" && type !== "code_block" && type !== "frontmatter")) continue;
       for (let row = map[0]; row < map[1]; row++) rows[row] = stashCode(rows[row]);
     }
     pre = rows.join("\n");
@@ -1054,6 +1178,7 @@ function serializeInline(
       const dollar = `$${latex}$`;
       // 用同一套分词规则检查转义和结束符，避免保存后只读回半个公式。
       const intact = (src: string) => {
+        if (src === dollar && /^[0-9]/.test(nodes[index + 1]?.text ?? "")) return false;
         const tokens = mdHtmlParser.parseInline(src, { mathToNodes: true })[0].children;
         return (
           tokens?.length === 1 && tokens[0].type === "math_inline" && tokens[0].content === src
@@ -1298,7 +1423,8 @@ function serializeBlocks(nodes?: JSONContent[], indent = "", blockLines?: BlockL
       }
       case "rawHtmlBlock": {
         // 原始 HTML 块原样回写，保证打开再保存不丢任何一个字符
-        parts.push(String(n.attrs?.raw ?? "").trimEnd());
+        const raw = String(n.attrs?.raw ?? "");
+        parts.push(raw.startsWith("---") ? raw : raw.trimEnd());
         break;
       }
       case "mdxBlock": {
@@ -1465,6 +1591,8 @@ export function renderRawHtmlPreview(
   softLineBreaks?: boolean,
 ): string {
   const raw = String(rawHtml || "");
+  // YAML 字段中的标签只是文字，预览时不加载其中的图片或链接。
+  if (raw.startsWith("---")) return `<pre>${mdHtmlParser.utils.escapeHtml(raw)}</pre>`;
   const trimmed = raw.trim();
   const details = trimmed.match(/^<details\b([^>]*)>([\s\S]*)<\/details>$/i);
   if (details) {
