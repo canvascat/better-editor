@@ -3,6 +3,7 @@
 import type { Editor } from "@tiptap/core";
 import { insertMdxComponent, MDX_COMPONENT_ITEMS, type MdxComponentId } from "./mdxInsert";
 import { inTableCell, insertMermaid } from "./mermaidInsert";
+import { inInlineCode } from "./clipboardContext";
 import { iconSvg, type IconName } from "../utils/icons";
 
 interface SlashItem {
@@ -225,7 +226,7 @@ export class SlashMenuController {
       return;
     }
     const $pos = selection.$from;
-    if ($pos.parent.type.name !== "paragraph") {
+    if ($pos.parent.type.name !== "paragraph" || inInlineCode(state)) {
       this.close();
       return;
     }
