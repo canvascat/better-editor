@@ -631,6 +631,11 @@ body.is-resizing-col {
   .split-preview .table-scroll {
     max-width: 100%;
     overflow-x: auto;
+    container-type: inline-size;
+  }
+  :is(.ProseMirror .tableWrapper, .split-preview .table-scroll) :is(th, td) {
+    min-width: clamp(72px, 16cqi, 84px);
+    overflow-wrap: anywhere;
   }
   .ProseMirror .math-inline,
   .split-preview .katex-display,
@@ -3621,9 +3626,9 @@ input[type="checkbox"]:focus-visible {
     color: var(--ui-muted);
   }
   /* 沉浸模式不滚动时隐藏滚动条滑块，保留轨道占位零抖动；滚动或悬停轨道时显现 */
-  .immersive-mode
-    :is(#wysiwyg-scroll, #source-editor, #split-source, #split-preview):not(.is-scrolling) {
-    scrollbar-color: transparent transparent;
+  .immersive-mode :is(#wysiwyg-scroll, #split-preview) > * {
+    --scrollbar-thumb: color-mix(in srgb, var(--ui-text) 62%, transparent);
+    --scrollbar-thumb-hover: color-mix(in srgb, var(--ui-text) 82%, transparent);
   }
   .immersive-mode
     :is(#wysiwyg-scroll, #source-editor, #split-source, #split-preview):not(
@@ -3723,13 +3728,6 @@ input[type="checkbox"]:focus-visible {
     display: block;
     width: max-content;
     white-space: pre;
-  }
-  #panes.wide-blocks .ProseMirror > .tableWrapper > table {
-    width: max-content;
-    min-width: 100% !important;
-  }
-  #panes.wide-blocks .ProseMirror > .tableWrapper :is(th, td) {
-    padding-inline: 12px;
   }
 
   /* 大纲目录独立于正文滚动层。 */

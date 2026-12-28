@@ -1129,34 +1129,64 @@ function serializeParagraph(nodes?: JSONContent[], blockStart = true): string {
   return body.replace(/  \n|\n/g, (br) => (br === "\n" ? inlineLf : "<br>"));
 }
 
+function serializeTableCell(cell: JSONContent): string {
+  return (cell.content ?? [])
+    .map((child, index, children) => {
+      if (child.type === "image") return imageMarkdown(child);
+      const previous = children[index - 1]?.type;
+      const separator = previous === "paragraph" || previous === "mathBlock" ? "<br>" : "";
+      // 表格里只能写一行。块公式也走行内公式的换行、注释和定界符处理。
+      const nodes =
+        child.type === "mathBlock"
+          ? [{ ...child, type: "mathInline" }]
+          : child.type === "mathInline"
+            ? [child]
+            : child.content;
+      return separator + serializeInline(nodes, "cell");
+    })
+    .join("")
+    .replace(/\r\n?|\n/g, "<br>")
+    .replace(/\|/g, "\\|")
+    .trim();
+}
+
 function serializeTable(node: JSONContent): string {
   const rows = node.content || [];
   if (!rows.length) return "";
-  const matrix = rows.map((row) =>
-    (row.content || []).map((cell) => {
-      const inner = (cell.content || [])
-        .map((child, index, children) => {
-          if (child.type === "image") return imageMarkdown(child);
-          const separator = index && children[index - 1].type === "paragraph" ? "<br>" : "";
-          return separator + serializeInline(child.content, "cell");
-        })
-        .join("")
-        .replace(/\r\n?|\n/g, "<br>")
-        .replace(/\|/g, "\\|")
-        .trim();
-      return inner;
-    }),
-  );
-  const colCount = Math.max(1, ...matrix.map((r) => r.length));
-  const padRow = (r: string[]) => {
-    const out = r.slice();
-    while (out.length < colCount) out.push("");
-    return `| ${out.join(" | ")} |`;
-  };
-  const header = padRow(matrix[0] || []);
-  const divider = `| ${Array(colCount).fill("---").join(" | ")} |`;
-  const body = matrix.slice(1).map(padRow);
-  return [header, divider, ...body].join("\n");
+  const matrix: string[][] = rows.map(() => []);
+  const dividers: string[] = [];
+  let colCount = 1;
+  rows.forEach((row, r) => {
+    let col = 0;
+    for (const cell of row.content ?? []) {
+      // 按 HTML 的列跨度上限处理异常输入，行跨度最多到表尾。
+      const width = Math.min(1000, Math.max(1, Math.trunc(Number(cell.attrs?.colspan)) || 1));
+      const height = Math.min(
+        rows.length - r,
+        Math.max(1, Math.trunc(Number(cell.attrs?.rowspan)) || 1),
+      );
+      // undefined 表示还没用过，空字符串表示已被合并单元格占用。找够连续的空位再放内容。
+      let free = 0;
+      while (free < width) free = matrix[r][col++] === undefined ? free + 1 : 0;
+      const start = col - width;
+      for (let y = r; y < r + height; y++) {
+        for (let x = start; x < col; x++) matrix[y][x] = "";
+      }
+      matrix[r][start] = serializeTableCell(cell);
+      const align = cell.attrs?.textAlign;
+      if (align === "center" || align === "right" || align === "left") {
+        dividers[start] ??= align === "center" ? ":---:" : align === "right" ? "---:" : ":---";
+      }
+      colCount = Math.max(colCount, col);
+    }
+  });
+  const padRow = (row: string[], fallback = "") =>
+    `| ${Array.from({ length: colCount }, (_, i) => row[i] ?? fallback).join(" | ")} |`;
+  return [
+    padRow(matrix[0]),
+    padRow(dividers, "---"),
+    ...matrix.slice(1).map((row) => padRow(row)),
+  ].join("\n");
 }
 
 function serializeBlocks(nodes?: JSONContent[], indent = "", blockLines?: BlockLine[]): string {
