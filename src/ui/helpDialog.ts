@@ -110,6 +110,11 @@ const HELP_GROUPS: Record<HelpGroup, HelpCard[]> = {
       desc: "鼠标点进表格任意单元格，上方浮现操作条，可增删行列、删表格，编辑就像表格软件一样顺手。",
     },
     {
+      icon: "code",
+      name: "粘贴 Markdown",
+      desc: "粘贴带有标题、列表等标记的 Markdown 时自动排版；用 Ctrl/⌘+Shift+V 保留纯文本。",
+    },
+    {
       icon: "image",
       name: "图片粘贴与缩放",
       desc: "直接 Ctrl+V 粘贴截图会自动压缩存进当前文件夹；点中图片拖动右下角手柄即可缩放宽度。",
