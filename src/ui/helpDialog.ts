@@ -263,7 +263,7 @@ const HELP_GROUPS: Record<HelpGroup, HelpCard[]> = {
     {
       icon: "file",
       name: "免依赖导出",
-      desc: "不用装 Pandoc / WPS / Word，直接导出 Word (.docx)、单文件 HTML、Markdown 副本，或通过系统打印保存 PDF。",
+      desc: "不用装 Pandoc / WPS / Word，直接导出 Word (.docx)、单文件 HTML、EPUB 电子书、Markdown 副本，或通过系统打印保存 PDF。",
       try: () => {
         closeHelpDialog();
         d().openPublishDialog("export");
