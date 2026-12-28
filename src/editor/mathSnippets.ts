@@ -84,13 +84,48 @@ export const MATH_SNIPPETS: readonly MathSnippet[] = [
   })),
 ];
 
+const EXPANDABLE_COMMANDS: Readonly<Record<string, string>> = {
+  dfrac: `\\dfrac{${MATH_PLACEHOLDER}}{${MATH_PLACEHOLDER}}`,
+  tfrac: `\\tfrac{${MATH_PLACEHOLDER}}{${MATH_PLACEHOLDER}}`,
+  binom: `\\binom{${MATH_PLACEHOLDER}}{${MATH_PLACEHOLDER}}`,
+  overset: `\\overset{${MATH_PLACEHOLDER}}{${MATH_PLACEHOLDER}}`,
+  underset: `\\underset{${MATH_PLACEHOLDER}}{${MATH_PLACEHOLDER}}`,
+  vec: `\\vec{${MATH_PLACEHOLDER}}`,
+  hat: `\\hat{${MATH_PLACEHOLDER}}`,
+  widehat: `\\widehat{${MATH_PLACEHOLDER}}`,
+  bar: `\\bar{${MATH_PLACEHOLDER}}`,
+  tilde: `\\tilde{${MATH_PLACEHOLDER}}`,
+  widetilde: `\\widetilde{${MATH_PLACEHOLDER}}`,
+  dot: `\\dot{${MATH_PLACEHOLDER}}`,
+  ddot: `\\ddot{${MATH_PLACEHOLDER}}`,
+  overline: `\\overline{${MATH_PLACEHOLDER}}`,
+  underline: `\\underline{${MATH_PLACEHOLDER}}`,
+  overbrace: `\\overbrace{${MATH_PLACEHOLDER}}`,
+  underbrace: `\\underbrace{${MATH_PLACEHOLDER}}`,
+  text: `\\text{${MATH_PLACEHOLDER}}`,
+  textbf: `\\textbf{${MATH_PLACEHOLDER}}`,
+  textit: `\\textit{${MATH_PLACEHOLDER}}`,
+  mathrm: `\\mathrm{${MATH_PLACEHOLDER}}`,
+  mathbf: `\\mathbf{${MATH_PLACEHOLDER}}`,
+  mathit: `\\mathit{${MATH_PLACEHOLDER}}`,
+  mathbb: `\\mathbb{${MATH_PLACEHOLDER}}`,
+  mathcal: `\\mathcal{${MATH_PLACEHOLDER}}`,
+  mathfrak: `\\mathfrak{${MATH_PLACEHOLDER}}`,
+  mathsf: `\\mathsf{${MATH_PLACEHOLDER}}`,
+  mathtt: `\\mathtt{${MATH_PLACEHOLDER}}`,
+  operatorname: `\\operatorname{${MATH_PLACEHOLDER}}`,
+  boxed: `\\boxed{${MATH_PLACEHOLDER}}`,
+  cancel: `\\cancel{${MATH_PLACEHOLDER}}`,
+  phantom: `\\phantom{${MATH_PLACEHOLDER}}`,
+};
+
 export interface MathSnippetEdit {
   value: string;
   selectionStart: number;
   selectionEnd: number;
 }
 
-/** 将快捷模板插入文本；有选中文字时填入第一个占位，光标移到下一个占位。 */
+/** 将快捷模板插入文本；有选中文字时填入第一个占位，双占位移到第二个占位，单占位移到闭合括号后。 */
 export function applyMathSnippet(
   value: string,
   selectionStart: number,
@@ -115,8 +150,10 @@ export function applyMathSnippet(
   }
   const next =
     parts.length > 1
-      ? selected && parts.length > 2
-        ? parts[0].length + selected.length + parts[1].length
+      ? selected
+        ? parts.length > 2
+          ? parts[0].length + selected.length + parts[1].length
+          : rendered.length
         : parts[0].length
       : rendered.length;
   return {
@@ -127,8 +164,19 @@ export function applyMathSnippet(
 }
 
 export function findMathSnippet(command: string): MathSnippet | undefined {
-  return MATH_SNIPPETS.find(
+  const existing = MATH_SNIPPETS.find(
     (snippet) =>
       snippet.template === `\\${command}` || snippet.template.startsWith(`\\${command}{`),
   );
+  if (existing) return existing;
+  const template = Object.hasOwn(EXPANDABLE_COMMANDS, command)
+    ? EXPANDABLE_COMMANDS[command]
+    : undefined;
+  if (!template) return undefined;
+  return {
+    id: command,
+    label: `\\${command}`,
+    ariaLabel: `插入 \\${command}`,
+    template,
+  };
 }

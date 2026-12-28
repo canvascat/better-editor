@@ -6,6 +6,7 @@ import { findTable, type FindNodeResult } from "@tiptap/pm/tables";
 import { isMac } from "../services/bridge";
 import { styleAsButton } from "../ui/domButton";
 import { iconSvg, type IconName } from "../utils/icons";
+import { mathEdits } from "./mathView";
 
 const BAR_ACTIVE_CLASS = "[&.active]:bg-accent [&.active]:text-accent-foreground";
 
@@ -579,6 +580,7 @@ export class BubbleToolbarController {
     if (
       empty ||
       !(state.selection instanceof TextSelection) ||
+      mathEdits.has(this.editor) ||
       this.editor.isActive("codeBlock") ||
       this.editor.isActive("table")
     ) {

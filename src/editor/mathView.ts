@@ -2,7 +2,6 @@ import type { Editor, NodeViewRenderer } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Transaction } from "@tiptap/pm/state";
 import katex from "katex";
-import { styleAsButton } from "../ui/domButton";
 import { applyMathSnippet, findMathSnippet, MATH_SNIPPETS, type MathSnippet } from "./mathSnippets";
 
 type MathEdit = {
@@ -19,9 +18,14 @@ export function cancelMathEdit(editor: Editor) {
   if (openPopover?.editor === editor) openPopover.close();
 }
 
+const TEMPLATE_SNIPPET_IDS = new Set(["fraction", "sqrt", "superscript", "subscript"]);
+
 function render(el: HTMLElement, latex: string, displayMode: boolean, editing = false) {
   if (editing && !latex.trim()) {
-    el.textContent = "输入公式后显示预览";
+    const hint = document.createElement("span");
+    hint.className = "math-preview-hint";
+    hint.textContent = "输入公式实时预览（留空应用将移除）";
+    el.replaceChildren(hint);
     return;
   }
   try {
@@ -31,7 +35,14 @@ function render(el: HTMLElement, latex: string, displayMode: boolean, editing = 
       strict: false,
     });
   } catch {
-    el.textContent = editing ? "暂无法预览，请检查公式" : latex;
+    if (editing) {
+      const err = document.createElement("span");
+      err.className = "math-preview-error";
+      err.textContent = "公式语法有误，请检查括号或命令";
+      el.replaceChildren(err);
+    } else {
+      el.textContent = latex;
+    }
   }
 }
 
@@ -49,7 +60,7 @@ function insert(
     snippet,
   );
   const text = result.value.slice(from, result.value.length - (input.value.length - to));
-  input.focus();
+  input.focus({ preventScroll: true });
   input.setSelectionRange(from, to);
   if (!document.execCommand?.("insertText", false, text)) {
     input.setRangeText(text, from, to, "end");
@@ -64,16 +75,39 @@ function handleKeys(
   apply: () => void,
   cancel: () => void,
   multi: boolean,
-) {
-  if (event.isComposing || event.keyCode === 229) {
+  isPopover = false,
+): boolean {
+  if (isPopover) {
+    const isSave =
+      (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s";
+    if (!isSave) event.stopPropagation();
+  } else {
     event.stopPropagation();
-    return;
+  }
+  if (event.isComposing || event.keyCode === 229) {
+    return false;
   }
   if (event.key === "Escape" || (event.key === "Enter" && (!event.shiftKey || !multi))) {
     event.preventDefault();
     event.stopPropagation();
     if (event.key === "Escape") cancel();
     else if (!event.shiftKey) apply();
+  } else if (
+    event.key === "Tab" &&
+    !event.shiftKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    input.selectionStart === input.selectionEnd
+  ) {
+    const pos = input.selectionStart;
+    if (input.value.slice(pos, pos + 2) === "}{") {
+      event.preventDefault();
+      input.setSelectionRange(pos + 2, pos + 2);
+    } else if (input.value[pos] === "}") {
+      event.preventDefault();
+      input.setSelectionRange(pos + 1, pos + 1);
+    }
   } else if (
     event.key === " " &&
     !event.ctrlKey &&
@@ -84,23 +118,80 @@ function handleKeys(
     const prefix = input.value.slice(0, input.selectionStart);
     const command = /(?<!\\)(?:\\\\)*\\([A-Za-z]+)$/.exec(prefix)?.[1];
     const snippet = command && findMathSnippet(command);
-    if (snippet && snippet.template !== `\\${command}`) {
+    if (snippet && snippet.template !== `\\${command}` && input.value[input.selectionEnd] !== "{") {
       event.preventDefault();
       insert(input, snippet, prefix.length - command.length - 1, true);
+      return true;
     }
   }
+  return false;
+}
+
+function bindMathKeys(
+  input: HTMLTextAreaElement,
+  apply: () => void,
+  cancel: () => void,
+  multi: boolean,
+  isPopover: boolean,
+  signal?: AbortSignal,
+) {
+  let suppressSpace = false;
+  const opts = signal ? { signal } : undefined;
+  input.addEventListener(
+    "keydown",
+    (event) => {
+      suppressSpace = false;
+      suppressSpace = handleKeys(input, event, apply, cancel, multi, isPopover);
+    },
+    opts,
+  );
+  input.addEventListener(
+    "keypress",
+    (event) => {
+      if (suppressSpace && event.key === " ") event.preventDefault();
+    },
+    opts,
+  );
+  input.addEventListener(
+    "beforeinput",
+    (event) => {
+      if (suppressSpace && event.inputType === "insertText" && event.data === " ") {
+        event.preventDefault();
+        suppressSpace = false;
+      }
+    },
+    opts,
+  );
+  input.addEventListener(
+    "keyup",
+    (event) => {
+      if (event.key === " ") suppressSpace = false;
+    },
+    opts,
+  );
 }
 
 interface PopoverSession {
   editor: Editor;
   anchor: HTMLElement;
   display: boolean;
-  apply(value: string): void;
+  initial: string;
+  onEditChange?: () => void;
+  write(tr: Transaction, value: string): boolean;
+  apply(value: string, restoreFocus: boolean): boolean;
   inText(value: string, start: number, end: number): void;
   cancel(focus: boolean): void;
 }
 
-let openPopover: { editor: Editor; anchor: HTMLElement; close(): void } | undefined;
+let openPopover:
+  | {
+      editor: Editor;
+      anchor: HTMLElement;
+      close(): void;
+      focus(): void;
+      draft(): { value: string; selectionStart: number; selectionEnd: number };
+    }
+  | undefined;
 
 function openMathPopover(session: PopoverSession, latex: string) {
   const box = document.getElementById("math-popover");
@@ -108,43 +199,100 @@ function openMathPopover(session: PopoverSession, latex: string) {
   const preview = document.getElementById("math-preview");
   const tools = document.getElementById("math-snippets");
   if (!box || !input || !preview || !tools) return;
-  openPopover?.close();
+  if (openPopover) openPopover.close();
+  else if (mathEdits.get(session.editor)?.commit() === false) return;
+
   const abort = new AbortController();
   const { signal } = abort;
+  let closed = false;
+  const edit: MathEdit = {
+    changed: () => input.value !== session.initial,
+    cancel: () => cancel(false),
+    write: (tr) => session.write(tr, input.value),
+    commit: () => apply(false),
+  };
   const close = () => {
+    if (closed) return;
+    closed = true;
     abort.abort();
+    if (mathEdits.get(session.editor) === edit) mathEdits.delete(session.editor);
     box.classList.add("hidden");
+    box.style.visibility = "";
     tools.replaceChildren();
     openPopover = undefined;
   };
-  openPopover = { editor: session.editor, anchor: session.anchor, close };
   const cancel = (focus: boolean) => {
+    if (closed) return;
+    const changed = edit.changed();
     close();
+    if (changed) session.onEditChange?.();
     session.cancel(focus);
   };
-  const apply = () => {
+  const apply = (restoreFocus: boolean) => {
+    if (closed) return false;
     const value = input.value;
     close();
-    session.apply(value);
+    return session.apply(value, restoreFocus);
+  };
+  openPopover = {
+    editor: session.editor,
+    anchor: session.anchor,
+    close,
+    focus: () => input.focus({ preventScroll: true }),
+    draft: () => ({
+      value: input.value,
+      selectionStart: input.selectionStart,
+      selectionEnd: input.selectionEnd,
+    }),
+  };
+  mathEdits.set(session.editor, edit);
+
+  const reposition = () => {
+    if (closed) return;
+    const { width, height } = box.getBoundingClientRect();
+    const rect = session.anchor.getBoundingClientRect();
+    const above = rect.top - height - 8;
+    const below = rect.bottom + 8;
+    const top = below + height > window.innerHeight - 12 && above >= 46 ? above : below;
+    box.style.top = `${Math.max(46, Math.min(top, window.innerHeight - height - 12))}px`;
+    box.style.left = `${Math.max(12, Math.min(rect.left + (rect.width - width) / 2, window.innerWidth - width - 12))}px`;
   };
   const update = () => render(preview, input.value, session.display, true);
+
+  box.dataset.display = session.display ? "block" : "inline";
+  input.rows = session.display ? 5 : 2;
+  document.getElementById("bubble-bar")?.classList.add("hidden");
   const title = document.getElementById("math-pop-title");
   if (title) title.textContent = session.display ? "块级 LaTeX 公式" : "行内 LaTeX 公式";
   const hint = document.getElementById("math-pop-hint");
   if (hint)
     hint.textContent = session.display
-      ? "Enter 应用 · 空格展开 · Shift+Enter 换行 · Esc 取消"
-      : "Enter 应用 · 空格展开 · Esc 取消";
+      ? "Enter 应用 · 空格展开 \\命令 · Shift+Enter 换行 · Esc 取消"
+      : "Enter 应用 · 空格展开 \\命令 · Esc 取消";
+
   input.value = latex;
-  input.addEventListener("input", update, { signal });
   input.addEventListener(
-    "keydown",
-    (event) => handleKeys(input, event, apply, () => cancel(true), session.display),
+    "input",
+    () => {
+      update();
+      reposition();
+      session.onEditChange?.();
+    },
     { signal },
+  );
+  bindMathKeys(
+    input,
+    () => apply(true),
+    () => cancel(true),
+    session.display,
+    true,
+    signal,
   );
   for (const snippet of MATH_SNIPPETS) {
     const button = document.createElement("button");
-    styleAsButton(button, { variant: "secondary", size: "sm", className: "h-7 min-w-7 px-1.5" });
+    button.type = "button";
+    button.className = "math-snippet-btn";
+    if (TEMPLATE_SNIPPET_IDS.has(snippet.id)) button.dataset.kind = "template";
     button.title = `${snippet.ariaLabel}：${snippet.template.replaceAll("\u0000", "")}`;
     button.setAttribute("aria-label", snippet.ariaLabel);
     button.textContent = snippet.label;
@@ -152,7 +300,7 @@ function openMathPopover(session: PopoverSession, latex: string) {
     button.addEventListener("click", () => insert(input, snippet), { signal });
     tools.append(button);
   }
-  box.querySelector("#math-save")?.addEventListener("click", apply, { signal });
+  box.querySelector("#math-save")?.addEventListener("click", () => apply(true), { signal });
   box.querySelector("#math-cancel")?.addEventListener("click", () => cancel(true), { signal });
   box.querySelector("#math-edit-in-text")?.addEventListener(
     "click",
@@ -181,19 +329,21 @@ function openMathPopover(session: PopoverSession, latex: string) {
         !box.contains(event.target) &&
         !session.anchor.contains(event.target)
       )
-        cancel(false);
+        apply(false);
     },
     { signal },
   );
+  window.addEventListener("resize", reposition, { signal });
+  document.getElementById("wysiwyg-scroll")?.addEventListener("scroll", reposition, {
+    passive: true,
+    signal,
+  });
+
   update();
+  box.style.visibility = "hidden";
   box.classList.remove("hidden");
-  const { width, height } = box.getBoundingClientRect();
-  const rect = session.anchor.getBoundingClientRect();
-  const above = rect.top - height - 8;
-  const below = rect.bottom + 8;
-  const top = below + height > window.innerHeight - 12 && above >= 46 ? above : below;
-  box.style.top = `${Math.max(46, Math.min(top, window.innerHeight - height - 12))}px`;
-  box.style.left = `${Math.max(12, Math.min(rect.left + (rect.width - width) / 2, window.innerWidth - width - 12))}px`;
+  reposition();
+  box.style.visibility = "";
   input.focus({ preventScroll: true });
   input.setSelectionRange(latex.length, latex.length);
 }
@@ -210,9 +360,11 @@ export function mathNodeView(display: boolean, onEditChange?: () => void): NodeV
     dom.append(preview);
     const latex = () => String(current.attrs.latex ?? "");
     let active: MathEdit | undefined;
+    let activeSource: HTMLElement | undefined;
     const cancel = () => {
       if (active && mathEdits.get(editor) === active) mathEdits.delete(editor);
       active = undefined;
+      activeSource = undefined;
       if (openPopover?.anchor === dom) openPopover.close();
     };
     const write = (tr: Transaction, original: typeof node, value: string) => {
@@ -226,22 +378,28 @@ export function mathNodeView(display: boolean, onEditChange?: () => void): NodeV
       return true;
     };
     const focus = () => editor.view.focus();
-    const enter = (value = latex(), start = 0, end = start) => {
+    const enter = (value = latex(), start = value.length, end = start) => {
       if (!editor.isEditable || active) return;
       if (mathEdits.get(editor)?.commit() === false) return;
       const original = current;
       const field = document.createElement("textarea");
       const source = document.createElement(display ? "div" : "span");
-      const open = display
+      const openText = display
         ? current.attrs.delim === "bracket"
           ? "\\["
           : "$$"
         : current.attrs.delim === "paren"
           ? "\\("
           : "$";
-      const close = open === "\\[" ? "\\]" : open === "\\(" ? "\\)" : open;
+      const closeText = openText === "\\[" ? "\\]" : openText === "\\(" ? "\\)" : openText;
+      const openEl = document.createElement("span");
+      openEl.className = "math-delim";
+      openEl.textContent = openText;
+      const closeEl = document.createElement("span");
+      closeEl.className = "math-delim";
+      closeEl.textContent = closeText;
       source.className = "math-node-source";
-      source.append(open, field, close);
+      source.append(openEl, field, closeEl);
       field.className = "math-source";
       field.spellcheck = false;
       field.setAttribute("aria-label", "正文公式源码");
@@ -271,30 +429,40 @@ export function mathNodeView(display: boolean, onEditChange?: () => void): NodeV
         },
       };
       active = edit;
+      activeSource = source;
       mathEdits.set(editor, edit);
+      document.getElementById("bubble-bar")?.classList.add("hidden");
       dom.classList.add("is-editing");
       dom.prepend(source);
+      source.addEventListener("mousedown", (event) => {
+        event.stopPropagation();
+        if (event.target !== field) {
+          event.preventDefault();
+          field.focus({ preventScroll: true });
+        }
+      });
+      source.addEventListener("click", (event) => event.stopPropagation());
+      field.addEventListener("mousedown", (event) => event.stopPropagation());
+      field.addEventListener("click", (event) => event.stopPropagation());
       field.addEventListener("input", () => {
         update();
         onEditChange?.();
       });
       field.addEventListener("blur", () => edit.commit());
-      field.addEventListener("keydown", (event) =>
-        handleKeys(
-          field,
-          event,
-          () => {
-            edit.commit();
-            focus();
-          },
-          () => {
-            const changed = edit.changed();
-            edit.cancel();
-            if (changed) onEditChange?.();
-            focus();
-          },
-          display,
-        ),
+      bindMathKeys(
+        field,
+        () => {
+          edit.commit();
+          focus();
+        },
+        () => {
+          const changed = edit.changed();
+          edit.cancel();
+          if (changed) onEditChange?.();
+          focus();
+        },
+        display,
+        false,
       );
       update();
       field.focus({ preventScroll: true });
@@ -304,22 +472,28 @@ export function mathNodeView(display: boolean, onEditChange?: () => void): NodeV
     const open = () => {
       if (active || !editor.isEditable) return;
       const original = current;
+      const initial = String(original.attrs.latex ?? "");
       openMathPopover(
         {
           editor,
           anchor: dom,
           display,
-          apply(value) {
+          initial,
+          onEditChange,
+          write: (tr, value) => write(tr, original, value),
+          apply(value, restoreFocus) {
             const tr = closeHistory(editor.state.tr).setTime(0);
-            if (write(tr, original, value) && tr.docChanged) editor.view.dispatch(tr);
-            focus();
+            const ok = write(tr, original, value);
+            if (ok && tr.docChanged) editor.view.dispatch(tr);
+            if (restoreFocus) focus();
+            return ok;
           },
           inText: enter,
           cancel: (restore) => {
             if (restore) focus();
           },
         },
-        latex(),
+        initial,
       );
     };
     render(preview, latex(), display);
@@ -327,19 +501,31 @@ export function mathNodeView(display: boolean, onEditChange?: () => void): NodeV
       if (active || !editor.isEditable) return;
       event.preventDefault();
       event.stopPropagation();
+      if (event instanceof MouseEvent && event.detail > 1) return;
+      if (openPopover?.anchor === dom) {
+        openPopover.focus();
+        return;
+      }
       open();
     });
     dom.addEventListener("dblclick", (event) => {
       if (active || !editor.isEditable) return;
       event.preventDefault();
       event.stopPropagation();
-      if (openPopover?.anchor === dom) openPopover.close();
+      if (openPopover?.anchor === dom) {
+        const { value, selectionStart, selectionEnd } = openPopover.draft();
+        openPopover.close();
+        enter(value, selectionStart, selectionEnd);
+        return;
+      }
       enter();
     });
     return {
       dom,
       stopEvent: (event) =>
-        event.target instanceof HTMLTextAreaElement && dom.contains(event.target),
+        !!activeSource &&
+        event.target instanceof globalThis.Node &&
+        activeSource.contains(event.target),
       ignoreMutation: () => true,
       update(next) {
         if (next.type !== current.type) return false;
