@@ -267,8 +267,8 @@ function openMathPopover(session: PopoverSession, latex: string) {
   const hint = document.getElementById("math-pop-hint");
   if (hint)
     hint.textContent = session.display
-      ? "Enter 应用 · 空格展开 \\命令 · Shift+Enter 换行 · Esc 取消"
-      : "Enter 应用 · 空格展开 \\命令 · Esc 取消";
+      ? "Enter 应用 · Shift+Enter 换行 · Esc 取消"
+      : "Enter 应用 · Esc 取消";
 
   input.value = latex;
   input.addEventListener(
