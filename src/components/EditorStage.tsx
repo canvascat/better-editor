@@ -96,7 +96,7 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
         />
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <span id="math-pop-hint" className="text-[11.5px] leading-[1.4] text-[var(--ui-muted)]">
-            Enter 应用 · 空格展开 \命令 · Esc 取消
+            Enter 应用 · Esc 取消
           </span>
           <div className="ml-auto flex items-center gap-1.5">
             <Button id="math-edit-in-text" variant="outline" size="sm">
