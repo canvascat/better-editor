@@ -398,7 +398,7 @@ export function bindAppEvents(deps: BindAppEventsDeps): void {
     (e) => {
       if (
         !(e.target instanceof HTMLTextAreaElement) ||
-        !e.target.matches(".raw-html-source, .mdx-source") ||
+        !e.target.matches(".raw-html-source, .mdx-source, .math-source") ||
         !(e.ctrlKey || e.metaKey) ||
         e.altKey ||
         deps.isRawComposing() ||

@@ -1493,9 +1493,73 @@ body.is-resizing-col {
   border-color: var(--ui-border2);
 }
 
-.math-inline *,
-.math-block * {
+.math-node-preview,
+.math-node-preview * {
   pointer-events: none;
+}
+
+:is(.math-inline, .math-block).is-editing {
+  cursor: default;
+  background: var(--ui-accent-soft);
+  border-radius: var(--ui-radius-sm);
+}
+
+.ProseMirror .math-inline.is-editing {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 0.5em;
+  vertical-align: middle;
+}
+
+.math-inline.is-editing > .math-node-preview {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.math-node-source {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.25em;
+  color: var(--ui-muted);
+  font: 0.9em/1.5 var(--font-mono, monospace);
+}
+
+.math-block > .math-node-source {
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0 0.75em 0.5em;
+  text-align: left;
+}
+
+.math-source {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.12em 0.35em;
+  border: 1px solid var(--ui-border2);
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-code-bg);
+  color: var(--ui-text);
+  font: inherit;
+  resize: none;
+}
+
+.math-source:focus {
+  outline: 1px solid var(--ui-accent);
+}
+
+.math-inline .math-source {
+  field-sizing: content;
+  min-width: 3ch;
+  max-width: min(34ch, 40vw);
+  white-space: pre;
+}
+
+.math-block .math-source {
+  width: 100%;
+  field-sizing: content;
+  min-height: 2.5em;
+  max-height: 16em;
 }
 
 .split-preview :is(.math-inline, .math-block) {

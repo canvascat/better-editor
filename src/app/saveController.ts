@@ -611,6 +611,8 @@ export function createSaveController(deps: SaveControllerDeps) {
       return false;
     }
     if (getActiveTab() === tab) {
+      // 正文公式仍在输入时只写崩溃草稿，避免自动保存抢先应用并关闭输入框。
+      if (trigger === "auto" && blueEd.hasOpenMathEdit?.()) return false;
       if (!deps.commitHtml()) return false;
       deps.syncActiveTabContent();
     }

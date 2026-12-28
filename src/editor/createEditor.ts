@@ -34,6 +34,7 @@ import {
   SmartClipboard,
   codeBlockImageBlockedEvent,
 } from "./extensions";
+import { cancelMathEdit, mathEdits } from "./mathView";
 import { inTableCell } from "./mermaidInsert";
 import { isMermaidLanguage } from "../services/mermaid";
 import { readDiagramTheme } from "../services/mermaidTheme";
@@ -265,6 +266,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
   let documentGeneration = 0;
   const rawHtmlEdits = new Set<RawHtmlEdit>();
   function cancelPendingRawHtmlEdits() {
+    cancelMathEdit(editor);
     for (const edit of rawHtmlEdits) edit.cancel();
   }
   const diagramViews = new WeakMap<HTMLElement, DiagramBlock>();
@@ -518,8 +520,8 @@ export function createBlueEditor(opts: EditorHostOptions) {
         allowBase64: true,
         getDocPath: opts.getDocPath,
       }),
-      MathInline,
-      MathBlock,
+      MathInline.configure({ onEditChange: opts.onChange }),
+      MathBlock.configure({ onEditChange: opts.onChange }),
       LineBreakDisplay.configure({ getSoftLineBreaks: opts.getSoftLineBreaks }),
       HtmlAlignRegion,
       MdxRegion,
@@ -922,8 +924,13 @@ export function createBlueEditor(opts: EditorHostOptions) {
     cancelScroll,
     pauseDiagrams,
     refreshImages,
-    hasPendingRawHtmlEdit: () => [...rawHtmlEdits].some((edit) => edit.hasChanges()),
-    commitPendingRawHtmlEdits: () => [...rawHtmlEdits].every((edit) => edit.commit()),
+    hasPendingRawHtmlEdit: () =>
+      !!mathEdits.get(editor)?.changed() || [...rawHtmlEdits].some((edit) => edit.hasChanges()),
+    commitPendingRawHtmlEdits: () =>
+      (mathEdits.get(editor)?.commit() ?? true) && [...rawHtmlEdits].every((edit) => edit.commit()),
+    hasOpenMathEdit: () => mathEdits.has(editor),
+    includeMathDraft: (tr: import("@tiptap/pm/state").Transaction) =>
+      mathEdits.get(editor)?.write(tr),
     cancelPendingRawHtmlEdits,
     invalidateImages() {
       generation++;
