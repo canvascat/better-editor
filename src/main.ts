@@ -577,6 +577,7 @@ const {
   syncOutlineDock,
   setOutlineDock,
   clearMetaTimer,
+  clearOutline,
   scheduleMetaRefresh,
   refreshWordsAndOutline,
   sourceHeadings,
@@ -725,6 +726,7 @@ bus.on("view:cleared", () => {
   invalidateHistoryDialog();
   resetSplit();
   clearMetaTimer();
+  clearOutline();
 });
 bus.on("tab:shown", () => {
   refreshWordsAndOutline();

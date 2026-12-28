@@ -542,6 +542,18 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     return moved;
   }
 
+  function setOutlineCount(count?: number): void {
+    document.querySelectorAll("[data-outline-count]").forEach((el) => {
+      el.textContent = count === undefined ? "" : count + " 个标题";
+    });
+  }
+
+  function clearOutline(): void {
+    document.getElementById("outline-list")?.replaceChildren();
+    outlineSnapshot = undefined;
+    setOutlineCount();
+  }
+
   function renderOutline(): void {
     const ul = $("outline-list");
     const tab = getActiveTab();
@@ -549,14 +561,15 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
       outlineScrollTab = tab.id;
       outlineScrollTop = 0;
     }
-    ul.innerHTML = "";
-    outlineSnapshot = undefined;
+    clearOutline();
+    if (!tab) return;
     if (deps.isLargeFile()) {
       ul.innerHTML = '<li class="empty-tip">大文件已暂停大纲</li>';
       return;
     }
     const source = deps.usesSource();
     const heads: OutlineHeading[] = source ? sourceHeadings() : deps.blueEd.getHeadings();
+    setOutlineCount(heads.length);
     const totals = new Map<string, number>();
     for (const h of heads) {
       const key = outlineKey(h);
@@ -612,6 +625,7 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     syncOutlineDock,
     setOutlineDock,
     clearMetaTimer,
+    clearOutline,
     scheduleMetaRefresh,
     refreshWordsAndOutline,
     sourceHeadings,

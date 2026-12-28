@@ -1,5 +1,5 @@
 import { memo, useRef } from "react";
-import { FilePlus2, FolderPlus, Pencil, Trash2 } from "lucide-react";
+import { FilePlus2, FolderPlus, PanelRightOpen, Pencil, Trash2 } from "lucide-react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -185,8 +185,9 @@ export const Sidebar = memo(function Sidebar() {
           className="spane flex min-h-0 flex-1 flex-col overflow-y-auto hidden"
         >
           <div className="outline-head">
-            <button type="button" id="btn-outline-right" title="停靠到右侧">
-              停靠右侧
+            <span data-outline-count className="mr-auto text-xs text-muted-foreground" />
+            <button type="button" id="btn-outline-right" title="停靠到右侧" aria-label="停靠到右侧">
+              <PanelRightOpen className="size-4" aria-hidden="true" />
             </button>
           </div>
           <OutlineListMount />

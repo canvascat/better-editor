@@ -1,3 +1,4 @@
+import { PanelLeftOpen } from "lucide-react";
 import { memo } from "react";
 import { cn } from "@/lib/utils";
 import { Toaster } from "@/components/ui/sonner";
@@ -36,8 +37,9 @@ const OutlineDock = memo(function OutlineDock() {
     >
       <div className="outline-head">
         <h2 id="outline-dock-title">大纲</h2>
-        <button type="button" id="btn-outline-left">
-          收回左侧
+        <span data-outline-count className="mr-auto text-xs text-muted-foreground" />
+        <button type="button" id="btn-outline-left" title="收回左侧" aria-label="收回左侧">
+          <PanelLeftOpen className="size-4" aria-hidden="true" />
         </button>
       </div>
     </aside>
