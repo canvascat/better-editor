@@ -14,6 +14,30 @@ import { collectCommands, initFindAndCmd } from "@/ui/findAndCmd";
 import { initUpdateDialog } from "@/ui/updateDialog";
 import { unmountAppDialogs } from "../mountAppDialogs";
 
+function selectRadixOption(triggerId: string, optionText: string) {
+  if (!HTMLElement.prototype.hasPointerCapture) {
+    HTMLElement.prototype.hasPointerCapture = () => false;
+  }
+  if (!HTMLElement.prototype.releasePointerCapture) {
+    HTMLElement.prototype.releasePointerCapture = () => {};
+  }
+  if (!HTMLElement.prototype.scrollIntoView) {
+    HTMLElement.prototype.scrollIntoView = () => {};
+  }
+  const trigger = document.getElementById(triggerId) as HTMLButtonElement;
+  flushReactUpdate(() => {
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+    (el) => el.textContent?.trim() === optionText,
+  );
+  if (!option) throw new Error(`未找到选项：${optionText}`);
+  flushReactUpdate(() => {
+    option.click();
+  });
+}
+
 function setupSettings() {
   const showToast = vi.fn();
   const applyEditorFontSize = vi.fn((size: number) => {
@@ -173,9 +197,7 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     followBox.dispatchEvent(new Event("change"));
     expect(settingsStore.getState().settings.themeMode).toBe("system");
 
-    const darkSel = document.getElementById("set-dark-skin") as HTMLSelectElement;
-    darkSel.value = "dusk";
-    darkSel.dispatchEvent(new Event("change"));
+    selectRadixOption("set-dark-skin", "松烟 · Pine Ink");
     expect(settingsStore.getState().settings.darkSkin).toBe("dusk");
   });
 
@@ -264,11 +286,7 @@ describe("SettingsDialog (React + shadcn/ui)", () => {
     expect(settingsStore.getState().settings.cloudAutoSave).toBe(true);
     expect(intervalRow.classList.contains("hidden")).toBe(false);
 
-    const intervalSel = document.getElementById(
-      "set-cloud-auto-save-interval",
-    ) as HTMLSelectElement;
-    intervalSel.value = "120";
-    intervalSel.dispatchEvent(new Event("change"));
+    selectRadixOption("set-cloud-auto-save-interval", "2 分钟");
     expect(settingsStore.getState().settings.cloudAutoSaveIntervalSec).toBe(120);
   });
 

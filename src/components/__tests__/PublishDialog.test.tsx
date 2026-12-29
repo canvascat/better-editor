@@ -193,6 +193,29 @@ describe("PublishDialog (React + shadcn/ui)", () => {
       duskBtn.click();
     });
     expect(duskBtn.getAttribute("aria-checked")).toBe("true");
+
+    if (!HTMLElement.prototype.hasPointerCapture) {
+      HTMLElement.prototype.hasPointerCapture = () => false;
+    }
+    if (!HTMLElement.prototype.releasePointerCapture) {
+      HTMLElement.prototype.releasePointerCapture = () => {};
+    }
+    if (!HTMLElement.prototype.scrollIntoView) {
+      HTMLElement.prototype.scrollIntoView = () => {};
+    }
+    const modeTrigger = document.getElementById("multi-card-mode") as HTMLButtonElement;
+    flushReactUpdate(() => {
+      modeTrigger.focus();
+      modeTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const headingOption = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ).find((el) => el.textContent?.trim() === "每个二级标题另起一页");
+    expect(headingOption).toBeDefined();
+    flushReactUpdate(() => {
+      headingOption!.click();
+    });
+    expect(modeTrigger.textContent).toContain("每个二级标题另起一页");
   });
 
   it("renders all five export format entries in the export pane", () => {
