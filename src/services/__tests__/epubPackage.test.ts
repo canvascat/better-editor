@@ -246,8 +246,6 @@ describe("OCF ZIP32 容器", () => {
   });
 
   it("反例：首项被压缩、带 extra、前置文件、缺少 mimetype 都不能通过 OCF 首项校验", () => {
-    const namespace: Record<string, Uint8Array> = Object.create(null);
-    namespace;
     const compressedFirst = zipSync({ mimetype: [MIMETYPE, { level: 6 }] }, { level: 6 });
     expect(() => assertOcfFirstItem(compressedFirst)).toThrow();
     const withExtra = zipSync(
