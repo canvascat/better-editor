@@ -3,6 +3,7 @@
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { findTable, type FindNodeResult } from "@tiptap/pm/tables";
+import { onLocaleChange, t } from "../i18n";
 import { isMac } from "../services/bridge";
 import { styleAsButton } from "../ui/domButton";
 import { plainLeafText } from "./extensions";
@@ -17,11 +18,16 @@ export class TableToolbarController {
   private deleteBtn: HTMLButtonElement | null = null;
   private deleteTarget: FindNodeResult | null = null;
   private confirmTimer: number | undefined;
+  private stopLocaleListener: () => void;
 
   constructor(barEl: HTMLElement, editor: Editor) {
     this.el = barEl;
     this.editor = editor;
     this.build();
+    this.stopLocaleListener = onLocaleChange(() => {
+      this.resetDeleteConfirm();
+      this.build();
+    });
   }
 
   private selectedTable(): FindNodeResult | null {
@@ -41,7 +47,7 @@ export class TableToolbarController {
     this.deleteTarget = null;
     if (this.deleteBtn) {
       this.deleteBtn.classList.remove("confirming");
-      this.deleteBtn.innerHTML = `${iconSvg("trash", 13)}<span>删表</span>`;
+      this.deleteBtn.innerHTML = `${iconSvg("trash", 13)}<span>${t("editor.table.delTable")}</span>`;
     }
   }
 
@@ -81,17 +87,26 @@ export class TableToolbarController {
     this.el.innerHTML = "";
 
     // 行列插入组
-    this.addActionButton("rowAbove", "+上行", "在上方插入行", () =>
-      this.editor.chain().focus().addRowBefore().run(),
+    this.addActionButton(
+      "rowAbove",
+      t("editor.table.rowAbove"),
+      t("editor.table.rowAboveTitle"),
+      () => this.editor.chain().focus().addRowBefore().run(),
     );
-    this.addActionButton("rowBelow", "+下行", "在下方插入行", () =>
-      this.editor.chain().focus().addRowAfter().run(),
+    this.addActionButton(
+      "rowBelow",
+      t("editor.table.rowBelow"),
+      t("editor.table.rowBelowTitle"),
+      () => this.editor.chain().focus().addRowAfter().run(),
     );
-    this.addActionButton("colLeft", "+左列", "在左侧插入列", () =>
+    this.addActionButton("colLeft", t("editor.table.colLeft"), t("editor.table.colLeftTitle"), () =>
       this.editor.chain().focus().addColumnBefore().run(),
     );
-    this.addActionButton("colRight", "+右列", "在右侧插入列", () =>
-      this.editor.chain().focus().addColumnAfter().run(),
+    this.addActionButton(
+      "colRight",
+      t("editor.table.colRight"),
+      t("editor.table.colRightTitle"),
+      () => this.editor.chain().focus().addColumnAfter().run(),
     );
 
     this.addSeparator();
@@ -99,15 +114,15 @@ export class TableToolbarController {
     // 删除行列组（当前项目未引入 TextAlign 扩展，不展示无效对齐指令）
     this.addActionButton(
       "delRow",
-      "删行",
-      "删除当前行",
+      t("editor.table.delRow"),
+      t("editor.table.delRowTitle"),
       () => this.editor.chain().focus().deleteRow().run(),
       true,
     );
     this.addActionButton(
       "delCol",
-      "删列",
-      "删除当前列",
+      t("editor.table.delCol"),
+      t("editor.table.delColTitle"),
       () => this.editor.chain().focus().deleteColumn().run(),
       true,
     );
@@ -121,8 +136,8 @@ export class TableToolbarController {
       size: "sm",
       className: "danger h-7 px-1.5 text-xs",
     });
-    delTableBtn.title = "删除整个表格";
-    delTableBtn.innerHTML = `${iconSvg("trash", 13)}<span>删表</span>`;
+    delTableBtn.title = t("editor.table.delTableTitle");
+    delTableBtn.innerHTML = `${iconSvg("trash", 13)}<span>${t("editor.table.delTable")}</span>`;
     delTableBtn.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
@@ -134,7 +149,7 @@ export class TableToolbarController {
       if (!this.matchesDeleteTarget(target)) {
         this.deleteTarget = target;
         delTableBtn.classList.add("confirming");
-        delTableBtn.innerHTML = `${iconSvg("trash", 13)}<span>确认删表？</span>`;
+        delTableBtn.innerHTML = `${iconSvg("trash", 13)}<span>${t("editor.table.delTableConfirm")}</span>`;
         window.clearTimeout(this.confirmTimer);
         this.confirmTimer = window.setTimeout(() => {
           this.resetDeleteConfirm();
@@ -198,6 +213,7 @@ export class TableToolbarController {
   }
 
   public destroy(): void {
+    this.stopLocaleListener();
     window.clearTimeout(this.confirmTimer);
     this.confirmTimer = undefined;
   }
@@ -213,11 +229,15 @@ export class BubbleToolbarController {
   private linkInput: HTMLInputElement;
   private linkClearBtn: HTMLButtonElement;
   private linkOpenBtn: HTMLButtonElement;
+  private cardBtn: HTMLButtonElement;
+  private linkOkBtn: HTMLButtonElement;
+  private linkCancelBtn: HTMLButtonElement;
   private formatButtons = new Map<FormatKey, HTMLButtonElement>();
   private linkEditing = false;
   private savedRange: { from: number; to: number } | null = null;
   private hadLinkOnOpen = false;
   private onDocMouseDown: (e: MouseEvent) => void;
+  private stopLocaleListener: () => void;
 
   constructor(
     barEl: HTMLElement,
@@ -233,42 +253,34 @@ export class BubbleToolbarController {
     this.mainRow.className = "bubble-main-row";
     this.mainRow.style.display = "contents";
 
-    // 提示文案里的修饰键跟随平台：macOS 用 ⌘，其余平台用 Ctrl。
-    const modKey = isMac() ? "⌘" : "Ctrl";
     const formatItems: Array<{
       key: Exclude<FormatKey, "link">;
       icon: IconName;
-      title: string;
       run: () => void;
     }> = [
       {
         key: "bold",
         icon: "bold",
-        title: `加粗 (${modKey}+B)`,
         run: () => this.editor.chain().focus().toggleBold().run(),
       },
       {
         key: "italic",
         icon: "italic",
-        title: `斜体 (${modKey}+I)`,
         run: () => this.editor.chain().focus().toggleItalic().run(),
       },
       {
         key: "strike",
         icon: "strike",
-        title: "删除线",
         run: () => this.editor.chain().focus().toggleStrike().run(),
       },
       {
         key: "code",
         icon: "code",
-        title: "行内代码",
         run: () => this.editor.chain().focus().toggleCode().run(),
       },
       {
         key: "quote",
         icon: "quote",
-        title: `引用块 (${modKey}+Shift+B)`,
         run: () => this.toggleQuote(),
       },
     ];
@@ -280,8 +292,6 @@ export class BubbleToolbarController {
         size: "icon-sm",
         className: BAR_ACTIVE_CLASS,
       });
-      btn.title = item.title;
-      btn.setAttribute("aria-label", item.title);
       btn.innerHTML = iconSvg(item.icon, 14);
       btn.addEventListener("mousedown", (e) => {
         // 只响应鼠标左键，右键按下不改动正文格式。
@@ -305,8 +315,6 @@ export class BubbleToolbarController {
       size: "icon-sm",
       className: BAR_ACTIVE_CLASS,
     });
-    linkBtn.title = "插入或编辑链接";
-    linkBtn.setAttribute("aria-label", "插入或编辑链接");
     linkBtn.innerHTML = iconSvg("link", 14);
     linkBtn.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
@@ -323,9 +331,6 @@ export class BubbleToolbarController {
       size: "sm",
       className: "hidden h-7 px-1.5 text-xs",
     });
-    linkOpenBtn.title = "打开链接";
-    linkOpenBtn.setAttribute("aria-label", "打开链接");
-    linkOpenBtn.innerHTML = `${iconSvg("external", 13)}<span>打开</span>`;
     linkOpenBtn.addEventListener("mousedown", (e) => {
       if (e.button === 0) e.preventDefault();
     });
@@ -344,8 +349,6 @@ export class BubbleToolbarController {
       size: "sm",
       className: "h-7 px-1.5 text-xs",
     });
-    cardBtn.title = "用选中文字生成分享卡片";
-    cardBtn.innerHTML = `${iconSvg("card", 14)}<span>金句卡</span>`;
     cardBtn.addEventListener("mousedown", (e) => {
       // 只保住编辑器焦点和选区；弹窗放到松手后的 click 再打开，避免随后的松手被当成点了遮罩。
       if (e.button === 0) e.preventDefault();
@@ -364,6 +367,7 @@ export class BubbleToolbarController {
       this.hide();
       callbacks.onCard(selected);
     });
+    this.cardBtn = cardBtn;
     this.mainRow.appendChild(cardBtn);
 
     // 内联链接输入行（彻底替代 window.prompt）
@@ -373,12 +377,10 @@ export class BubbleToolbarController {
     this.linkInput = document.createElement("input");
     this.linkInput.type = "url";
     this.linkInput.placeholder = "https://...";
-    this.linkInput.setAttribute("aria-label", "链接地址");
 
     const okBtn = document.createElement("button");
     styleAsButton(okBtn, { size: "sm", className: "active h-7 px-1.5 text-xs" });
-    okBtn.title = "应用链接 (Enter)";
-    okBtn.innerHTML = `${iconSvg("check", 13)}<span>确定</span>`;
+    this.linkOkBtn = okBtn;
 
     this.linkClearBtn = document.createElement("button");
     styleAsButton(this.linkClearBtn, {
@@ -386,8 +388,6 @@ export class BubbleToolbarController {
       size: "sm",
       className: "danger hidden h-7 px-1.5 text-xs",
     });
-    this.linkClearBtn.title = "清除链接";
-    this.linkClearBtn.textContent = "清除链接";
 
     const cancelBtn = document.createElement("button");
     styleAsButton(cancelBtn, {
@@ -395,8 +395,10 @@ export class BubbleToolbarController {
       size: "sm",
       className: "h-7 px-1.5 text-xs",
     });
-    cancelBtn.title = "取消 (Esc)";
-    cancelBtn.textContent = "取消";
+    this.linkCancelBtn = cancelBtn;
+
+    this.applyLocaleTexts();
+    this.stopLocaleListener = onLocaleChange(() => this.applyLocaleTexts());
 
     this.linkRow.append(this.linkInput, okBtn, this.linkClearBtn, cancelBtn);
     this.el.append(this.mainRow, this.linkRow);
@@ -603,7 +605,38 @@ export class BubbleToolbarController {
     this.el.classList.add("hidden");
   }
 
+  private applyLocaleTexts(): void {
+    const mod = isMac() ? "⌘" : "Ctrl";
+    const labels: Record<FormatKey, string> = {
+      bold: t("editor.bubble.bold", { mod }),
+      italic: t("editor.bubble.italic", { mod }),
+      strike: t("editor.bubble.strike"),
+      code: t("editor.bubble.code"),
+      quote: t("editor.bubble.quote", { mod }),
+      link: t("editor.bubble.link"),
+    };
+    for (const [key, label] of Object.entries(labels) as Array<[FormatKey, string]>) {
+      const btn = this.formatButtons.get(key);
+      if (!btn) continue;
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+    }
+    this.linkOpenBtn.title = t("editor.bubble.openLink");
+    this.linkOpenBtn.setAttribute("aria-label", t("editor.bubble.openLink"));
+    this.linkOpenBtn.innerHTML = `${iconSvg("external", 13)}<span>${t("editor.bubble.open")}</span>`;
+    this.cardBtn.title = t("editor.bubble.cardTitle");
+    this.cardBtn.innerHTML = `${iconSvg("card", 14)}<span>${t("editor.bubble.card")}</span>`;
+    this.linkInput.setAttribute("aria-label", t("editor.bubble.linkInputAria"));
+    this.linkOkBtn.title = t("editor.bubble.linkApplyTitle");
+    this.linkOkBtn.innerHTML = `${iconSvg("check", 13)}<span>${t("common.confirm")}</span>`;
+    this.linkClearBtn.title = t("editor.bubble.linkClear");
+    this.linkClearBtn.textContent = t("editor.bubble.linkClear");
+    this.linkCancelBtn.title = t("editor.bubble.linkCancelTitle");
+    this.linkCancelBtn.textContent = t("common.cancel");
+  }
+
   public destroy(): void {
+    this.stopLocaleListener();
     document.removeEventListener("mousedown", this.onDocMouseDown);
   }
 }

@@ -3,6 +3,8 @@
 import type { Editor } from "@tiptap/core";
 import MarkdownIt from "markdown-it";
 import {
+  getMdxComponentDesc,
+  getMdxComponentTitle,
   insertMdxComponent,
   insertMdxSource,
   MDX_COMPONENT_ITEMS,
@@ -737,15 +739,15 @@ export function collectCommands(): CmdEntry[] {
       run: insertAtOpening,
     },
     ...(d().isMdxActive?.()
-      ? MDX_COMPONENT_ITEMS.map(
-          (item) =>
-            ({
-              title: t("cmd.insertMdxPrefix", { title: item.title, kbd: item.kbd }),
-              sub: item.desc,
-              keywords: `mdx insert 插入 ${item.title} ${item.id}`,
-              run: () => insertMdxAtOpening(item.id),
-            }) satisfies CmdEntry,
-        )
+      ? MDX_COMPONENT_ITEMS.map((item) => {
+          const title = getMdxComponentTitle(item.id);
+          return {
+            title: t("cmd.insertMdxPrefix", { title, kbd: item.kbd }),
+            sub: getMdxComponentDesc(item.id),
+            keywords: `mdx insert 插入 ${item.title} ${title} ${item.id}`,
+            run: () => insertMdxAtOpening(item.id),
+          } satisfies CmdEntry;
+        })
       : []),
     {
       title: t("cmd.cnTypo.title"),

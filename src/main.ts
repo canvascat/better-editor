@@ -130,7 +130,7 @@ import {
   initUpdateDialog,
   openUpdateDialog,
 } from "./ui/updateDialog";
-import { WELCOME_MDX, WELCOME_MDX_TITLE, WELCOME_WORKSPACE_ID } from "./ui/welcome";
+import { getWelcomeMdxDoc, WELCOME_MDX_TITLE, WELCOME_WORKSPACE_ID } from "./ui/welcome";
 import { isMdxPath } from "./utils/docExt";
 
 // ---------- 共享状态 ----------
@@ -811,20 +811,28 @@ function openMdxExampleTab(): void {
     setEnableMdx(true);
     showToast("已启用 MDX 组件支持，正在打开示例文档");
   }
+  const mdxDoc = getWelcomeMdxDoc();
   const activeWs = bridge.getActiveWorkspace();
   if (activeWs?.id === WELCOME_WORKSPACE_ID) {
-    const examplePath = `${activeWs.rootPath}/${WELCOME_MDX_TITLE}`;
-    void openFileByPath(examplePath).then((opened) => {
-      if (!opened) createTab({ title: WELCOME_MDX_TITLE, content: WELCOME_MDX });
+    const examplePath = `${activeWs.rootPath}/${mdxDoc.title}`;
+    void openFileByPath(examplePath).then(async (opened) => {
+      if (!opened && mdxDoc.title !== WELCOME_MDX_TITLE) {
+        opened = await openFileByPath(`${activeWs.rootPath}/${WELCOME_MDX_TITLE}`).catch(
+          () => null,
+        );
+      }
+      if (!opened) createTab(mdxDoc);
     });
     return;
   }
-  const existing = getTabs().find((t) => !t.path && t.title === WELCOME_MDX_TITLE);
+  const existing = getTabs().find(
+    (t) => !t.path && (t.title === mdxDoc.title || t.title === WELCOME_MDX_TITLE),
+  );
   if (existing) {
     void activateTabInteractive(existing.id);
     return;
   }
-  createTab({ title: WELCOME_MDX_TITLE, content: WELCOME_MDX });
+  createTab(mdxDoc);
 }
 
 // ---------- 注册应用命令中心 ----------

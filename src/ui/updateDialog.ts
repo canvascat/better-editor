@@ -1,5 +1,6 @@
 // PWA 离线更新控制器：Service Worker 版本检查与一键刷新生效（UI 内联于设置中心「更新与关于」）
 
+import { t } from "../i18n";
 import { type AppSettings } from "../services/bridge";
 import {
   applyPwaUpdate,
@@ -50,14 +51,14 @@ export function handlePwaUpdateEvent(info: UpdateInfo): void {
     flushReactUpdate(() => {
       setUpdateDialogState({ checking: false, info });
     });
-    d().showToast("发现新版本，点击底部版本号刷新即可生效");
+    d().showToast(t("update.toastAvailable"));
   } else if (info.state === "offline-ready") {
     if (!hasPendingPwaUpdate()) {
       flushReactUpdate(() => {
         setUpdateDialogState({ checking: false, info });
       });
     }
-    d().showToast("离线缓存已就绪，断网时也能继续写作");
+    d().showToast(t("update.toastOfflineReady"));
   }
 }
 
@@ -69,8 +70,8 @@ export async function checkUpdatesInline(runCheck = true): Promise<void> {
       state: "available",
       currentVersion: cur,
       hasUpdate: true,
-      title: "发现新版本",
-      message: "新版本已在后台下载完成，刷新页面即可立即生效（会先帮你保存当前文档）。",
+      title: t("update.titleAvailable"),
+      message: t("update.msgAvailable"),
     };
     flushReactUpdate(() => {
       setUpdateDialogState({ checking: false, busy: updBusy, info });
@@ -84,8 +85,8 @@ export async function checkUpdatesInline(runCheck = true): Promise<void> {
       state: "current",
       currentVersion: cur,
       hasUpdate: false,
-      title: "离线缓存就绪",
-      message: "离线缓存就绪，可随时检查在线更新。",
+      title: t("update.titleCurrent"),
+      message: t("update.msgCurrent"),
     };
     flushReactUpdate(() => {
       setUpdateDialogState({ checking: false, busy: updBusy, info });
@@ -98,8 +99,8 @@ export async function checkUpdatesInline(runCheck = true): Promise<void> {
     state: "checking",
     currentVersion: cur,
     hasUpdate: false,
-    title: "正在检查更新",
-    message: "正在核对最新离线版本…",
+    title: t("update.titleChecking"),
+    message: t("update.msgChecking"),
   };
   flushReactUpdate(() => {
     setUpdateDialogState({ checking: true, busy: updBusy, info: initial });
@@ -127,7 +128,7 @@ export async function checkUpdatesSilently(): Promise<void> {
       flushReactUpdate(() => {
         setUpdateDialogState({ checking: false, info });
       });
-      d().showToast("发现新版本，点击底部版本号刷新即可生效");
+      d().showToast(t("update.toastAvailable"));
     }
   } catch {
     // 静默检查失败不打扰写作
@@ -145,7 +146,9 @@ export function triggerApplyPwaUpdate(): void {
       await applyPwaUpdate();
     })
     .catch((err) => {
-      d().showToast(`应用更新失败：${err instanceof Error ? err.message : String(err)}`);
+      d().showToast(
+        t("update.applyFailed", { err: err instanceof Error ? err.message : String(err) }),
+      );
     })
     .finally(() => {
       updBusy = false;

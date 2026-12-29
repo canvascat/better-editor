@@ -1,5 +1,6 @@
 // 图片路径诊断与无法加载占位提示（供富文本编辑器、分屏预览、MDX 面板共用）
 
+import { t } from "../i18n";
 import { bridge, resolveImageDisplaySrcAsync } from "../services/bridge";
 import { isStandaloneFilePath } from "../services/standaloneFiles";
 import { resolveLocalPath } from "./paths";
@@ -49,35 +50,35 @@ export function formatImageFallback(
     case "standalone":
       return {
         reason,
-        title: "单文件模式暂无法显示本地图片",
-        detail: `打开所在文件夹即可显示 · ${rawSrc}`,
+        title: t("imageFallback.standaloneTitle"),
+        detail: t("imageFallback.standaloneDetail", { src: rawSrc }),
         rawSrc,
       };
     case "no-workspace":
       return {
         reason,
-        title: "未打开文件夹，无法显示本地图片",
-        detail: `打开图片所在文件夹即可显示 · ${rawSrc}`,
+        title: t("imageFallback.noWorkspaceTitle"),
+        detail: t("imageFallback.noWorkspaceDetail", { src: rawSrc }),
         rawSrc,
       };
     case "outside-workspace":
       return {
         reason,
-        title: "无法访问当前文件夹外的图片",
-        detail: `仅支持显示工作区内的图片 · ${rawSrc}`,
+        title: t("imageFallback.outsideTitle"),
+        detail: t("imageFallback.outsideDetail", { src: rawSrc }),
         rawSrc,
       };
     case "not-found":
       return {
         reason,
-        title: "找不到图片或无法加载",
+        title: t("imageFallback.notFoundTitle"),
         detail: rawSrc,
         rawSrc,
       };
     case "load-error":
       return {
         reason,
-        title: "图片加载失败",
+        title: t("imageFallback.loadErrorTitle"),
         detail: rawSrc,
         rawSrc,
       };

@@ -40,7 +40,15 @@ import {
   type ReadResult,
 } from "../ui/session";
 import type { SidebarOptions, SidebarPane } from "../ui/sidebarState";
-import { WELCOME_MD, WELCOME_MD_TITLE, WELCOME_WORKSPACE_ID } from "../ui/welcome";
+import {
+  getWelcomeMdDoc,
+  getWelcomePrimaryTitle,
+  WELCOME_MD,
+  WELCOME_MD_EN,
+  WELCOME_MD_TITLE,
+  WELCOME_MD_TITLE_EN,
+  WELCOME_WORKSPACE_ID,
+} from "../ui/welcome";
 import { DOC_EXT_RE } from "../utils/docExt";
 import type { DraftTab } from "./saveController";
 
@@ -144,12 +152,16 @@ export function createStartupRestoreController(deps: StartupRestoreDeps) {
     if (target) {
       await deps.activateTabInteractive(target.id);
     } else if (savedWs.status === "granted" && savedWs.id === WELCOME_WORKSPACE_ID) {
-      const opened = await deps
-        .openFileByPath(`${savedWs.rootPath}/${WELCOME_MD_TITLE}`)
-        .catch(() => null);
-      if (!opened) deps.createTab({ title: WELCOME_MD_TITLE, content: WELCOME_MD });
+      const preferred = getWelcomePrimaryTitle();
+      let opened = await deps.openFileByPath(`${savedWs.rootPath}/${preferred}`).catch(() => null);
+      if (!opened && preferred !== WELCOME_MD_TITLE) {
+        opened = await deps
+          .openFileByPath(`${savedWs.rootPath}/${WELCOME_MD_TITLE}`)
+          .catch(() => null);
+      }
+      if (!opened) deps.createTab(getWelcomeMdDoc());
     } else {
-      deps.createTab({ title: WELCOME_MD_TITLE, content: WELCOME_MD });
+      deps.createTab(getWelcomeMdDoc());
     }
     if (!hasWorkspaceDir()) void refreshFileTree();
     void deps.refreshRecentWorkspaces();
@@ -257,12 +269,10 @@ export function createStartupRestoreController(deps: StartupRestoreDeps) {
   }
 
   function isPristineWelcomeTab(tab: DocTab | null | undefined): boolean {
+    if (!tab || tab.path || tab.dirty) return false;
     return (
-      !!tab &&
-      !tab.path &&
-      !tab.dirty &&
-      tab.title === WELCOME_MD_TITLE &&
-      tab.content === WELCOME_MD
+      (tab.title === WELCOME_MD_TITLE && tab.content === WELCOME_MD) ||
+      (tab.title === WELCOME_MD_TITLE_EN && tab.content === WELCOME_MD_EN)
     );
   }
 

@@ -1,7 +1,14 @@
 // 斜杠块命令菜单（/）：支持中文、英文、拼音快速检索与全键盘导航
 
 import type { Editor } from "@tiptap/core";
-import { insertMdxComponent, MDX_COMPONENT_ITEMS, type MdxComponentId } from "./mdxInsert";
+import { getResolvedLocale, t } from "../i18n";
+import {
+  getMdxComponentDesc,
+  getMdxComponentTitle,
+  insertMdxComponent,
+  MDX_COMPONENT_ITEMS,
+  type MdxComponentId,
+} from "./mdxInsert";
 import { inTableCell, insertMermaid } from "./mermaidInsert";
 import { inInlineCode } from "./clipboardContext";
 import { iconSvg, type IconName } from "../utils/icons";
@@ -17,164 +24,168 @@ interface SlashItem {
   run: (editor: Editor) => void;
 }
 
-const SLASH_ITEMS: SlashItem[] = [
-  {
-    id: "h1",
-    icon: "h1",
-    title: "一级标题",
-    desc: "章节大标题",
-    kbd: "#",
-    keywords: "h1 heading title 一级标题 biaoti",
-    run: (ed) => ed.chain().focus().toggleHeading({ level: 1 }).run(),
-  },
-  {
-    id: "h2",
-    icon: "h2",
-    title: "二级标题",
-    desc: "主要小节标题",
-    kbd: "##",
-    keywords: "h2 heading 二级标题 xiaojie",
-    run: (ed) => ed.chain().focus().toggleHeading({ level: 2 }).run(),
-  },
-  {
-    id: "h3",
-    icon: "h3",
-    title: "三级标题",
-    desc: "细分子标题",
-    kbd: "###",
-    keywords: "h3 heading 三级标题",
-    run: (ed) => ed.chain().focus().toggleHeading({ level: 3 }).run(),
-  },
-  {
-    id: "h4",
-    icon: "h4",
-    title: "四级标题",
-    desc: "小节内分组标题",
-    kbd: "####",
-    keywords: "h4 heading 四级标题 siji",
-    run: (ed) => ed.chain().focus().toggleHeading({ level: 4 }).run(),
-  },
-  {
-    id: "h5",
-    icon: "h5",
-    title: "五级标题",
-    desc: "更细一级的分组标题",
-    kbd: "#####",
-    keywords: "h5 heading 五级标题 wuji",
-    run: (ed) => ed.chain().focus().toggleHeading({ level: 5 }).run(),
-  },
-  {
-    id: "h6",
-    icon: "h6",
-    title: "六级标题",
-    desc: "最细一级的小标题",
-    kbd: "######",
-    keywords: "h6 heading 六级标题 liuji",
-    run: (ed) => ed.chain().focus().toggleHeading({ level: 6 }).run(),
-  },
-  {
-    id: "code",
-    icon: "code",
-    title: "代码块",
-    desc: "带高亮与一键纯代码复制",
-    kbd: "```",
-    keywords: "code block 代码块 daima",
-    run: (ed) => ed.chain().focus().toggleCodeBlock().run(),
-  },
-  {
-    id: "mermaid",
-    icon: "code",
-    title: "Mermaid 流程图",
-    desc: "改几行文字，就能画一张图",
-    kbd: "```mermaid",
-    keywords: "mermaid flowchart graph 图表 流程图 liuchengtu",
-    run: insertMermaid,
-  },
-  {
-    id: "table",
-    icon: "table",
-    title: "表格",
-    desc: "3×3 所见即所得表格",
-    kbd: "| |",
-    keywords: "table 表格 biaoge",
-    run: (ed) => ed.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
-  },
-  {
-    id: "callout",
-    icon: "callout",
-    title: "提示框 Callout",
-    desc: "高亮要点/警告/技巧",
-    kbd: "[!TIP]",
-    keywords: "callout tip note warning important caution 提示框 警示 tishi",
-    run: (ed) =>
-      ed
-        .chain()
-        .focus()
-        .insertContent({
-          type: "callout",
-          attrs: { kind: "tip" },
-          content: [{ type: "paragraph" }],
-        })
-        .run(),
-  },
-  {
-    id: "task",
-    icon: "task",
-    title: "任务清单",
-    desc: "可勾选的待办列表",
-    kbd: "- [ ]",
-    keywords: "task todo checklist 任务 daiban",
-    run: (ed) => ed.chain().focus().toggleTaskList().run(),
-  },
-  {
-    id: "quote",
-    icon: "quote",
-    title: "引用块",
-    desc: "引言或摘录",
-    kbd: ">",
-    keywords: "quote blockquote 引用 yinyong",
-    run: (ed) => ed.chain().focus().toggleBlockquote().run(),
-  },
-  {
-    id: "math",
-    icon: "math",
-    title: "数学公式块",
-    desc: "KaTeX 独立公式",
-    kbd: "$$",
-    keywords: "math latex formula 公式 gongshi",
-    run: (ed) =>
-      ed
-        .chain()
-        .focus()
-        .insertContent({
-          type: inTableCell(ed.state.selection.$from) ? "mathInline" : "mathBlock",
-          attrs: { latex: "E = mc^2" },
-        })
-        .run(),
-  },
-  {
-    id: "hr",
-    icon: "hr",
-    title: "分割线",
-    desc: "水平分隔内容",
-    kbd: "---",
-    keywords: "hr divider line 分割线 fengexian",
-    run: (ed) => ed.chain().focus().setHorizontalRule().run(),
-  },
-];
+function getSlashItems(): SlashItem[] {
+  return [
+    {
+      id: "h1",
+      icon: "h1",
+      title: t("editor.slash.h1.title"),
+      desc: t("editor.slash.h1.desc"),
+      kbd: "#",
+      keywords: "h1 heading title 一级标题 biaoti",
+      run: (ed) => ed.chain().focus().toggleHeading({ level: 1 }).run(),
+    },
+    {
+      id: "h2",
+      icon: "h2",
+      title: t("editor.slash.h2.title"),
+      desc: t("editor.slash.h2.desc"),
+      kbd: "##",
+      keywords: "h2 heading 二级标题 xiaojie",
+      run: (ed) => ed.chain().focus().toggleHeading({ level: 2 }).run(),
+    },
+    {
+      id: "h3",
+      icon: "h3",
+      title: t("editor.slash.h3.title"),
+      desc: t("editor.slash.h3.desc"),
+      kbd: "###",
+      keywords: "h3 heading 三级标题",
+      run: (ed) => ed.chain().focus().toggleHeading({ level: 3 }).run(),
+    },
+    {
+      id: "h4",
+      icon: "h4",
+      title: t("editor.slash.h4.title"),
+      desc: t("editor.slash.h4.desc"),
+      kbd: "####",
+      keywords: "h4 heading 四级标题 siji",
+      run: (ed) => ed.chain().focus().toggleHeading({ level: 4 }).run(),
+    },
+    {
+      id: "h5",
+      icon: "h5",
+      title: t("editor.slash.h5.title"),
+      desc: t("editor.slash.h5.desc"),
+      kbd: "#####",
+      keywords: "h5 heading 五级标题 wuji",
+      run: (ed) => ed.chain().focus().toggleHeading({ level: 5 }).run(),
+    },
+    {
+      id: "h6",
+      icon: "h6",
+      title: t("editor.slash.h6.title"),
+      desc: t("editor.slash.h6.desc"),
+      kbd: "######",
+      keywords: "h6 heading 六级标题 liuji",
+      run: (ed) => ed.chain().focus().toggleHeading({ level: 6 }).run(),
+    },
+    {
+      id: "code",
+      icon: "code",
+      title: t("editor.slash.code.title"),
+      desc: t("editor.slash.code.desc"),
+      kbd: "```",
+      keywords: "code block 代码块 daima",
+      run: (ed) => ed.chain().focus().toggleCodeBlock().run(),
+    },
+    {
+      id: "mermaid",
+      icon: "code",
+      title: t("editor.slash.mermaid.title"),
+      desc: t("editor.slash.mermaid.desc"),
+      kbd: "```mermaid",
+      keywords: "mermaid flowchart graph diagram 图表 流程图 liuchengtu",
+      run: insertMermaid,
+    },
+    {
+      id: "table",
+      icon: "table",
+      title: t("editor.slash.table.title"),
+      desc: t("editor.slash.table.desc"),
+      kbd: "| |",
+      keywords: "table 表格 biaoge",
+      run: (ed) => ed.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+    },
+    {
+      id: "callout",
+      icon: "callout",
+      title: t("editor.slash.callout.title"),
+      desc: t("editor.slash.callout.desc"),
+      kbd: "[!TIP]",
+      keywords: "callout tip note warning important caution 提示框 警示 tishi",
+      run: (ed) =>
+        ed
+          .chain()
+          .focus()
+          .insertContent({
+            type: "callout",
+            attrs: { kind: "tip" },
+            content: [{ type: "paragraph" }],
+          })
+          .run(),
+    },
+    {
+      id: "task",
+      icon: "task",
+      title: t("editor.slash.task.title"),
+      desc: t("editor.slash.task.desc"),
+      kbd: "- [ ]",
+      keywords: "task todo checklist 任务清单 daiban",
+      run: (ed) => ed.chain().focus().toggleTaskList().run(),
+    },
+    {
+      id: "quote",
+      icon: "quote",
+      title: t("editor.slash.quote.title"),
+      desc: t("editor.slash.quote.desc"),
+      kbd: ">",
+      keywords: "quote blockquote 引用块 yinyong",
+      run: (ed) => ed.chain().focus().toggleBlockquote().run(),
+    },
+    {
+      id: "math",
+      icon: "math",
+      title: t("editor.slash.math.title"),
+      desc: t("editor.slash.math.desc"),
+      kbd: "$$",
+      keywords: "math latex formula 公式 gongshi",
+      run: (ed) =>
+        ed
+          .chain()
+          .focus()
+          .insertContent({
+            type: inTableCell(ed.state.selection.$from) ? "mathInline" : "mathBlock",
+            attrs: { latex: "E = mc^2" },
+          })
+          .run(),
+    },
+    {
+      id: "hr",
+      icon: "hr",
+      title: t("editor.slash.hr.title"),
+      desc: t("editor.slash.hr.desc"),
+      kbd: "---",
+      keywords: "hr divider line 分割线 fengexian",
+      run: (ed) => ed.chain().focus().setHorizontalRule().run(),
+    },
+  ];
+}
 
-const MDX_SLASH_ITEMS: SlashItem[] = MDX_COMPONENT_ITEMS.map((item) => ({
-  id: `mdx-${item.id}`,
-  icon: item.icon,
-  title: item.title,
-  desc: item.desc,
-  kbd: item.kbd,
-  keywords: item.keywords,
-  mdxId: item.id,
-  run: (ed) => {
-    insertMdxComponent(ed, item.id);
-  },
-}));
+function getMdxSlashItems(): SlashItem[] {
+  return MDX_COMPONENT_ITEMS.map((item) => ({
+    id: `mdx-${item.id}`,
+    icon: item.icon,
+    title: getMdxComponentTitle(item.id),
+    desc: getMdxComponentDesc(item.id),
+    kbd: item.kbd,
+    keywords: item.keywords,
+    mdxId: item.id,
+    run: (ed) => {
+      insertMdxComponent(ed, item.id);
+    },
+  }));
+}
 
 function escapeHtml(raw: string): string {
   return raw.replace(
@@ -190,7 +201,7 @@ export class SlashMenuController {
   private onToast?: (msg: string) => void;
   private active = false;
   private range: { from: number; to: number } | null = null;
-  private filtered: SlashItem[] = SLASH_ITEMS;
+  private filtered: SlashItem[] = [];
   private selected = 0;
   private renderedKey = "";
 
@@ -241,7 +252,8 @@ export class SlashMenuController {
     const from = selection.from - slashLen;
     const to = selection.from;
 
-    const pool = this.isMdx?.() ? [...SLASH_ITEMS, ...MDX_SLASH_ITEMS] : SLASH_ITEMS;
+    const slashItems = getSlashItems();
+    const pool = this.isMdx?.() ? [...slashItems, ...getMdxSlashItems()] : slashItems;
     const list = query
       ? pool.filter(
           (i) => i.title.toLowerCase().includes(query) || i.keywords.toLowerCase().includes(query),
@@ -253,7 +265,7 @@ export class SlashMenuController {
       return;
     }
 
-    const nextKey = list.map((i) => i.id).join(",");
+    const nextKey = `${getResolvedLocale()}:${list.map((i) => i.id).join(",")}`;
     this.active = true;
     this.range = { from, to };
     this.filtered = list;

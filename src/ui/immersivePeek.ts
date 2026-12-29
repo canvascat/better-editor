@@ -1,4 +1,5 @@
 import MarkdownIt from "markdown-it";
+import { t } from "../i18n";
 
 export interface PeekTarget {
   index: number;
@@ -111,10 +112,11 @@ export function createImmersivePeek(opts: ImmersivePeekHostOptions) {
     const targets = extractPeekTargets(opts.getMarkdown(), opts.getHeadings?.());
     const current = opts.getCurrentTargetIndex?.(targets) ?? -1;
     previous = doc.activeElement as HTMLElement | null;
-    title.textContent = targets[0]?.kind === "heading" ? "大纲目录" : "段落跳转";
+    title.textContent =
+      targets[0]?.kind === "heading" ? t("peek.outlineTitle") : t("peek.paragraphTitle");
     menu.setAttribute("role", targets.length ? "menu" : "group");
     menu.setAttribute("aria-label", title.textContent);
-    if (!targets.length) list.textContent = "暂无章节标题";
+    if (!targets.length) list.textContent = t("peek.emptyHeadings");
     for (const target of targets) {
       const item = doc.createElement("button");
       item.type = "button";
