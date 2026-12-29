@@ -1,5 +1,6 @@
 // 统一快捷键注册表：全局 keydown、设置中心快捷键页、命令面板与提示文案共用单一数据源
 
+import { t, type MessageKey } from "../i18n";
 import { isMac } from "../services/bridge";
 
 export type ShortcutCategory = "files" | "nav" | "view" | "edit";
@@ -367,7 +368,7 @@ export function eventToShortcutCombo(e: KeyboardEvent): string | null {
 }
 
 function formatSingleCombo(combo: string, mac: boolean): string {
-  if (!combo) return "未设置";
+  if (!combo) return t("shortcuts.unset");
   const parts = combo.split("+");
   if (mac) {
     return parts
@@ -391,7 +392,7 @@ function formatSingleCombo(combo: string, mac: boolean): string {
 }
 
 export function formatShortcutCombo(combo: string, mac = isMac()): string {
-  if (!combo) return "未设置";
+  if (!combo) return t("shortcuts.unset");
   return combo
     .split(" / ")
     .map((part) => formatSingleCombo(part.trim(), mac))
@@ -400,6 +401,71 @@ export function formatShortcutCombo(combo: string, mac = isMac()): string {
 
 export function getShortcutDef(id: string): ShortcutDef | undefined {
   return DEF_BY_ID.get(id);
+}
+
+const SHORTCUT_LABEL_KEYS: Record<string, MessageKey> = {
+  save: "shortcuts.save.label",
+  saveAs: "shortcuts.saveAs.label",
+  print: "shortcuts.print.label",
+  openFolder: "shortcuts.openFolder.label",
+  openCloudWorkspace: "shortcuts.openCloudWorkspace.label",
+  newTab: "shortcuts.newTab.label",
+  closeTab: "shortcuts.closeTab.label",
+  treeRename: "shortcuts.treeRename.label",
+  treeDelete: "shortcuts.treeDelete.label",
+  cmdPalette: "shortcuts.cmdPalette.label",
+  findInDoc: "shortcuts.findInDoc.label",
+  searchWorkspace: "shortcuts.searchWorkspace.label",
+  toggleOutline: "shortcuts.toggleOutline.label",
+  openSettings: "shortcuts.openSettings.label",
+  openHelp: "shortcuts.openHelp.label",
+  toggleSidebar: "shortcuts.toggleSidebar.label",
+  toggleSplit: "shortcuts.toggleSplit.label",
+  toggleSource: "shortcuts.toggleSource.label",
+  toggleImmersive: "shortcuts.toggleImmersive.label",
+  toggleFocusMode: "shortcuts.toggleFocusMode.label",
+  toggleTypewriterMode: "shortcuts.toggleTypewriterMode.label",
+  fontZoom: "shortcuts.fontZoom.label",
+  toggleLightDark: "shortcuts.toggleLightDark.label",
+  cnTypography: "shortcuts.cnTypography.label",
+  cssEmergencyReset: "shortcuts.cssEmergencyReset.label",
+  openPublish: "shortcuts.openPublish.label",
+  copyMarkdown: "shortcuts.copyMarkdown.label",
+  slashMenu: "shortcuts.slashMenu.label",
+  hardBreak: "shortcuts.hardBreak.label",
+  codeSelectAll: "shortcuts.codeSelectAll.label",
+};
+
+const SHORTCUT_DESC_KEYS: Record<string, MessageKey> = {
+  save: "shortcuts.save.desc",
+  print: "shortcuts.print.desc",
+  openCloudWorkspace: "shortcuts.openCloudWorkspace.desc",
+  treeRename: "shortcuts.treeRename.desc",
+  treeDelete: "shortcuts.treeDelete.desc",
+  toggleOutline: "shortcuts.toggleOutline.desc",
+  toggleSidebar: "shortcuts.toggleSidebar.desc",
+  toggleFocusMode: "shortcuts.toggleFocusMode.desc",
+  toggleTypewriterMode: "shortcuts.toggleTypewriterMode.desc",
+  fontZoom: "shortcuts.fontZoom.desc",
+  cnTypography: "shortcuts.cnTypography.desc",
+  cssEmergencyReset: "shortcuts.cssEmergencyReset.desc",
+  slashMenu: "shortcuts.slashMenu.desc",
+};
+
+export function getShortcutCategoryLabel(id: ShortcutCategory): string {
+  return t(`shortcuts.cat.${id}`);
+}
+
+export function getShortcutLabel(id: string): string {
+  const key = SHORTCUT_LABEL_KEYS[id];
+  if (key) return t(key);
+  return DEF_BY_ID.get(id)?.label ?? id;
+}
+
+export function getShortcutDescription(id: string): string | undefined {
+  const key = SHORTCUT_DESC_KEYS[id];
+  if (key) return t(key);
+  return DEF_BY_ID.get(id)?.description;
 }
 
 export function getEffectiveShortcut(
@@ -486,12 +552,12 @@ export function validateRecordedShortcut(
 ): string | null {
   if (!combo) return null;
   if (RESERVED_COMBOS.has(combo)) {
-    return `「${formatShortcutCombo(combo)}」为系统保留快捷键，请换一个组合`;
+    return t("shortcuts.errReserved", { combo: formatShortcutCombo(combo) });
   }
   for (const def of CUSTOMIZABLE_DEFS) {
     if (def.id === actionId) continue;
     if (getEffectiveShortcut(def.id, customMap) === combo) {
-      return `与「${def.label}」冲突，请先修改或清除原绑定`;
+      return t("shortcuts.errConflict", { label: getShortcutLabel(def.id) });
     }
   }
   return null;

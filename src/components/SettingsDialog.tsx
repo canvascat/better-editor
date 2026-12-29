@@ -30,6 +30,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useI18n, type LocalePreference, type MessageKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
   bridge,
@@ -39,7 +40,15 @@ import {
 } from "@/services/bridge";
 import type { SettingsDialogState } from "@/store/dialogStore";
 import { useDialogStore, useSettingsStore } from "@/store/useStore";
-import { SKINS, migrateSkinId, type SkinId } from "@/styles/skins";
+import {
+  SKINS,
+  getSkinDesc,
+  getSkinDisplayName,
+  getSkinOptionLabel,
+  getSkinSecondaryName,
+  migrateSkinId,
+  type SkinId,
+} from "@/styles/skins";
 import {
   assetDirectoryError,
   closeSettingsDialog,
@@ -52,6 +61,7 @@ import {
   handleAutoUpdateChange,
   handleCheckUpdateClick,
   handleCustomThemeSelect,
+  handleLocaleChange,
   handleRestoreSessionChange,
   handleShowPublishChange,
   handleThemeCreateTemplate,
@@ -76,6 +86,9 @@ import {
   eventToShortcutCombo,
   formatShortcutCombo,
   getEffectiveShortcut,
+  getShortcutCategoryLabel,
+  getShortcutDescription,
+  getShortcutLabel,
   hasAnyCustomShortcut,
   isShortcutCustomized,
   validateRecordedShortcut,
@@ -106,25 +119,25 @@ import { fmtVer, triggerApplyPwaUpdate } from "@/ui/updateDialog";
 
 interface SettingsNavItem {
   id: SettingsTab;
-  label: string;
+  labelKey: MessageKey;
   icon: typeof Contrast;
   dividerBefore?: boolean;
 }
 
 const SETTINGS_TABS: SettingsNavItem[] = [
-  { id: "appearance", label: "外观与主题", icon: Contrast },
-  { id: "writing", label: "写作与文件", icon: SlidersHorizontal },
-  { id: "image-host", label: "图床服务", icon: CloudUpload },
-  { id: "shortcuts", label: "快捷键", icon: Keyboard },
-  { id: "about", label: "更新与关于", icon: Info, dividerBefore: true },
+  { id: "appearance", labelKey: "settings.tab.appearance", icon: Contrast },
+  { id: "writing", labelKey: "settings.tab.writing", icon: SlidersHorizontal },
+  { id: "image-host", labelKey: "settings.tab.imageHost", icon: CloudUpload },
+  { id: "shortcuts", labelKey: "settings.tab.shortcuts", icon: Keyboard },
+  { id: "about", labelKey: "settings.tab.about", icon: Info, dividerBefore: true },
 ];
 
-const TAB_LABELS: Record<SettingsTab, string> = {
-  appearance: "外观与主题",
-  writing: "写作与文件",
-  "image-host": "图床服务",
-  shortcuts: "快捷键",
-  about: "更新与关于",
+const TAB_LABEL_KEYS: Record<SettingsTab, MessageKey> = {
+  appearance: "settings.tab.appearance",
+  writing: "settings.tab.writing",
+  "image-host": "settings.tab.imageHost",
+  shortcuts: "settings.tab.shortcuts",
+  about: "settings.tab.about",
 };
 
 interface SearchableSetting {
@@ -137,254 +150,269 @@ interface SearchableSetting {
   openFold?: boolean;
 }
 
-const SEARCHABLE_SETTINGS: SearchableSetting[] = [
-  {
-    id: "skin",
-    title: "精选皮肤",
-    description: "6 套原生质感主题（青瓷、笺纸、刊物、午夜、黑曜、暮色）",
-    keywords: "皮肤 主题 颜色 浅色 深色 skin theme",
-    tab: "appearance",
-    elementId: "set-sec-skin",
-  },
-  {
-    id: "follow-system",
-    title: "跟随系统深浅色自动切换",
-    description: "开启后会随操作系统外观在首选浅色与深色皮肤间切换",
-    keywords: "深浅色 暗黑 自动 夜间 跟随系统 dark light",
-    tab: "appearance",
-    elementId: "set-theme-follow-system",
-  },
-  {
-    id: "light-skin",
-    title: "首选浅色皮肤",
-    description: "系统处于浅色外观时自动使用的皮肤",
-    keywords: "浅色 皮肤 日间 light",
-    tab: "appearance",
-    elementId: "set-light-skin",
-  },
-  {
-    id: "dark-skin",
-    title: "首选深色皮肤",
-    description: "系统处于深色外观时自动使用的皮肤",
-    keywords: "深色 暗黑 皮肤 夜间 dark",
-    tab: "appearance",
-    elementId: "set-dark-skin",
-  },
-  {
-    id: "ui-font",
-    title: "界面字体",
-    description: "菜单、侧栏和设置中心使用的字体，默认跟随主题",
-    keywords: "字体 界面 菜单 font ui",
-    tab: "appearance",
-    elementId: "set-ui-font",
-  },
-  {
-    id: "editor-font",
-    title: "编辑器字体",
-    description: "正文、预览、导出和打印使用的字体，默认跟随主题",
-    keywords: "字体 编辑器 正文 预览 font editor",
-    tab: "appearance",
-    elementId: "set-editor-font",
-  },
-  {
-    id: "code-font",
-    title: "代码字体",
-    description: "代码块、源码和导出代码使用的等宽字体，默认跟随主题",
-    keywords: "字体 代码 等宽 font mono code",
-    tab: "appearance",
-    elementId: "set-code-font",
-  },
-  {
-    id: "font-size",
-    title: "编辑区默认字号",
-    description: "调整正文文字大小（12px – 28px）",
-    keywords: "字体 字号 大小 font size",
-    tab: "appearance",
-    elementId: "set-font-size",
-  },
-  {
-    id: "line-height",
-    title: "正文默认行距",
-    description: "紧凑 1.65 / 标准 1.82 / 宽松 2.0",
-    keywords: "行距 行高 排版 间距 line height",
-    tab: "appearance",
-    elementId: "set-sec-layout",
-  },
-  {
-    id: "editor-width",
-    title: "正文版心宽度",
-    description: "调整阅读区最大宽度（560px – 1600px）",
-    keywords: "版心 宽度 居中 窄 宽 width",
-    tab: "appearance",
-    elementId: "set-editor-width",
-  },
-  {
-    id: "full-width",
-    title: "铺满全宽",
-    description: "看宽表格或大屏阅读时推荐",
-    keywords: "全宽 铺满 宽屏 full width",
-    tab: "appearance",
-    elementId: "set-editor-full-width",
-  },
-  {
-    id: "custom-theme",
-    title: "自定义 CSS 主题",
-    description: "导入、导出或新建外部 .css 主题文件",
-    keywords: "自定义 css 主题 导入 导出 模板 theme",
-    tab: "appearance",
-    elementId: "set-theme-select",
-    openFold: true,
-  },
-  {
-    id: "custom-css",
-    title: "附加自定义 CSS",
-    description: "直接编写自定义样式覆盖界面与排版细节",
-    keywords: "自定义 css 样式 代码 强调色 背景色 底色 style",
-    tab: "appearance",
-    elementId: "set-custom-css",
-    openFold: true,
-  },
-  {
-    id: "focus-mode",
-    title: "专注模式",
-    description: "淡化当前段落以外的文字",
-    keywords: "专注 淡化 段落 focus",
-    tab: "writing",
-    elementId: "set-focus-mode",
-  },
-  {
-    id: "typewriter-mode",
-    title: "打字机模式",
-    description: "让输入行保持在屏幕中央",
-    keywords: "打字机 居中 输入行 typewriter",
-    tab: "writing",
-    elementId: "set-typewriter-mode",
-  },
-  {
-    id: "immersive-wing",
-    title: "沉浸两翼",
-    description: "在晨雾与书案两种沉浸留白氛围间切换",
-    keywords: "沉浸 两翼 晨雾 书案 氛围",
-    tab: "writing",
-    elementId: "set-sec-writing-env",
-  },
-  {
-    id: "show-publish",
-    title: "在顶栏显示「发布 / 导出」按钮",
-    description: "隐藏后仍可按 Ctrl+Shift+C 或 Ctrl+K 随时打开发布工作台",
-    keywords: "顶栏 发布 导出 按钮 隐藏 显示",
-    tab: "writing",
-    elementId: "set-show-publish",
-  },
-  {
-    id: "reading-time",
-    title: "在底栏显示预计阅读时间",
-    description: "控制状态栏是否展示预计阅读分钟数",
-    keywords: "底栏 状态栏 阅读时间 分钟 字数",
-    tab: "writing",
-    elementId: "set-show-reading-time",
-  },
-  {
-    id: "soft-line-breaks",
-    title: "单回车直接换行",
-    description: "和 Typora 一样，段落里按一次回车就换行显示",
-    keywords: "回车 换行 软换行 typora markdown",
-    tab: "writing",
-    elementId: "set-soft-line-breaks",
-  },
-  {
-    id: "enable-mdx",
-    title: "启用 MDX 组件支持",
-    description: "在 .mdx 文档中实时渲染内置组件并提供快捷插入，关闭后按普通 Markdown 打开",
-    keywords: "mdx jsx 组件 卡片 选项卡 折叠 徽章 示例 component",
-    tab: "writing",
-    elementId: "set-enable-mdx",
-  },
-  {
-    id: "restore-session",
-    title: "启动时恢复上次会话",
-    description: "记住关闭前打开的文件夹与文档标签，下次启动自动回到上次位置",
-    keywords: "启动 会话 恢复 上次 标签 文件夹",
-    tab: "writing",
-    elementId: "set-restore-session",
-  },
-  {
-    id: "auto-save",
-    title: "自动保存",
-    description: "停笔 2 秒后自动保存，未命名文档只保留草稿",
-    keywords: "自动 保存 落盘 草稿 auto save",
-    tab: "writing",
-    elementId: "set-auto-save",
-  },
-  {
-    id: "cloud-auto-save",
-    title: "云端仓库自动保存",
-    description: "默认手动 Ctrl+S 提交，开启后可按设定间隔自动推送到 GitHub / Gitee / WebDAV",
-    keywords: "云端 github gitee webdav 自动 保存 提交 推送 间隔 cloud auto save",
-    tab: "writing",
-    elementId: "set-cloud-auto-save",
-  },
-  {
-    id: "asset-dir",
-    title: "图片保存方式",
-    description: "按文档分开、同目录共用或直传图床外链",
-    keywords: "图片 保存 目录 附件 assets",
-    tab: "writing",
-    elementId: "asset-dir-heading",
-  },
-  {
-    id: "image-host",
-    title: "图床服务",
-    description: "配置 GitHub 仓库或 S3 兼容对象存储（R2 / OSS / COS / MinIO）",
-    keywords: "图床 外链 上传 github s3 r2 oss cos minio image host",
-    tab: "image-host",
-    elementId: "set-pane-image-host",
-  },
-  {
-    id: "check-update",
-    title: "版本与检查更新",
-    description: "查看当前版本号并手动检查 GitHub Releases 更新",
-    keywords: "版本 更新 检查 升级 version update",
-    tab: "about",
-    elementId: "btn-check-update",
-  },
-  {
-    id: "auto-update",
-    title: "启动后自动静默检查更新",
-    description: "不会弹窗打断写作，只静默核验 GitHub Releases",
-    keywords: "自动 更新 静默 检查",
-    tab: "about",
-    elementId: "set-auto-update",
-  },
-  {
-    id: "local-data",
-    title: "本地数据与主题",
-    description: "完全离线、零遥测，导出主题示例 .css",
-    keywords: "本地 数据 离线 隐私 主题 导出",
-    tab: "about",
-    elementId: "btn-about-open-themes",
-  },
-  {
-    id: "opensource",
-    title: "开源与支持",
-    description: "去 GitHub 点颗 Star、推荐给朋友或反馈问题",
-    keywords: "开源 github star 反馈 issue 分享 推荐 关于",
-    tab: "about",
-    elementId: "btn-about-github-star",
-  },
-  ...SHORTCUT_DEFS.map((def): SearchableSetting => ({
-    id: `shortcut-${def.id}`,
-    title: `快捷键：${def.label}`,
-    description: def.displayOnly
-      ? formatShortcutCombo(def.displayOnly)
-      : def.defaultCombo
-        ? formatShortcutCombo(def.defaultCombo)
-        : "未设置（可自定义）",
-    keywords: `快捷键 shortcut ${def.label} ${def.defaultCombo} ${def.altDefaultCombo ?? ""} ${def.displayOnly ?? ""}`,
-    tab: "shortcuts",
-    elementId: `set-shortcut-${def.id}`,
-  })),
-];
+function buildSearchableSettings(
+  t: (key: MessageKey, params?: Record<string, string | number>) => string,
+): SearchableSetting[] {
+  return [
+    {
+      id: "skin",
+      title: t("settings.skin.title"),
+      description: t("settings.skin.searchDesc"),
+      keywords: "皮肤 主题 颜色 浅色 深色 skin theme",
+      tab: "appearance",
+      elementId: "set-sec-skin",
+    },
+    {
+      id: "follow-system",
+      title: t("settings.skin.followSystem"),
+      description: t("settings.skin.followSystemSearchDesc"),
+      keywords: "深浅色 暗黑 自动 夜间 跟随系统 dark light system",
+      tab: "appearance",
+      elementId: "set-theme-follow-system",
+    },
+    {
+      id: "light-skin",
+      title: t("settings.skin.lightSkin"),
+      description: t("settings.skin.lightSkinSearchDesc"),
+      keywords: "浅色 皮肤 日间 light theme",
+      tab: "appearance",
+      elementId: "set-light-skin",
+    },
+    {
+      id: "dark-skin",
+      title: t("settings.skin.darkSkin"),
+      description: t("settings.skin.darkSkinSearchDesc"),
+      keywords: "深色 暗黑 皮肤 夜间 dark theme",
+      tab: "appearance",
+      elementId: "set-dark-skin",
+    },
+    {
+      id: "locale",
+      title: t("settings.lang.title"),
+      description: t("settings.lang.description"),
+      keywords: t("settings.lang.keywords"),
+      tab: "appearance",
+      elementId: "set-locale",
+    },
+    {
+      id: "ui-font",
+      title: t("settings.fonts.ui"),
+      description: t("settings.fonts.uiSearchDesc"),
+      keywords: "字体 界面 菜单 font ui",
+      tab: "appearance",
+      elementId: "set-ui-font",
+    },
+    {
+      id: "editor-font",
+      title: t("settings.fonts.editor"),
+      description: t("settings.fonts.editorSearchDesc"),
+      keywords: "字体 编辑器 正文 预览 font editor",
+      tab: "appearance",
+      elementId: "set-editor-font",
+    },
+    {
+      id: "code-font",
+      title: t("settings.fonts.code"),
+      description: t("settings.fonts.codeSearchDesc"),
+      keywords: "字体 代码 等宽 font mono code",
+      tab: "appearance",
+      elementId: "set-code-font",
+    },
+    {
+      id: "font-size",
+      title: t("settings.typo.fontSizeDialog"),
+      description: t("settings.typo.fontSizeSearchDesc"),
+      keywords: "字体 字号 大小 font size",
+      tab: "appearance",
+      elementId: "set-font-size",
+    },
+    {
+      id: "line-height",
+      title: t("settings.typo.lineHeightDialog"),
+      description: t("settings.typo.lineHeightSearchDesc"),
+      keywords: "行距 行高 排版 间距 line height",
+      tab: "appearance",
+      elementId: "set-sec-layout",
+    },
+    {
+      id: "editor-width",
+      title: t("settings.typo.widthDialog"),
+      description: t("settings.typo.widthSearchDesc"),
+      keywords: "版心 宽度 居中 窄 宽 width",
+      tab: "appearance",
+      elementId: "set-editor-width",
+    },
+    {
+      id: "full-width",
+      title: t("settings.typo.fullWidth"),
+      description: t("settings.typo.fullWidthDesc"),
+      keywords: "全宽 铺满 宽屏 full width",
+      tab: "appearance",
+      elementId: "set-editor-full-width",
+    },
+    {
+      id: "custom-theme",
+      title: t("settings.advanced.customThemeTitle"),
+      description: t("settings.advanced.customThemeSearchDesc"),
+      keywords: "自定义 css 主题 导入 导出 模板 theme",
+      tab: "appearance",
+      elementId: "set-theme-select",
+      openFold: true,
+    },
+    {
+      id: "custom-css",
+      title: t("settings.advanced.customCssTitle"),
+      description: t("settings.advanced.customCssSearchDesc"),
+      keywords: "自定义 css 样式 代码 强调色 背景色 底色 style",
+      tab: "appearance",
+      elementId: "set-custom-css",
+      openFold: true,
+    },
+    {
+      id: "focus-mode",
+      title: t("settings.writing.focusMode"),
+      description: t("settings.writing.focusModeDesc"),
+      keywords: "专注 淡化 段落 focus",
+      tab: "writing",
+      elementId: "set-focus-mode",
+    },
+    {
+      id: "typewriter-mode",
+      title: t("settings.writing.typewriterMode"),
+      description: t("settings.writing.typewriterModeDesc"),
+      keywords: "打字机 居中 输入行 typewriter",
+      tab: "writing",
+      elementId: "set-typewriter-mode",
+    },
+    {
+      id: "immersive-wing",
+      title: t("settings.writing.wing"),
+      description: t("settings.writing.wingSearchDesc"),
+      keywords: "沉浸 两翼 晨雾 书案 氛围 immersive wing mist desk",
+      tab: "writing",
+      elementId: "set-sec-writing-env",
+    },
+    {
+      id: "show-publish",
+      title: t("settings.writing.showPublish"),
+      description: t("settings.writing.showPublishDesc"),
+      keywords: "顶栏 发布 导出 按钮 隐藏 显示 publish export",
+      tab: "writing",
+      elementId: "set-show-publish",
+    },
+    {
+      id: "reading-time",
+      title: t("settings.writing.showReadingTime"),
+      description: t("settings.writing.showReadingTimeSearchDesc"),
+      keywords: "底栏 状态栏 阅读时间 分钟 字数 reading time",
+      tab: "writing",
+      elementId: "set-show-reading-time",
+    },
+    {
+      id: "soft-line-breaks",
+      title: t("settings.writing.softBreaks"),
+      description: t("settings.writing.softBreaksSearchDesc"),
+      keywords: "回车 换行 软换行 typora markdown line break",
+      tab: "writing",
+      elementId: "set-soft-line-breaks",
+    },
+    {
+      id: "enable-mdx",
+      title: t("settings.writing.enableMdx"),
+      description: t("settings.writing.enableMdxSearchDesc"),
+      keywords: "mdx jsx 组件 卡片 选项卡 折叠 徽章 示例 component",
+      tab: "writing",
+      elementId: "set-enable-mdx",
+    },
+    {
+      id: "restore-session",
+      title: t("settings.writing.restoreSession"),
+      description: t("settings.writing.restoreSessionLocalDesc"),
+      keywords: "启动 会话 恢复 上次 标签 文件夹 restore session",
+      tab: "writing",
+      elementId: "set-restore-session",
+    },
+    {
+      id: "auto-save",
+      title: t("settings.writing.autoSave"),
+      description: t("settings.writing.autoSaveDesc"),
+      keywords: "自动 保存 落盘 草稿 auto save",
+      tab: "writing",
+      elementId: "set-auto-save",
+    },
+    {
+      id: "cloud-auto-save",
+      title: t("settings.writing.cloudAutoSave"),
+      description: t("settings.writing.cloudAutoSaveSearchDesc"),
+      keywords: "云端 github gitee webdav 自动 保存 提交 推送 间隔 cloud auto save",
+      tab: "writing",
+      elementId: "set-cloud-auto-save",
+    },
+    {
+      id: "asset-dir",
+      title: t("settings.writing.assetDir"),
+      description: t("settings.writing.assetDirSearchDesc"),
+      keywords: "图片 保存 目录 附件 assets image",
+      tab: "writing",
+      elementId: "asset-dir-heading",
+    },
+    {
+      id: "image-host",
+      title: t("settings.tab.imageHost"),
+      description: t("settings.imageHost.searchDesc"),
+      keywords: "图床 外链 上传 github s3 r2 oss cos minio image host",
+      tab: "image-host",
+      elementId: "set-pane-image-host",
+    },
+    {
+      id: "check-update",
+      title: t("settings.about.checkUpdateSearchTitle"),
+      description: t("settings.about.checkUpdateSearchDesc"),
+      keywords: "版本 更新 检查 升级 version update",
+      tab: "about",
+      elementId: "btn-check-update",
+    },
+    {
+      id: "auto-update",
+      title: t("settings.about.autoUpdate"),
+      description: t("settings.about.autoUpdateSearchDesc"),
+      keywords: "自动 更新 静默 检查 auto update",
+      tab: "about",
+      elementId: "set-auto-update",
+    },
+    {
+      id: "local-data",
+      title: t("settings.about.dataSearchTitle"),
+      description: t("settings.about.dataSearchDesc"),
+      keywords: "本地 数据 离线 隐私 主题 导出 local data offline theme",
+      tab: "about",
+      elementId: "btn-about-open-themes",
+    },
+    {
+      id: "opensource",
+      title: t("settings.about.ossSection"),
+      description: t("settings.about.ossSearchDesc"),
+      keywords: "开源 github star 反馈 issue 分享 推荐 关于 about",
+      tab: "about",
+      elementId: "btn-about-github-star",
+    },
+    ...SHORTCUT_DEFS.map((def): SearchableSetting => {
+      const label = getShortcutLabel(def.id);
+      return {
+        id: `shortcut-${def.id}`,
+        title: t("settings.shortcuts.searchPrefix", { label }),
+        description: def.displayOnly
+          ? formatShortcutCombo(def.displayOnly)
+          : def.defaultCombo
+            ? formatShortcutCombo(def.defaultCombo)
+            : t("settings.shortcuts.searchUnset"),
+        keywords: `快捷键 shortcut ${def.label} ${label} ${def.defaultCombo} ${def.altDefaultCombo ?? ""} ${def.displayOnly ?? ""}`,
+        tab: "shortcuts",
+        elementId: `set-shortcut-${def.id}`,
+      };
+    }),
+  ];
+}
 
 const SET_PANE_CLASS = "set-pane flex flex-col gap-5";
 const NO_CUSTOM_THEME_VALUE = "__none__";
@@ -395,11 +423,11 @@ const MUTED_TIP_CLASS = "muted-tip m-0 text-[12px] leading-[1.55] text-[var(--ui
 const STATUS_LEVEL_CLASS =
   "[&.ok]:text-[var(--ui-muted)] [&.warn]:text-[var(--ui-warn)] [&.error]:font-medium [&.error]:text-[var(--ui-danger)]";
 
-const CSS_SNIPPET_BUTTONS: { key: string; label: string }[] = [
-  { key: "accent", label: "+ 改强调色" },
-  { key: "line-height", label: "+ 改行距字距" },
-  { key: "bg", label: "+ 改画布底色" },
-  { key: "minimal-chrome", label: "+ 隐藏顶栏多余按钮" },
+const CSS_SNIPPET_BUTTONS: { key: string; labelKey: MessageKey }[] = [
+  { key: "accent", labelKey: "settings.advanced.snippetAccent" },
+  { key: "line-height", labelKey: "settings.advanced.snippetLineHeight" },
+  { key: "bg", labelKey: "settings.advanced.snippetBg" },
+  { key: "minimal-chrome", labelKey: "settings.advanced.snippetMinimal" },
 ];
 
 // 独立于 Dialog 外壳挂载，确保 Radix Portal 渲染完成后再执行 useLayoutEffect 绑定原生 ref 与事件
@@ -416,6 +444,7 @@ function SettingsDialogBody({
   recordingId: CustomizableShortcutId | null;
   setRecordingId: (id: CustomizableShortcutId | null) => void;
 }) {
+  const { t, locale, preference } = useI18n();
   const settings = useSettingsStore((s) => s.settings);
   const update = useDialogStore((s) => s.update);
   const fsSupported = bridge.isFsApiSupported();
@@ -433,9 +462,9 @@ function SettingsDialogBody({
   const imageHostReady = isImageHostConfigured(imageHostCfg);
   const imageHostSummary = imageHostReady
     ? imageHostCfg.kind === "s3"
-      ? `当前使用 S3 对象存储 · ${imageHostCfg.s3.bucket}`
-      : `当前使用 GitHub · ${imageHostCfg.github.repo}`
-    : "尚未完成配置，插入图片前请先前往「图床服务」填写";
+      ? t("settings.writing.imageHostS3Summary", { bucket: imageHostCfg.s3.bucket })
+      : t("settings.writing.imageHostGhSummary", { repo: imageHostCfg.github.repo })
+    : t("settings.writing.imageHostUnsetSummary");
   const autoSaveDisabled = wasSettingsLoadFailed();
 
   const followRef = useRef<HTMLInputElement | null>(null);
@@ -452,18 +481,21 @@ function SettingsDialogBody({
   const cloudInterval = String(settings.cloudAutoSaveIntervalSec ?? 60);
 
   const searchableSettings = useMemo(() => {
-    if (fsSupported) return SEARCHABLE_SETTINGS;
-    return SEARCHABLE_SETTINGS.filter(
-      (item) => item.id !== "auto-save" && item.id !== "shortcut-openFolder",
-    ).map((item) =>
-      item.id === "restore-session"
-        ? {
-            ...item,
-            description: "记住关闭前打开的云端仓库与文档标签，下次启动自动回到上次位置",
-          }
-        : item,
-    );
-  }, [fsSupported]);
+    const all = buildSearchableSettings(t);
+    if (fsSupported) return all;
+    return all
+      .filter((item) => item.id !== "auto-save" && item.id !== "shortcut-openFolder")
+      .map((item) =>
+        item.id === "restore-session"
+          ? {
+              ...item,
+              description: t("settings.writing.restoreSessionCloudDesc"),
+            }
+          : item,
+      );
+    // locale changes invalidate translated search items
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fsSupported, locale, t]);
 
   const trimmedQuery = searchQuery.trim().toLowerCase();
   const searchResults = useMemo(() => {
@@ -518,7 +550,7 @@ function SettingsDialogBody({
       const combo = eventToShortcutCombo(e);
       if (!combo) {
         if (!["Control", "Meta", "Alt", "Shift", "OS"].includes(e.key)) {
-          setShortcutError("请包含 Ctrl / ⌘ / Alt 修饰键，或使用 F1–F12 功能键");
+          setShortcutError(t("settings.shortcuts.needMod"));
         }
         return;
       }
@@ -533,7 +565,7 @@ function SettingsDialogBody({
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [recordingId, setRecordingId, settings.customShortcuts]);
+  }, [recordingId, setRecordingId, settings.customShortcuts, t]);
 
   // 同步非受控表单项属性（兼容外部 store 更新与 jsdom 直接读写 .value/.checked）
   useLayoutEffect(() => {
@@ -680,7 +712,7 @@ function SettingsDialogBody({
   return (
     <>
       <DialogTitle id="settings-title" className="sr-only">
-        设置中心
+        {t("settings.title")}
       </DialogTitle>
 
       {/* 左侧导航栏 */}
@@ -704,15 +736,15 @@ function SettingsDialogBody({
                 setSearchQuery("");
               }
             }}
-            placeholder="搜索设置"
-            aria-label="搜索设置"
+            placeholder={t("settings.searchPlaceholder")}
+            aria-label={t("settings.searchAria")}
             className="h-8 rounded-lg border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)] pr-2.5 pl-8 text-[12.5px] shadow-none placeholder:text-[var(--ui-muted)]"
           />
         </div>
 
         <nav
           role="tablist"
-          aria-label="设置分类"
+          aria-label={t("settings.navAria")}
           aria-orientation="vertical"
           className="flex flex-1 flex-col gap-0.5 max-sm:flex-row max-sm:overflow-x-auto"
         >
@@ -745,7 +777,7 @@ function SettingsDialogBody({
                     strokeWidth={1.7}
                     aria-hidden="true"
                   />
-                  <span className="truncate">{tab.label}</span>
+                  <span className="truncate">{t(tab.labelKey)}</span>
                 </button>
               </div>
             );
@@ -753,8 +785,8 @@ function SettingsDialogBody({
         </nav>
 
         <div className="mt-auto px-2 pt-3 text-[11px] leading-relaxed text-[var(--ui-muted)] max-sm:hidden">
-          <p className="m-0">设置即时保存 · Ctrl+, 打开</p>
-          <p className="m-0 opacity-80">CSS 急救：Ctrl+Alt+Shift+0</p>
+          <p className="m-0">{t("settings.navHint")}</p>
+          <p className="m-0 opacity-80">{t("settings.navHintCss")}</p>
         </div>
       </aside>
 
@@ -762,7 +794,7 @@ function SettingsDialogBody({
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--ui-sheet)]">
         <DialogClose
           className="absolute top-3.5 right-3.5 z-10 inline-flex size-7 items-center justify-center rounded-full border border-[color-mix(in_srgb,var(--ui-border)_75%,transparent)] bg-[var(--ui-card)]/90 text-[var(--ui-muted)] shadow-xs transition-colors hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent)]/35"
-          aria-label="关闭"
+          aria-label={t("common.close")}
         >
           <X className="size-3.5" aria-hidden="true" />
         </DialogClose>
@@ -774,7 +806,7 @@ function SettingsDialogBody({
           <div className="mx-auto flex w-full max-w-[580px] flex-col gap-5">
             {isSearching && (
               <section id="set-search-results" className="flex flex-col gap-4">
-                <h2 className={SET_PAGE_TITLE_CLASS}>搜索结果</h2>
+                <h2 className={SET_PAGE_TITLE_CLASS}>{t("settings.searchResults")}</h2>
                 {searchResults.length > 0 ? (
                   <SettingsGroupCard>
                     {searchResults.map((item) => (
@@ -794,7 +826,7 @@ function SettingsDialogBody({
                           </small>
                         </span>
                         <span className="flex shrink-0 items-center gap-1 text-[11.5px] text-[var(--ui-muted)]">
-                          <span>{TAB_LABELS[item.tab]}</span>
+                          <span>{t(TAB_LABEL_KEYS[item.tab])}</span>
                           <ChevronRight className="size-3.5 opacity-60" aria-hidden="true" />
                         </span>
                       </button>
@@ -802,7 +834,7 @@ function SettingsDialogBody({
                   </SettingsGroupCard>
                 ) : (
                   <div className="rounded-xl border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)] px-4 py-8 text-center text-[13px] text-[var(--ui-muted)]">
-                    未找到匹配的设置项
+                    {t("settings.searchEmpty")}
                   </div>
                 )}
               </section>
@@ -816,26 +848,27 @@ function SettingsDialogBody({
                 (isSearching || dialog.tab !== "appearance") && "hidden",
               )}
             >
-              <h2 className={SET_PAGE_TITLE_CLASS}>外观与主题</h2>
+              <h2 className={SET_PAGE_TITLE_CLASS}>{t("settings.tab.appearance")}</h2>
 
               <section className={SETTINGS_SECTION_CLASS} aria-labelledby="set-sec-skin">
                 <h3 id="set-sec-skin" className={SETTINGS_SECTION_TITLE_CLASS}>
-                  皮肤与明暗
+                  {t("settings.skin.section")}
                 </h3>
                 <div className="flex flex-col gap-3">
                   <div className={SETTINGS_CARD_CLASS}>
                     <div className="p-4">
                       <div className="mb-2.5 flex items-baseline justify-between gap-2">
                         <span className="text-[13.5px] font-normal text-[var(--ui-text)]">
-                          精选皮肤
+                          {t("settings.skin.title")}
                         </span>
                         <small className="text-[11.5px] text-[var(--ui-muted)]">
-                          6 套原生质感主题
+                          {t("settings.skin.desc")}
                         </small>
                       </div>
                       <div className="skin-cards grid grid-cols-3 gap-2.5">
                         {SKINS.map((s) => {
                           const active = !settings.customThemeId && activeSkin === s.id;
+                          const secondaryName = getSkinSecondaryName(s, locale);
                           return (
                             <button
                               key={s.id}
@@ -866,10 +899,15 @@ function SettingsDialogBody({
                                     active && "text-[var(--ui-accent)]",
                                   )}
                                 >
-                                  {s.name}{" "}
-                                  <small className="skin-card-en text-[10.5px] font-medium text-[var(--ui-muted)]">
-                                    {s.enName}
-                                  </small>
+                                  {getSkinDisplayName(s, locale)}
+                                  {secondaryName && (
+                                    <>
+                                      {" "}
+                                      <small className="skin-card-en text-[10.5px] font-medium text-[var(--ui-muted)]">
+                                        {secondaryName}
+                                      </small>
+                                    </>
+                                  )}
                                 </span>
                                 <small
                                   className={cn(
@@ -878,7 +916,7 @@ function SettingsDialogBody({
                                       "text-[color-mix(in_srgb,var(--ui-accent)_82%,var(--ui-text))]",
                                   )}
                                 >
-                                  {s.desc}
+                                  {getSkinDesc(s)}
                                 </small>
                               </span>
                             </button>
@@ -894,10 +932,10 @@ function SettingsDialogBody({
                       inputRef={followRef}
                       compact
                       defaultChecked={followSystem}
-                      title="跟随系统深浅色自动切换"
-                      description="开启后会随操作系统外观在下方首选浅色与深色皮肤间切换"
+                      title={t("settings.skin.followSystem")}
+                      description={t("settings.skin.followSystemDesc")}
                     />
-                    <SettingsRow title="首选浅色皮肤" htmlFor="set-light-skin">
+                    <SettingsRow title={t("settings.skin.lightSkin")} htmlFor="set-light-skin">
                       <Select
                         value={lightSkin}
                         onValueChange={(value) => setPreferredSkin("light", value)}
@@ -909,14 +947,14 @@ function SettingsDialogBody({
                           <SelectGroup>
                             {lightSkins.map((s) => (
                               <SelectItem key={s.id} value={s.id}>
-                                {s.name} · {s.enName}
+                                {getSkinOptionLabel(s, locale)}
                               </SelectItem>
                             ))}
                           </SelectGroup>
                         </SelectContent>
                       </Select>
                     </SettingsRow>
-                    <SettingsRow title="首选深色皮肤" htmlFor="set-dark-skin">
+                    <SettingsRow title={t("settings.skin.darkSkin")} htmlFor="set-dark-skin">
                       <Select
                         value={darkSkin}
                         onValueChange={(value) => setPreferredSkin("dark", value)}
@@ -928,7 +966,7 @@ function SettingsDialogBody({
                           <SelectGroup>
                             {darkSkins.map((s) => (
                               <SelectItem key={s.id} value={s.id}>
-                                {s.name} · {s.enName}
+                                {getSkinOptionLabel(s, locale)}
                               </SelectItem>
                             ))}
                           </SelectGroup>
@@ -939,25 +977,53 @@ function SettingsDialogBody({
                 </div>
               </section>
 
+              <SettingsGroupCard title={t("settings.lang.section")} titleId="set-sec-language">
+                <SettingsRow
+                  title={t("settings.lang.title")}
+                  description={t("settings.lang.description")}
+                  htmlFor="set-locale"
+                >
+                  <Select
+                    value={preference}
+                    onValueChange={(value) => void handleLocaleChange(value as LocalePreference)}
+                  >
+                    <SelectTrigger id="set-locale" value={preference} className="w-[176px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="auto">{t("locale.auto")}</SelectItem>
+                        <SelectItem value="zh-CN">{t("locale.zh-CN")}</SelectItem>
+                        <SelectItem value="en-US">{t("locale.en-US")}</SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </SettingsRow>
+              </SettingsGroupCard>
+
               <FontPreferences />
 
-              <TypographyPreferences surface="dialog" title="排版与版心" titleId="set-sec-layout" />
+              <TypographyPreferences
+                surface="dialog"
+                title={t("settings.typo.section")}
+                titleId="set-sec-layout"
+              />
 
               <section className={SETTINGS_SECTION_CLASS} aria-labelledby="set-sec-advanced">
                 <h3 id="set-sec-advanced" className={SETTINGS_SECTION_TITLE_CLASS}>
-                  高级
+                  {t("settings.advanced.section")}
                 </h3>
                 <details
                   ref={foldRef}
                   className="set-fold group overflow-hidden rounded-xl border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)]"
                 >
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5 px-4 py-3 text-[13.5px] font-normal text-[var(--ui-text)] select-none hover:bg-[color-mix(in_srgb,var(--ui-text)_2.5%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent)]/35 [&::-webkit-details-marker]:hidden after:mr-0.5 after:size-[7px] after:flex-none after:-rotate-45 after:border-r-[1.5px] after:border-b-[1.5px] after:border-[var(--ui-muted)] after:transition-transform after:duration-150 after:content-[''] group-open:after:rotate-45">
-                    自定义 CSS 主题与样式
+                    {t("settings.advanced.summary")}
                   </summary>
                   <div className="set-fold-body divide-y divide-[color-mix(in_srgb,var(--ui-border)_68%,transparent)] border-t border-[color-mix(in_srgb,var(--ui-border)_68%,transparent)]">
                     <div className={SET_FOLD_GROUP_CLASS}>
                       <h2 className="m-0 mb-2.5 text-[12.5px] font-medium text-[var(--ui-text2)]">
-                        自定义 CSS 主题
+                        {t("settings.advanced.customThemeTitle")}
                       </h2>
                       <div className="flex flex-wrap items-center gap-2">
                         <Select
@@ -969,14 +1035,16 @@ function SettingsDialogBody({
                           <SelectTrigger
                             id="set-theme-select"
                             value={settings.customThemeId || ""}
-                            aria-label="已安装主题"
+                            aria-label={t("settings.advanced.installedThemesAria")}
                             className="min-w-[168px]"
                           >
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
                             <SelectGroup>
-                              <SelectItem value={NO_CUSTOM_THEME_VALUE}>不使用外部主题</SelectItem>
+                              <SelectItem value={NO_CUSTOM_THEME_VALUE}>
+                                {t("settings.advanced.noCustomTheme")}
+                              </SelectItem>
                               {dialog.customThemes.map((theme) => (
                                 <SelectItem key={theme.id} value={theme.id}>
                                   {theme.name}
@@ -991,7 +1059,7 @@ function SettingsDialogBody({
                           size="sm"
                           onClick={() => void handleThemeImport()}
                         >
-                          导入 .css
+                          {t("settings.advanced.importCss")}
                         </Button>
                         <Button
                           id="btn-theme-template"
@@ -999,7 +1067,7 @@ function SettingsDialogBody({
                           size="sm"
                           onClick={() => void handleThemeCreateTemplate()}
                         >
-                          新建示例模板
+                          {t("settings.advanced.newTemplate")}
                         </Button>
                         <Button
                           id="btn-theme-open"
@@ -1007,7 +1075,7 @@ function SettingsDialogBody({
                           size="sm"
                           onClick={() => void handleThemeExport(settings.customThemeId || "")}
                         >
-                          导出主题 .css
+                          {t("settings.advanced.exportThemeCss")}
                         </Button>
                         <Button
                           id="btn-theme-refresh"
@@ -1015,7 +1083,7 @@ function SettingsDialogBody({
                           size="sm"
                           onClick={() => void handleThemeRefresh()}
                         >
-                          刷新
+                          {t("common.refresh")}
                         </Button>
                       </div>
                       <p
@@ -1033,12 +1101,12 @@ function SettingsDialogBody({
 
                     <div className={SET_FOLD_GROUP_CLASS}>
                       <h2 className="m-0 mb-2.5 text-[12.5px] font-medium text-[var(--ui-text2)]">
-                        附加自定义 CSS
+                        {t("settings.advanced.customCssTitle")}
                       </h2>
                       <div
                         className="mb-2 flex flex-wrap gap-1.5"
                         role="group"
-                        aria-label="插入常用 CSS 代码片段"
+                        aria-label={t("settings.advanced.snippetGroupAria")}
                       >
                         {CSS_SNIPPET_BUTTONS.map((btn) => (
                           <Button
@@ -1057,7 +1125,7 @@ function SettingsDialogBody({
                               ta.scrollTop = ta.scrollHeight;
                             }}
                           >
-                            {btn.label}
+                            {t(btn.labelKey)}
                           </Button>
                         ))}
                       </div>
@@ -1067,7 +1135,7 @@ function SettingsDialogBody({
                         className="css-editor min-h-[112px] font-mono text-xs"
                         spellCheck={false}
                         defaultValue={settings.customCss || ""}
-                        placeholder="在这里输入自定义样式，或点击上方按钮插入示例。"
+                        placeholder={t("settings.advanced.cssPlaceholder")}
                       />
                       <div className="set-actions mt-2.5 flex items-center justify-between gap-2.5">
                         <p
@@ -1095,7 +1163,7 @@ function SettingsDialogBody({
                               if (next !== null) ta.value = next;
                             }}
                           >
-                            填入示例
+                            {t("settings.advanced.fillSample")}
                           </Button>
                           <Button
                             id="btn-custom-css-clear"
@@ -1106,7 +1174,7 @@ function SettingsDialogBody({
                               clearCustomCss();
                             }}
                           >
-                            清空 CSS
+                            {t("settings.advanced.clearCss")}
                           </Button>
                         </div>
                       </div>
@@ -1120,11 +1188,11 @@ function SettingsDialogBody({
               id="set-pane-writing"
               className={cn(SET_PANE_CLASS, (isSearching || dialog.tab !== "writing") && "hidden")}
             >
-              <h2 className={SET_PAGE_TITLE_CLASS}>写作与文件</h2>
+              <h2 className={SET_PAGE_TITLE_CLASS}>{t("settings.tab.writing")}</h2>
 
               <WritingModePreferences
                 surface="dialog"
-                title="编辑与阅读"
+                title={t("settings.writing.envSection")}
                 titleId="set-sec-writing-env"
                 extraRows={
                   <>
@@ -1132,25 +1200,25 @@ function SettingsDialogBody({
                       id="set-show-publish"
                       inputRef={showPublishRef}
                       defaultChecked={settings.showPublishButton !== false}
-                      title="在顶栏显示「发布 / 导出」按钮"
-                      description="隐藏后仍可按 Ctrl+Shift+C 或 Ctrl+K 随时打开发布工作台"
+                      title={t("settings.writing.showPublish")}
+                      description={t("settings.writing.showPublishDesc")}
                     />
                     <SettingsToggle
                       id="set-show-reading-time"
                       inputRef={showReadingRef}
                       defaultChecked={settings.showReadingTime !== false}
-                      title="在底栏显示预计阅读时间"
+                      title={t("settings.writing.showReadingTime")}
                     />
                     <SettingsToggle
                       id="set-enable-mdx"
                       inputRef={enableMdxRef}
                       defaultChecked={settings.enableMdx !== false}
-                      title="启用 MDX 组件支持"
-                      description="在 .mdx 文档中实时渲染内置组件，并提供 / 斜杠与 Ctrl+K 快捷插入；关闭后按普通 Markdown 打开。"
+                      title={t("settings.writing.enableMdx")}
+                      description={t("settings.writing.enableMdxDesc")}
                     />
                     <SettingsRow
-                      title="MDX 示例文档"
-                      description="打开独立的示例文档，体验内置组件与语法效果"
+                      title={t("settings.writing.mdxExample")}
+                      description={t("settings.writing.mdxExampleDesc")}
                     >
                       <Button
                         id="btn-open-mdx-example"
@@ -1158,39 +1226,41 @@ function SettingsDialogBody({
                         size="sm"
                         onClick={openMdxExample}
                       >
-                        打开示例
+                        {t("settings.writing.openExample")}
                       </Button>
                     </SettingsRow>
                   </>
                 }
               />
 
-              <SettingsGroupCard title="启动与关闭" titleId="set-sec-startup">
+              <SettingsGroupCard
+                title={t("settings.writing.startupSection")}
+                titleId="set-sec-startup"
+              >
                 <SettingsToggle
                   id="set-restore-session"
                   inputRef={restoreSessionRef}
                   defaultChecked={settings.restoreSession === true}
-                  title="启动时恢复上次会话"
+                  title={t("settings.writing.restoreSession")}
                   description={
                     fsSupported
-                      ? "记住关闭前打开的文件夹与文档标签，下次启动自动回到上次位置"
-                      : "记住关闭前打开的云端仓库与文档标签，下次启动自动回到上次位置"
+                      ? t("settings.writing.restoreSessionLocalDesc")
+                      : t("settings.writing.restoreSessionCloudDesc")
                   }
                 />
               </SettingsGroupCard>
 
-              <SettingsGroupCard title="文件与图片" titleId="set-sec-files">
+              <SettingsGroupCard title={t("settings.writing.filesSection")} titleId="set-sec-files">
                 {!fsSupported && (
                   <div
                     id="set-fs-unsupported-notice"
                     className="flex min-h-[52px] flex-col gap-0.5 px-4 py-3"
                   >
                     <span className="text-[13.5px] font-normal text-[var(--ui-text)]">
-                      本地文件夹暂不可用
+                      {t("settings.writing.localUnavailable")}
                     </span>
                     <small className="text-[12px] leading-relaxed text-[var(--ui-muted)]">
-                      当前浏览器不支持直接读写本地文件夹，已隐藏本地文件编辑功能。如需编辑本地文件，请使用桌面端
-                      Chrome / Edge；当前仍可连接云端仓库或导出文档。
+                      {t("settings.writing.localUnavailableDesc")}
                     </small>
                   </div>
                 )}
@@ -1200,12 +1270,12 @@ function SettingsDialogBody({
                     inputRef={autoSaveRef}
                     defaultChecked={!autoSaveDisabled && settings.autoSave !== false}
                     disabled={autoSaveDisabled}
-                    title="自动保存"
+                    title={t("settings.writing.autoSave")}
                     descriptionId="set-auto-save-hint"
                     description={
                       autoSaveDisabled
-                        ? "设置读取失败，本次已暂停自动保存"
-                        : "停笔 2 秒后自动保存，未命名文档只保留草稿"
+                        ? t("settings.writing.autoSaveFailed")
+                        : t("settings.writing.autoSaveDesc")
                     }
                   />
                 )}
@@ -1214,8 +1284,8 @@ function SettingsDialogBody({
                   inputRef={cloudAutoSaveRef}
                   defaultChecked={!autoSaveDisabled && settings.cloudAutoSave === true}
                   disabled={autoSaveDisabled}
-                  title="云端仓库自动保存"
-                  description="默认按 Ctrl+S 手动提交；开启后停笔满设定间隔自动提交推送"
+                  title={t("settings.writing.cloudAutoSave")}
+                  description={t("settings.writing.cloudAutoSaveDesc")}
                 />
                 <div
                   id="set-cloud-auto-save-row"
@@ -1228,7 +1298,7 @@ function SettingsDialogBody({
                     htmlFor="set-cloud-auto-save-interval"
                     className="text-[13px] font-normal text-[var(--ui-text2)]"
                   >
-                    云端自动保存间隔
+                    {t("settings.writing.cloudInterval")}
                   </Label>
                   <Select
                     value={cloudInterval}
@@ -1243,18 +1313,18 @@ function SettingsDialogBody({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
-                        <SelectItem value="30">30 秒</SelectItem>
-                        <SelectItem value="60">1 分钟（推荐）</SelectItem>
-                        <SelectItem value="120">2 分钟</SelectItem>
-                        <SelectItem value="300">5 分钟</SelectItem>
+                        <SelectItem value="30">{t("settings.writing.interval30")}</SelectItem>
+                        <SelectItem value="60">{t("settings.writing.interval60")}</SelectItem>
+                        <SelectItem value="120">{t("settings.writing.interval120")}</SelectItem>
+                        <SelectItem value="300">{t("settings.writing.interval300")}</SelectItem>
                       </SelectGroup>
                     </SelectContent>
                   </Select>
                 </div>
                 <SettingsRow
-                  title="图片保存方式"
+                  title={t("settings.writing.assetDir")}
                   titleId="asset-dir-heading"
-                  description="仅对新插入的图片生效，不影响已有图片链接。"
+                  description={t("settings.writing.assetDirDesc")}
                   descriptionId="asset-hint"
                 >
                   <ToggleGroup aria-labelledby="asset-dir-heading" className="w-fit">
@@ -1263,21 +1333,21 @@ function SettingsDialogBody({
                       active={assetMode === "per-doc"}
                       onClick={() => handleAssetModeChange("per-doc")}
                     >
-                      按文档分开
+                      {t("settings.writing.assetPerDoc")}
                     </ToggleGroupItem>
                     <ToggleGroupItem
                       data-asset-mode="shared"
                       active={assetMode === "shared"}
                       onClick={() => handleAssetModeChange("shared")}
                     >
-                      同目录共用
+                      {t("settings.writing.assetShared")}
                     </ToggleGroupItem>
                     <ToggleGroupItem
                       data-asset-mode="image-host"
                       active={assetMode === "image-host"}
                       onClick={() => handleAssetModeChange("image-host")}
                     >
-                      图床外链
+                      {t("settings.writing.assetImageHost")}
                     </ToggleGroupItem>
                   </ToggleGroup>
                 </SettingsRow>
@@ -1290,7 +1360,7 @@ function SettingsDialogBody({
                       htmlFor="set-asset-name"
                       className="text-[13px] font-normal text-[var(--ui-text2)]"
                     >
-                      共用文件夹名
+                      {t("settings.writing.assetSharedName")}
                     </Label>
                     <Input
                       id="set-asset-name"
@@ -1324,7 +1394,7 @@ function SettingsDialogBody({
                     size="sm"
                     onClick={() => switchSettingsTab("image-host")}
                   >
-                    前往图床服务配置
+                    {t("settings.writing.gotoImageHost")}
                   </Button>
                 </div>
               </SettingsGroupCard>
@@ -1337,15 +1407,15 @@ function SettingsDialogBody({
                 (isSearching || dialog.tab !== "image-host") && "hidden",
               )}
             >
-              <h2 className={SET_PAGE_TITLE_CLASS}>图床服务</h2>
+              <h2 className={SET_PAGE_TITLE_CLASS}>{t("settings.tab.imageHost")}</h2>
               <SettingsGroupCard>
                 <SettingsRow
-                  title="插入图片时直传图床"
+                  title={t("settings.imageHost.enable")}
                   titleId="set-image-host-enabled-label"
                   description={
                     imageHostReady
-                      ? "开启后，粘贴或拖入图片将直接上传到下方图床并插入外链；关闭则改回本地目录保存。"
-                      : "请先在下方填写并保存图床配置，完成后即可开启。"
+                      ? t("settings.imageHost.enableDesc")
+                      : t("settings.imageHost.enableUnsetDesc")
                   }
                 >
                   <Switch
@@ -1371,7 +1441,7 @@ function SettingsDialogBody({
               )}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
-                <h2 className={SET_PAGE_TITLE_CLASS}>快捷键</h2>
+                <h2 className={SET_PAGE_TITLE_CLASS}>{t("settings.tab.shortcuts")}</h2>
                 {hasAnyCustomShortcut(settings.customShortcuts) && (
                   <Button
                     id="btn-reset-all-shortcuts"
@@ -1384,14 +1454,12 @@ function SettingsDialogBody({
                       setShortcutError("");
                     }}
                   >
-                    恢复全部默认
+                    {t("settings.shortcuts.resetAll")}
                   </Button>
                 )}
               </div>
 
-              <p className={MUTED_TIP_CLASS}>
-                点击右侧按键即可录制自定义快捷键；录制中按 Esc 取消、按 Backspace 清除绑定。
-              </p>
+              <p className={MUTED_TIP_CLASS}>{t("settings.shortcuts.tip")}</p>
 
               {shortcutError && (
                 <p
@@ -1410,10 +1478,12 @@ function SettingsDialogBody({
                 return (
                   <SettingsGroupCard
                     key={cat.id}
-                    title={cat.label}
+                    title={getShortcutCategoryLabel(cat.id)}
                     titleId={`set-sec-shortcut-${cat.id}`}
                   >
                     {defs.map((def) => {
+                      const defLabel = getShortcutLabel(def.id);
+                      const defDesc = getShortcutDescription(def.id);
                       if (!def.customizable) {
                         const display = def.displayOnly
                           ? formatShortcutCombo(def.displayOnly)
@@ -1428,11 +1498,11 @@ function SettingsDialogBody({
                           >
                             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                               <span className="text-[13.5px] font-normal text-[var(--ui-text)]">
-                                {def.label}
+                                {defLabel}
                               </span>
-                              {def.description && (
+                              {defDesc && (
                                 <small className="text-[12px] leading-relaxed text-[var(--ui-muted)]">
-                                  {def.description}
+                                  {defDesc}
                                 </small>
                               )}
                             </div>
@@ -1445,7 +1515,9 @@ function SettingsDialogBody({
                       const isRecording = recordingId === actionId;
                       const effective = getEffectiveShortcut(actionId, settings.customShortcuts);
                       const customized = isShortcutCustomized(actionId, settings.customShortcuts);
-                      const labelText = effective ? formatShortcutCombo(effective) : "未设置";
+                      const labelText = effective
+                        ? formatShortcutCombo(effective)
+                        : t("shortcuts.unset");
 
                       return (
                         <div
@@ -1455,11 +1527,11 @@ function SettingsDialogBody({
                         >
                           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="text-[13.5px] font-normal text-[var(--ui-text)]">
-                              {def.label}
+                              {defLabel}
                             </span>
-                            {def.description && (
+                            {defDesc && (
                               <small className="text-[12px] leading-relaxed text-[var(--ui-muted)]">
-                                {def.description}
+                                {defDesc}
                               </small>
                             )}
                           </div>
@@ -1476,7 +1548,7 @@ function SettingsDialogBody({
                                 setRecordingId(isRecording ? null : actionId);
                               }}
                             >
-                              {isRecording ? "按下快捷键…" : labelText}
+                              {isRecording ? t("settings.shortcuts.recording") : labelText}
                             </Button>
                             {customized && (
                               <Button
@@ -1484,8 +1556,10 @@ function SettingsDialogBody({
                                 variant="ghost"
                                 size="icon-sm"
                                 data-shortcut-reset={actionId}
-                                title="恢复默认快捷键"
-                                aria-label={`恢复「${def.label}」默认快捷键`}
+                                title={t("settings.shortcuts.resetOneTitle")}
+                                aria-label={t("settings.shortcuts.resetOneAria", {
+                                  label: defLabel,
+                                })}
                                 onClick={() => {
                                   resetCustomShortcut(actionId);
                                   setRecordingId(null);
@@ -1508,14 +1582,17 @@ function SettingsDialogBody({
               id="set-pane-about"
               className={cn(SET_PANE_CLASS, (isSearching || dialog.tab !== "about") && "hidden")}
             >
-              <h2 className={SET_PAGE_TITLE_CLASS}>更新与关于</h2>
+              <h2 className={SET_PAGE_TITLE_CLASS}>{t("settings.tab.about")}</h2>
 
-              <SettingsGroupCard title="应用与更新" titleId="set-sec-about-update">
+              <SettingsGroupCard
+                title={t("settings.about.updateSection")}
+                titleId="set-sec-about-update"
+              >
                 <SettingsRow
                   title={
                     <span className="inline-flex items-center gap-2">
                       <span>
-                        版本{" "}
+                        {t("settings.about.versionLabel")}{" "}
                         <strong
                           id="set-version"
                           className="font-medium tabular-nums text-[var(--ui-text2)]"
@@ -1524,7 +1601,7 @@ function SettingsDialogBody({
                         </strong>
                       </span>
                       <span className="rounded-md bg-[var(--ui-hover)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--ui-muted)]">
-                        离线 PWA
+                        {t("settings.about.pwaBadge")}
                       </span>
                     </span>
                   }
@@ -1535,8 +1612,8 @@ function SettingsDialogBody({
                       )}
                     >
                       {update.checking
-                        ? "正在核对最新离线版本…"
-                        : (update.info?.message ?? "离线缓存就绪，可随时检查在线更新。")}
+                        ? t("settings.about.checking")
+                        : (update.info?.message ?? t("settings.about.defaultStatus"))}
                     </span>
                   }
                   descriptionId="set-update-status"
@@ -1548,7 +1625,7 @@ function SettingsDialogBody({
                       disabled={update.busy}
                       onClick={triggerApplyPwaUpdate}
                     >
-                      {update.busy ? "正在应用更新…" : "刷新并更新"}
+                      {update.busy ? t("settings.about.applying") : t("settings.about.applyUpdate")}
                     </Button>
                   ) : (
                     <Button
@@ -1561,12 +1638,12 @@ function SettingsDialogBody({
                       {update.checking ? (
                         <>
                           <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                          <span>检查中…</span>
+                          <span>{t("settings.about.checkingBtn")}</span>
                         </>
                       ) : update.info ? (
-                        "重新检查"
+                        t("settings.about.recheck")
                       ) : (
-                        "检查更新"
+                        t("settings.about.checkUpdate")
                       )}
                     </Button>
                   )}
@@ -1575,18 +1652,21 @@ function SettingsDialogBody({
                   id="set-auto-update"
                   inputRef={autoUpdateRef}
                   defaultChecked={settings.autoCheckUpdate !== false}
-                  title="启动后自动静默检查更新"
-                  description="不会弹窗打断写作，发现新版本后在底部版本号亮起提示"
+                  title={t("settings.about.autoUpdate")}
+                  description={t("settings.about.autoUpdateDesc")}
                 />
               </SettingsGroupCard>
 
-              <SettingsGroupCard title="本地数据与主题" titleId="set-sec-about-data">
+              <SettingsGroupCard
+                title={t("settings.about.dataSection")}
+                titleId="set-sec-about-data"
+              >
                 <SettingsRow
-                  title="本地离线存储"
+                  title={t("settings.about.localStorage")}
                   description={
                     fsSupported
-                      ? "完全离线、零遥测。文档保存在授权的本地文件夹中，设置、草稿、历史版本与自定义主题保存在浏览器本地存储（IndexedDB / localStorage），不上传到任何服务器。"
-                      : "完全离线、零遥测。当前浏览器不支持直接读写本地文件夹（需桌面端 Chrome / Edge）；设置、草稿、历史版本与自定义主题保存在浏览器本地存储中，不上传到任何服务器。"
+                      ? t("settings.about.localStorageLocalDesc")
+                      : t("settings.about.localStorageCloudDesc")
                   }
                 >
                   <Button
@@ -1595,16 +1675,13 @@ function SettingsDialogBody({
                     size="sm"
                     onClick={() => void handleAboutExportTemplate()}
                   >
-                    导出主题示例 .css
+                    {t("settings.about.exportSampleCss")}
                   </Button>
                 </SettingsRow>
               </SettingsGroupCard>
 
-              <SettingsGroupCard title="开源与支持" titleId="set-sec-about-oss">
-                <SettingsRow
-                  title={APP_NAME}
-                  description="采用 GPL-3.0 开源协议、完全免费无广告。如果它帮你省下了写文档和读 AI 报告的时间，欢迎去 GitHub 点一颗 Star 支持作者持续迭代。"
-                >
+              <SettingsGroupCard title={t("settings.about.ossSection")} titleId="set-sec-about-oss">
+                <SettingsRow title={APP_NAME} description={t("settings.about.ossDesc")}>
                   <Button
                     id="btn-about-github-star"
                     variant="outline"
@@ -1615,14 +1692,17 @@ function SettingsDialogBody({
                     <span>GitHub Star</span>
                   </Button>
                 </SettingsRow>
-                <SettingsRow title="分享与反馈" description="欢迎推荐给朋友或提交改进想法与 Issue">
+                <SettingsRow
+                  title={t("settings.about.shareTitle")}
+                  description={t("settings.about.shareDesc")}
+                >
                   <Button
                     id="btn-about-share"
                     variant="outline"
                     size="sm"
                     onClick={handleAboutShare}
                   >
-                    复制推荐给朋友
+                    {t("settings.about.shareBtn")}
                   </Button>
                   <Button
                     id="btn-about-github-issue"
@@ -1630,7 +1710,7 @@ function SettingsDialogBody({
                     size="sm"
                     onClick={handleAboutOpenIssues}
                   >
-                    提建议 / 反馈问题
+                    {t("settings.about.issueBtn")}
                   </Button>
                 </SettingsRow>
               </SettingsGroupCard>

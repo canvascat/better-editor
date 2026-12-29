@@ -1,5 +1,6 @@
 // 皮肤引擎：6 套内置皮肤、明暗模式、自定义 CSS 与外部主题、原生顶栏采色
 
+import { t } from "../i18n";
 import { bridge, type AppSettings, type CustomThemeMeta } from "../services/bridge";
 import { applyUserFonts } from "../services/fonts";
 import { dialogStore, setSettingsDialogState } from "../store/dialogStore";
@@ -7,6 +8,8 @@ import {
   DEFAULT_DARK_SKIN,
   DEFAULT_LIGHT_SKIN,
   SKINS,
+  getSkinDesc,
+  getSkinDisplayName,
   getSkinMeta,
   migrateSkinId,
   type SkinId,
@@ -59,6 +62,8 @@ export interface CssCheck {
 export const DEFAULT_CSS_STATUS =
   "输入后防抖 220ms 实时生效并保存；写坏了可按 Ctrl+Alt+Shift+0 一键重置";
 export const DEFAULT_THEME_HINT = "主题叠加在当前基础皮肤之上，可随时切回内置皮肤。";
+export const getDefaultCssStatus = () => t("skin.cssDefaultStatus");
+export const getDefaultThemeHint = () => t("skin.themeDefaultHint");
 export const SAMPLE_CUSTOM_CSS = `/* 示例：主色、背景与正文行高，可随手改数值 */
 :root {
   --ui-accent: #1f7a5c;
@@ -171,24 +176,24 @@ export function validateCustomCss(css: string): CssCheck {
   }
 
   if (inComment) {
-    return { level: "error", message: `第 ${commentLine} 行存在未闭合的注释 /*，本次未应用` };
+    return { level: "error", message: t("skin.cssErrorUnclosedComment", { line: commentLine }) };
   }
   if (extraCloseLine) {
     return {
       level: "error",
-      message: `第 ${extraCloseLine} 行花括号不匹配，请检查 { } 后自动生效`,
+      message: t("skin.cssErrorBraceMismatch", { line: extraCloseLine }),
     };
   }
   if (braceLines.length) {
     return {
       level: "error",
-      message: `第 ${braceLines[braceLines.length - 1]} 行花括号不匹配，请检查 { } 后自动生效`,
+      message: t("skin.cssErrorBraceMismatch", { line: braceLines[braceLines.length - 1] }),
     };
   }
   if (dangerous) {
     return {
       level: "warn",
-      message: "检测到可能隐藏主界面的规则；若误操作可随时按 Ctrl+Alt+Shift+0 一键重置",
+      message: t("skin.cssWarnHideShell"),
     };
   }
   return { level: "ok", message: "" };
@@ -272,7 +277,7 @@ function syncThemeToggleBtn(isDarkOverride?: boolean): void {
         ? sampleWindowChrome().isDark
         : getSkinMeta(activeSkin).tone === "dark";
   btn.innerHTML = iconSvg(isDark ? "sun" : "moon", 13);
-  const label = isDark ? "切换到浅色模式 (Ctrl+Shift+D)" : "切换到深色模式 (Ctrl+Shift+D)";
+  const label = isDark ? t("status.themeToLight") : t("status.themeToDark");
   btn.title = label;
   btn.setAttribute("aria-label", label);
 }
@@ -282,13 +287,16 @@ export function syncSkinUi(): void {
   const activeSkin = migrateSkinId(document.documentElement.dataset.skin || settings.skin);
   const meta = getSkinMeta(activeSkin);
   const activeCustom = customThemes.find((t) => t.id === settings.customThemeId);
+  const skinName = activeCustom ? activeCustom.name : getSkinDisplayName(meta);
 
   const labelEl = document.getElementById("skin-label");
-  if (labelEl) labelEl.textContent = activeCustom ? activeCustom.name : meta.name;
+  if (labelEl) labelEl.textContent = skinName;
 
   const pillBtn = document.getElementById("btn-skin-popover");
   if (pillBtn) {
-    pillBtn.title = `当前皮肤：${activeCustom ? activeCustom.name : `${meta.name} (${meta.enName})`} · 点击打开调色盘`;
+    pillBtn.title = t("status.skinPillTitleActive", {
+      name: activeCustom ? activeCustom.name : `${skinName} (${meta.enName})`,
+    });
   }
 
   document.querySelectorAll<HTMLElement>("#skin-popover [data-theme-mode]").forEach((btn) => {
@@ -316,7 +324,7 @@ export function previewBuiltInSkin(skinId: SkinId): void {
   document.documentElement.dataset.skin = valid;
   removeStyleById("blue-custom-theme-style");
   const labelEl = document.getElementById("skin-label");
-  if (labelEl) labelEl.textContent = meta.name;
+  if (labelEl) labelEl.textContent = getSkinDisplayName(meta);
   syncThemeToggleBtn(meta.tone === "dark");
   scheduleSyncWindowChrome();
 }
@@ -528,7 +536,7 @@ export function applySkin(
     themeSelection += 1;
     patch.customThemeId = "";
     removeStyleById("blue-custom-theme-style");
-    setThemeHint(DEFAULT_THEME_HINT, "ok");
+    setThemeHint(getDefaultThemeHint(), "ok");
   }
   writeSettings(patch);
 
@@ -605,7 +613,7 @@ function removeStyleById(id: string): void {
 }
 
 export function setCssStatus(check: CssCheck): void {
-  const message = check.level === "ok" ? DEFAULT_CSS_STATUS : check.message;
+  const message = check.level === "ok" ? getDefaultCssStatus() : check.message;
   flushIfSettingsOpen(() => {
     setSettingsDialogState({ cssStatusLevel: check.level, cssStatusMessage: message });
   });
@@ -659,7 +667,7 @@ export function clearCustomTheme(persist = true): void {
   document.documentElement.dataset.skin = migrateSkinId(settings.skin);
   writeSettings({ customThemeId: "" });
   removeStyleById("blue-custom-theme-style");
-  setThemeHint(DEFAULT_THEME_HINT, "ok");
+  setThemeHint(getDefaultThemeHint(), "ok");
   if (persist) void bridge.settingsSet({ customThemeId: "" });
   if (skinPopoverOpen) skinPopoverCommittedSnap = captureAppearanceSnapshot();
   syncSkinUi();
@@ -685,7 +693,7 @@ export async function activateCustomTheme(id: string, persist = true): Promise<b
       d().showToast(msg);
       return false;
     }
-    setThemeHint(check.level === "warn" ? check.message : DEFAULT_THEME_HINT, check.level);
+    setThemeHint(check.level === "warn" ? check.message : getDefaultThemeHint(), check.level);
     document.documentElement.dataset.skin = migrateSkinId(settings.skin);
     setCustomThemeCss(css);
     writeSettings({ customThemeId: id });
@@ -720,7 +728,7 @@ export function resetCustomAppearance(): void {
     });
   });
   setCssStatus({ level: "ok", message: "" });
-  setThemeHint(DEFAULT_THEME_HINT, "ok");
+  setThemeHint(getDefaultThemeHint(), "ok");
   void bridge.settingsSet({ customThemeId: "", customCss: "" });
   if (skinPopoverOpen) skinPopoverCommittedSnap = captureAppearanceSnapshot();
   syncSkinUi();
@@ -739,11 +747,12 @@ function renderSkinPopoverContents(): void {
       btn.type = "button";
       btn.className = `skin-opt${!settings.customThemeId && activeSkin === s.id ? " active" : ""}`;
       btn.dataset.skinOpt = s.id;
-      btn.title = `${s.name} · ${s.desc}`;
+      const displayName = getSkinDisplayName(s);
+      btn.title = `${displayName} · ${getSkinDesc(s)}`;
       btn.innerHTML = `
         <span class="skin-thumb" data-skin="${s.id}" aria-hidden="true"></span>
         <span class="skin-opt-meta">
-          <span class="skin-opt-name">${s.name}</span>
+          <span class="skin-opt-name">${displayName}</span>
           <span class="skin-opt-sub">${s.enName}</span>
         </span>`;
       btn.addEventListener("mouseenter", () => {
@@ -775,7 +784,7 @@ function renderSkinPopoverContents(): void {
       const isCur = settings.customThemeId === theme.id;
       btn.className = `skin-custom-item${isCur ? " active" : ""}`;
       btn.dataset.customTheme = theme.id;
-      btn.title = `外部主题：${theme.name}`;
+      btn.title = t("skin.externalThemeTitle", { name: theme.name });
       const nameSpan = document.createElement("span");
       nameSpan.textContent = theme.name;
       const ico = document.createElement("span");
@@ -800,6 +809,12 @@ export function renderSettingsThemeOptions(): void {
   flushIfSettingsOpen(() => {
     setSettingsDialogState({ customThemes: [...customThemes] });
   });
+}
+
+export function refreshSkinUiLocale(): void {
+  if (!deps) return;
+  renderSkinPopoverContents();
+  syncSkinUi();
 }
 
 export async function refreshCustomThemes(): Promise<void> {

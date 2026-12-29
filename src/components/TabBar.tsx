@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { APP_NAME } from "@/appInfo";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { isStandaloneFilePath } from "@/services/standaloneFiles";
 import { useTabsStore } from "@/store";
@@ -13,6 +14,7 @@ export interface TabBarProps {
 }
 
 export function TabBar({ onActivate, onClose, containerEl }: TabBarProps) {
+  const { t } = useI18n();
   const tabs = useTabsStore((s) => s.tabs);
   const activeTabId = useTabsStore((s) => s.activeTabId);
   // 订阅 revision，使就地修改 tab.dirty / tab.title / tab.missingOnDisk 后也能及时刷新
@@ -77,8 +79,8 @@ export function TabBar({ onActivate, onClose, containerEl }: TabBarProps) {
                   ? "pointer-events-auto opacity-100"
                   : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100",
               )}
-              title="关闭标签页"
-              aria-label="关闭标签页"
+              title={t("tabbar.closeTab")}
+              aria-label={t("tabbar.closeTab")}
               onClick={(e) => {
                 e.stopPropagation();
                 onClose(tab.id);

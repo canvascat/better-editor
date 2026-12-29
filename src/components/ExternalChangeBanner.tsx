@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useTabsStore } from "@/store";
 
@@ -9,17 +10,21 @@ export interface ExternalChangeBannerProps {
 }
 
 export function ExternalChangeBanner({ onPrimary, onDiff, onIgnore }: ExternalChangeBannerProps) {
+  const { t } = useI18n();
   const tabs = useTabsStore((s) => s.tabs);
   const activeTabId = useTabsStore((s) => s.activeTabId);
   useTabsStore((s) => s.revision);
 
   const tab = activeTabId ? tabs.find((t) => t.id === activeTabId) : undefined;
   const kind = tab?.externalChange ?? null;
+  const title = tab?.title ?? "";
   const message =
     kind === "removed"
-      ? `「${tab?.title ?? ""}」在磁盘上已被外部移动或删除`
+      ? t("banner.extRemoved", { title })
       : kind === "modified"
-        ? `「${tab?.title ?? ""}」在外部被修改${tab?.dirty ? "，当前文档有未保存改动" : "，尚未刷新"}`
+        ? tab?.dirty
+          ? t("banner.extModifiedDirty", { title })
+          : t("banner.extModifiedClean", { title })
         : "";
 
   return (
@@ -44,7 +49,7 @@ export function ExternalChangeBanner({ onPrimary, onDiff, onIgnore }: ExternalCh
           className="border-[color-mix(in_srgb,var(--ui-accent)_35%,var(--ui-border))] text-[var(--ui-accent)]"
           onClick={onPrimary}
         >
-          {kind === "removed" ? "重新保存" : "加载磁盘版本"}
+          {kind === "removed" ? t("banner.extResave") : t("banner.extReload")}
         </Button>
         <Button
           id="ext-btn-diff"
@@ -53,10 +58,10 @@ export function ExternalChangeBanner({ onPrimary, onDiff, onIgnore }: ExternalCh
           className={cn(kind === "removed" && "hidden")}
           onClick={onDiff}
         >
-          对比差异
+          {t("common.compareDiff")}
         </Button>
         <Button id="ext-btn-ignore" size="sm" variant="outline" onClick={onIgnore}>
-          忽略
+          {t("common.ignore")}
         </Button>
       </span>
     </div>

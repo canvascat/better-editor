@@ -1,5 +1,6 @@
 // 设置中心（外观 / 写作 / 关于）
 
+import { normalizeLocalePreference, setLocale, t, type LocalePreference } from "../i18n";
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import {
   bridge,
@@ -29,9 +30,10 @@ import {
   activateCustomTheme,
   applyShowPublishButton,
   clearCustomTheme,
-  DEFAULT_CSS_STATUS,
   evaluateCustomCssStatus,
   getCustomThemes,
+  getDefaultCssStatus,
+  getDefaultThemeHint,
   refreshCustomThemes,
   renderSettingsThemeOptions,
   setThemeMode,
@@ -186,13 +188,12 @@ export function assetDirectoryError(raw: string): string {
   const name = raw.trim();
   // 拦截文件夹名中的路径符号与控制字符
   // oxlint-disable-next-line no-control-regex
-  if (/[\\/:<>"|?*\x00-\x1f\x7f-\x9f]|\.\./.test(raw))
-    return "请只填文件夹名，不能含路径符号、连续两点或特殊字符";
+  if (/[\\/:<>"|?*\x00-\x1f\x7f-\x9f]|\.\./.test(raw)) return t("settings.writing.assetErrChars");
   if (!name) return "";
-  if (/[. ]$/.test(raw) || name.endsWith(".")) return "文件夹名不能以点或空格结尾";
-  if (/\.assets$/i.test(name)) return "请换个名字，以 .assets 结尾的文件夹留给单篇文档使用";
+  if (/[. ]$/.test(raw) || name.endsWith(".")) return t("settings.writing.assetErrTrailing");
+  if (/\.assets$/i.test(name)) return t("settings.writing.assetErrSuffix");
   if (/^(con|nul|prn|aux|(?:com|lpt)[1-9¹²³])$/i.test(name.split(".")[0].trimEnd()))
-    return "这是系统保留的名称，请换一个";
+    return t("settings.writing.assetErrReserved");
   return "";
 }
 
@@ -221,15 +222,28 @@ export function syncSettingsDialog(): void {
   syncSkinUi();
   renderSettingsThemeOptions();
   const check = evaluateCustomCssStatus(settings.customCss || "");
+  const prev = dialogStore.getState().settings;
   const patch = {
     cssStatusLevel: check.level,
-    cssStatusMessage: check.level === "ok" ? DEFAULT_CSS_STATUS : check.message,
+    cssStatusMessage: check.level === "ok" ? getDefaultCssStatus() : check.message,
+    ...(prev.themeHintLevel === "ok" ? { themeHintMessage: getDefaultThemeHint() } : {}),
     appVersion: cachedAppVersion,
   };
-  if (dialogStore.getState().settings.open) {
+  if (prev.open) {
     flushReactUpdate(() => setSettingsDialogState(patch));
   } else {
     setSettingsDialogState(patch);
+  }
+}
+
+export async function handleLocaleChange(pref: LocalePreference): Promise<void> {
+  const normalized = normalizeLocalePreference(pref);
+  flushIfOpen(() => savePreference({ locale: normalized }));
+  await setLocale(normalized);
+  if (dialogStore.getState().settings.open) {
+    flushReactUpdate(() => {
+      syncSettingsDialog();
+    });
   }
 }
 
@@ -239,15 +253,16 @@ export async function openSettingsDialog(tab: SettingsTab = "appearance"): Promi
   syncSkinUi();
   renderSettingsThemeOptions();
   const check = evaluateCustomCssStatus(settings.customCss || "");
-  const prevOpenSeq = dialogStore.getState().settings.openSeq;
+  const prevSettings = dialogStore.getState().settings;
   flushReactUpdate(() => {
     setSettingsDialogState({
       open: true,
       tab,
       cssStatusLevel: check.level,
-      cssStatusMessage: check.level === "ok" ? DEFAULT_CSS_STATUS : check.message,
+      cssStatusMessage: check.level === "ok" ? getDefaultCssStatus() : check.message,
+      ...(prevSettings.themeHintLevel === "ok" ? { themeHintMessage: getDefaultThemeHint() } : {}),
       appVersion: cachedAppVersion,
-      openSeq: prevOpenSeq + 1,
+      openSeq: prevSettings.openSeq + 1,
     });
   });
   if (!cachedAppVersion) {

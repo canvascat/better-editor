@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { bridge } from "@/services/bridge";
 import {
@@ -28,12 +29,13 @@ import {
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 const SIDEBAR_TABS = [
-  { id: "files", label: "文件" },
-  { id: "outline", label: "大纲" },
-  { id: "search", label: "搜索" },
+  { id: "files", labelKey: "sidebar.tabFiles" },
+  { id: "outline", labelKey: "sidebar.tabOutline" },
+  { id: "search", labelKey: "sidebar.tabSearch" },
 ] as const;
 
 function SidebarTabs() {
+  const { t } = useI18n();
   const sidebarPane = useViewStore((s) => s.sidebarPane);
   const outlineFitsRight = useViewStore((s) => s.outlineFitsRight);
 
@@ -41,7 +43,7 @@ function SidebarTabs() {
     <Tabs value={sidebarPane}>
       <TabsList
         className="sidebar-tabs mx-2.5 mb-1.5 flex h-auto gap-0.5 rounded-[var(--ui-radius-md)] bg-[var(--ui-hover)] p-[3px]"
-        aria-label="侧栏内容"
+        aria-label={t("sidebar.tabsLabel")}
       >
         {SIDEBAR_TABS.map((tab) => {
           const hiddenOutline = tab.id === "outline" && outlineFitsRight;
@@ -61,7 +63,7 @@ function SidebarTabs() {
               )}
               data-pane={tab.id}
             >
-              {tab.label}
+              {t(tab.labelKey)}
             </TabsTrigger>
           );
         })}
@@ -76,10 +78,12 @@ const FileTreePaneContent = memo(function FileTreePaneContent() {
 });
 
 const OutlineListMount = memo(function OutlineListMount() {
-  return <ul id="outline-list" className="outline-list" aria-label="文档大纲" />;
+  const { t } = useI18n();
+  return <ul id="outline-list" className="outline-list" aria-label={t("sidebar.outlineLabel")} />;
 });
 
 function FileTreePane() {
+  const { t } = useI18n();
   const workspaceDir = useWorkspaceStore((s) => s.workspaceDir);
   const workspaceReadOnly = useWorkspaceStore((s) => s.workspaceReadOnly);
   const treeMenu = useDialogStore((s) => s.treeMenu);
@@ -120,7 +124,7 @@ function FileTreePane() {
       </ContextMenuTrigger>
       <ContextMenuContent
         id="tree-context-menu"
-        aria-label="文件树操作"
+        aria-label={t("sidebar.treeMenuLabel")}
         onCloseAutoFocus={(e) => {
           const pending = pendingActionRef.current;
           if (!pending) return;
@@ -131,18 +135,18 @@ function FileTreePane() {
       >
         <ContextMenuItem data-tree-act="new-file" onSelect={() => queueMenuAction("new-file")}>
           <FilePlus2 aria-hidden="true" />
-          <span>新建文档</span>
+          <span>{t("sidebar.newFile")}</span>
         </ContextMenuItem>
         <ContextMenuItem data-tree-act="new-dir" onSelect={() => queueMenuAction("new-dir")}>
           <FolderPlus aria-hidden="true" />
-          <span>新建文件夹</span>
+          <span>{t("sidebar.newDir")}</span>
         </ContextMenuItem>
         {hasItem && (
           <>
             <ContextMenuSeparator />
             <ContextMenuItem data-tree-act="rename" onSelect={() => queueMenuAction("rename")}>
               <Pencil aria-hidden="true" />
-              <span>重命名</span>
+              <span>{t("sidebar.rename")}</span>
               <ContextMenuShortcut>F2</ContextMenuShortcut>
             </ContextMenuItem>
             <ContextMenuSeparator />
@@ -152,7 +156,7 @@ function FileTreePane() {
               onSelect={() => queueMenuAction("delete")}
             >
               <Trash2 aria-hidden="true" />
-              <span>删除</span>
+              <span>{t("sidebar.delete")}</span>
               <ContextMenuShortcut>Del</ContextMenuShortcut>
             </ContextMenuItem>
           </>
@@ -163,6 +167,7 @@ function FileTreePane() {
 }
 
 export const Sidebar = memo(function Sidebar() {
+  const { t } = useI18n();
   const fsSupported = bridge.isFsApiSupported();
   return (
     <>
@@ -186,7 +191,12 @@ export const Sidebar = memo(function Sidebar() {
         >
           <div className="outline-head">
             <span data-outline-count className="mr-auto text-xs text-muted-foreground" />
-            <button type="button" id="btn-outline-right" title="停靠到右侧" aria-label="停靠到右侧">
+            <button
+              type="button"
+              id="btn-outline-right"
+              title={t("sidebar.outlineDockRight")}
+              aria-label={t("sidebar.outlineDockRight")}
+            >
               <PanelRightOpen className="size-4" aria-hidden="true" />
             </button>
           </div>
@@ -203,15 +213,21 @@ export const Sidebar = memo(function Sidebar() {
             <Input
               id="ws-search-input"
               type="search"
-              placeholder={fsSupported ? "搜索此文件夹，按回车确认" : "搜索当前工作区，按回车确认"}
-              aria-label={fsSupported ? "全文件夹搜索" : "全工作区搜索"}
+              placeholder={
+                fsSupported
+                  ? t("sidebar.searchPlaceholderLocal")
+                  : t("sidebar.searchPlaceholderWorkspace")
+              }
+              aria-label={
+                fsSupported ? t("sidebar.searchLabelLocal") : t("sidebar.searchLabelWorkspace")
+              }
               className="h-7 border-[var(--ui-border2)] bg-[var(--ui-input-bg)] px-[9px] text-[12.5px] text-[var(--ui-text)]"
             />
             <div
               id="ws-search-meta"
               className="search-meta mt-[5px] text-[11.5px] text-[var(--ui-muted)]"
             >
-              输入关键词检索整个目录
+              {t("sidebar.searchIdle")}
             </div>
           </div>
           <ul id="ws-search-results" className="search-list" />
@@ -223,8 +239,8 @@ export const Sidebar = memo(function Sidebar() {
         className="sidebar-resizer"
         role="separator"
         aria-orientation="vertical"
-        aria-label="拖拽调整侧栏宽度（双击重置）"
-        title="拖动调整侧栏宽度 · 双击重置默认"
+        aria-label={t("sidebar.resizerLabel")}
+        title={t("sidebar.resizerTitle")}
       />
     </>
   );

@@ -1,5 +1,6 @@
 // 侧栏文件树：目录加载、原地新建/重命名/删除、右键菜单与全文件夹搜索
 
+import { t } from "../i18n";
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { bridge, type DirEntryItem, type PendingWorkspaceInfo } from "../services/bridge";
 import { DOC_EXT_RE } from "../utils/docExt";
@@ -1138,7 +1139,7 @@ export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Pr
 function resetWorkspaceSearch(): void {
   searchRequest++;
   $("ws-search-results").replaceChildren();
-  $("ws-search-meta").textContent = "输入关键词检索整个目录";
+  $("ws-search-meta").textContent = t("sidebar.searchIdle");
 }
 
 export async function runWorkspaceSearch(): Promise<void> {

@@ -28,7 +28,8 @@ import { mountApp, unmountApp } from "./components/mountApp";
 import { createEventBus, type AppEventMap } from "./core/eventBus";
 import { createBlueEditor } from "./editor/createEditor";
 import { refreshLineBreakDisplay } from "./editor/extensions";
-import { bridge, isMac, wasSettingsLoadFailed } from "./services/bridge";
+import { normalizeLocalePreference, onLocaleChange, setLocale, t } from "./i18n";
+import { bridge, wasSettingsLoadFailed } from "./services/bridge";
 import { matchSourceBlocks } from "./services/markdown";
 import { initPwaUpdater } from "./services/updater";
 import {
@@ -114,6 +115,7 @@ import {
   applySkin,
   bootstrapAppearance,
   initSkinEngine,
+  refreshSkinUiLocale,
   sampleWindowChrome,
   setThemeMode,
   toggleLightDarkSkin,
@@ -1166,20 +1168,13 @@ async function bootstrap(): Promise<void> {
     showToast,
   });
 
-  // macOS 上用系统习惯的 ⌘K 展示命令面板快捷键
-  if (isMac()) {
-    $("btn-cmd").title = "命令面板 (⌘K 或 ⌘⇧P)";
-    peekTrigger.querySelector("kbd")!.textContent = "⌘J";
-    peekTrigger.title = "大纲目录 (⌘J)";
-    $("btn-settings").title = "设置中心 (⌘,)";
-  }
-
   const loaded = await bridge.settingsGet();
   if (wasSettingsLoadFailed()) {
     loaded.autoSave = false;
     showToast("设置读取失败，本次已暂停自动保存");
   }
   hydrateSettings(loaded);
+  await setLocale(normalizeLocalePreference(loaded.locale));
   initBootConfirmed(
     normalizeOutlineDock(loaded.outlineDock),
     typeof loaded.sidebarWidth === "number"
@@ -1245,12 +1240,22 @@ async function bootstrap(): Promise<void> {
   };
   document.addEventListener("click", wakeAfterRawHtml, true);
   document.addEventListener("keydown", wakeAfterRawHtml, true);
+  const stopLocaleSync = onLocaleChange(() => {
+    refreshSkinUiLocale();
+    refreshWordsAndOutline();
+    const searchInput = document.getElementById("ws-search-input") as HTMLInputElement | null;
+    const searchMeta = document.getElementById("ws-search-meta");
+    if (searchMeta && (!searchInput || !searchInput.value.trim())) {
+      searchMeta.textContent = t("sidebar.searchIdle");
+    }
+  });
   window.addEventListener(
     "pagehide",
     () => {
       disposeWindowSync();
       disposeFileTree();
       bus.clear();
+      stopLocaleSync();
       window.removeEventListener("focus", onWindowFocus);
       document.removeEventListener("click", wakeAfterRawHtml, true);
       document.removeEventListener("keydown", wakeAfterRawHtml, true);
@@ -1300,7 +1305,7 @@ async function bootstrap(): Promise<void> {
     setCachedAppVersion(v);
     const label = fmtVer(v);
     $("btn-version").textContent = label;
-    $("btn-version").title = `当前版本 ${label} · 点击查看与检查更新`;
+    $("btn-version").title = t("status.versionTitleWithVer", { version: label });
   });
   if (settings.autoCheckUpdate !== false) {
     window.setTimeout(() => void checkUpdatesSilently(), 3000);

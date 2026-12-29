@@ -1,12 +1,14 @@
 import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useI18n } from "@/i18n";
 import { useAppShellHandlers } from "./appShellHandlers";
 import { ExternalChangeBanner } from "./ExternalChangeBanner";
 import { FindBar } from "./FindBar";
 import { FsUnsupportedBanner } from "./FsUnsupportedBanner";
 
 const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
+  const { t } = useI18n();
   return (
     <>
       <div id="panes" className="relative flex min-h-0 flex-1">
@@ -22,7 +24,7 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
             id="source-editor"
             className="source-editor hidden"
             spellCheck={false}
-            aria-label="Markdown 源码编辑区"
+            aria-label={t("stage.sourceAria")}
           />
         </div>
 
@@ -31,9 +33,9 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
           role="separator"
           aria-orientation="vertical"
           tabIndex={0}
-          aria-label="调整左右分屏宽度"
+          aria-label={t("stage.splitResizerAria")}
           aria-controls="primary-pane split-pane"
-          title="拖动或按左右键调整，双击或按回车恢复等宽"
+          title={t("stage.splitResizerTitle")}
           hidden
         />
         <div
@@ -44,7 +46,7 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
             id="split-source"
             className="source-editor"
             spellCheck={false}
-            aria-label="分屏源码"
+            aria-label={t("stage.splitSourceAria")}
           />
           <div id="split-preview" className="split-preview hidden" />
         </div>
@@ -56,14 +58,19 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
         id="slash-menu"
         className="floating-menu hidden"
         role="listbox"
-        aria-label="插入块命令"
+        aria-label={t("stage.slashMenuAria")}
       />
-      <div id="table-bar" className="floating-bar hidden" role="toolbar" aria-label="表格操作" />
+      <div
+        id="table-bar"
+        className="floating-bar hidden"
+        role="toolbar"
+        aria-label={t("stage.tableBarAria")}
+      />
       <div
         id="bubble-bar"
         className="floating-bar hidden"
         role="toolbar"
-        aria-label="文本快捷操作"
+        aria-label={t("stage.bubbleBarAria")}
       />
       <div
         id="math-popover"
@@ -72,14 +79,14 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
         aria-labelledby="math-pop-title"
       >
         <span id="math-pop-title" className="sr-only">
-          LaTeX 公式
+          {t("stage.mathTitle")}
         </span>
         <Textarea
           id="math-input"
           rows={5}
           spellCheck={false}
-          placeholder="输入 LaTeX 公式，例如 E = mc^2"
-          aria-label="LaTeX 公式源码"
+          placeholder={t("stage.mathPlaceholder")}
+          aria-label={t("stage.mathInputAria")}
           aria-describedby="math-pop-hint"
           className="min-h-[54px] max-h-[240px] resize-y border-[var(--ui-border2)] bg-[var(--ui-input-bg)] px-2.5 py-2 font-mono text-[13px] leading-[1.55] text-[var(--ui-text)] caret-[var(--ui-accent)] group-data-[display=block]/math:min-h-[116px]"
         />
@@ -87,7 +94,7 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
           id="math-snippets"
           className="grid grid-cols-[repeat(15,minmax(0,1fr))] gap-1 max-[520px]:grid-cols-9"
           role="toolbar"
-          aria-label="公式快捷输入"
+          aria-label={t("stage.mathSnippetsAria")}
         />
         <div
           id="math-preview"
@@ -96,14 +103,14 @@ const EditorPanesAndOverlays = memo(function EditorPanesAndOverlays() {
         />
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <span id="math-pop-hint" className="text-[11.5px] leading-[1.4] text-[var(--ui-muted)]">
-            Enter 应用 · Esc 取消
+            {t("stage.mathHint")}
           </span>
           <div className="ml-auto flex items-center gap-1.5">
             <Button id="math-edit-in-text" variant="outline" size="sm">
-              在文中编辑
+              {t("stage.mathEditInText")}
             </Button>
             <Button id="math-save" size="sm">
-              应用
+              {t("common.apply")}
             </Button>
           </div>
         </div>
