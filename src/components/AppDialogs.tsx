@@ -1,3 +1,4 @@
+import { ChangelogDialog } from "./ChangelogDialog";
 import { CloudWorkspaceDialog } from "./CloudWorkspaceDialog";
 import { CommandPalette } from "./CommandPalette";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -23,6 +24,7 @@ export function AppDialogs() {
       <DiagramViewerDialog />
       <ProgressDialog />
       <HelpDialog />
+      <ChangelogDialog />
       <ConfirmDialog />
       <WorkspaceRestoreDialog />
       <InputDialog />

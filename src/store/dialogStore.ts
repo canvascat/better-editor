@@ -134,6 +134,7 @@ export interface DialogState {
     resolve: (value: string | null) => void;
   } | null;
   helpOpen: boolean;
+  changelogOpen: boolean;
   cloudWorkspaceOpen: boolean;
   update: UpdateDialogState;
   progress: ProgressDialogState;
@@ -152,6 +153,7 @@ function createInitialDialogState(): DialogState {
     confirm: null,
     input: null,
     helpOpen: false,
+    changelogOpen: false,
     cloudWorkspaceOpen: false,
     update: {
       checking: false,
@@ -265,6 +267,10 @@ export function settleInputModal(value: string | null): void {
 
 export function setHelpDialogOpen(helpOpen: boolean): void {
   dialogStore.setState({ helpOpen });
+}
+
+export function setChangelogDialogOpen(changelogOpen: boolean): void {
+  dialogStore.setState({ changelogOpen });
 }
 
 export function setCloudWorkspaceOpen(cloudWorkspaceOpen: boolean): void {

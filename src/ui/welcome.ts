@@ -2,6 +2,7 @@
 
 import { APP_NAME } from "../appInfo";
 import { getResolvedLocale, type ResolvedLocale } from "../i18n";
+import { CHANGELOG_FILENAME_EN, CHANGELOG_FILENAME_ZH, getChangelogMarkdown } from "./changelog";
 import { PROJECT_REPO_URL } from "./projectShare";
 
 export const WELCOME_WORKSPACE_ID = "browser-welcome";
@@ -42,25 +43,29 @@ function buildDocs(
   modules: Record<string, string>,
   prefix: string,
   sortLocale: string,
+  extraDocs: ReadonlyArray<BuiltinWelcomeDoc> = [],
 ): ReadonlyArray<BuiltinWelcomeDoc> {
-  return Object.entries(modules)
-    .map(([modulePath, raw]) => ({
+  return [
+    ...Object.entries(modules).map(([modulePath, raw]) => ({
       relPath: modulePath.startsWith(prefix) ? modulePath.slice(prefix.length) : modulePath,
       content: renderWelcomeTemplate(raw),
-    }))
-    .sort((a, b) => a.relPath.localeCompare(b.relPath, sortLocale, { numeric: true }));
+    })),
+    ...extraDocs,
+  ].sort((a, b) => a.relPath.localeCompare(b.relPath, sortLocale, { numeric: true }));
 }
 
 export const BUILTIN_WELCOME_DOCS: ReadonlyArray<BuiltinWelcomeDoc> = buildDocs(
   rawZhDocModules,
   "../docs/welcome/",
   "zh-CN",
+  [{ relPath: CHANGELOG_FILENAME_ZH, content: getChangelogMarkdown() }],
 );
 
 export const BUILTIN_WELCOME_DOCS_EN: ReadonlyArray<BuiltinWelcomeDoc> = buildDocs(
   rawEnDocModules,
   "../docs/welcome/en-US/",
   "en-US",
+  [{ relPath: CHANGELOG_FILENAME_EN, content: getChangelogMarkdown() }],
 );
 
 function findDoc(docs: ReadonlyArray<BuiltinWelcomeDoc>, relPath: string): string {

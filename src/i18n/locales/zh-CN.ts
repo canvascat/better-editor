@@ -415,6 +415,9 @@ export const zhCN = {
   "settings.about.checkUpdate": "检查更新",
   "settings.about.checkUpdateSearchTitle": "版本与检查更新",
   "settings.about.checkUpdateSearchDesc": "查看当前版本号并手动检查 GitHub Releases 更新",
+  "settings.about.changelogTitle": "更新日志",
+  "settings.about.changelogDesc": "离线查看各版本的新增功能与修复记录",
+  "settings.about.changelogBtn": "查看更新日志",
   "settings.about.autoUpdate": "启动后自动静默检查更新",
   "settings.about.autoUpdateDesc": "不会弹窗打断写作，发现新版本后在底部版本号亮起提示",
   "settings.about.autoUpdateSearchDesc": "不会弹窗打断写作，只静默核验 GitHub Releases",
@@ -435,6 +438,14 @@ export const zhCN = {
   "settings.about.shareDesc": "欢迎推荐给朋友或提交改进想法与 Issue",
   "settings.about.shareBtn": "复制推荐给朋友",
   "settings.about.issueBtn": "提建议 / 反馈问题",
+
+  // Changelog dialog
+  "changelog.title": "更新日志",
+  "changelog.subtitle": "各版本的新增功能与问题修复，离线也可随时查阅",
+  "changelog.currentBadge": "当前版本",
+  "changelog.githubReleases": "GitHub Releases",
+  "changelog.close": "关闭",
+  "changelog.empty": "暂无更新日志记录",
 
   // Shortcuts registry
   "shortcuts.unset": "未设置",
@@ -931,6 +942,8 @@ export const zhCN = {
   "cmd.resetWidths.sub": "恢复默认侧栏和适中版心，退出全宽",
   "cmd.checkUpdate.title": "检查离线版本更新",
   "cmd.checkUpdate.sub": "点击底部版本号也可随时检查",
+  "cmd.changelog.title": "查看更新日志",
+  "cmd.changelog.sub": "离线查看各版本的新增功能与修复记录",
   "cmd.help.title": "使用说明与快捷键速查 (F1)",
   "cmd.help.sub": "4 类核心功能大白话说明，关键词秒查",
   "cmd.copyMd.title": "复制选区为 Markdown",
