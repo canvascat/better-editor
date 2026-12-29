@@ -506,6 +506,18 @@ function startsWithPrice(latex: string, next: string): boolean {
   return /^[\p{L}\\({]/u.test(next);
 }
 
+// 保护普通引用中显式转义的 `> \[!NOTE]` 字面标记，避免在后处理阶段被误转成警示框。
+mdHtmlParser.core.ruler.after("block", "literal_callout_marker", (state) => {
+  const { tokens } = state;
+  for (let i = 0; i < tokens.length - 2; i++) {
+    if (tokens[i].type !== "blockquote_open") continue;
+    if (tokens[i + 1].type !== "paragraph_open" || tokens[i + 2].type !== "inline") continue;
+    if (/^\\\[!(?:NOTE|TIP|WARNING|IMPORTANT|CAUTION)\](?=$|\s)/i.test(tokens[i + 2].content)) {
+      tokens[i].attrSet("data-literal-callout", "1");
+    }
+  }
+});
+
 // 由分词器识别公式。代码、HTML 块和链接目标由各自的规则直接读取。
 mdHtmlParser.inline.ruler.before("escape", "math_inline", (state, silent) => {
   const { src, pos, posMax } = state;
@@ -1323,12 +1335,17 @@ function upgradeCallouts(root: DocumentFragment, editor: boolean) {
     tip: "提示",
     warning: "注意",
     important: "重点",
+    caution: "警示",
   };
   // 从内往外移动原节点，标题只吃掉紧挨着它的一个分隔符。
   for (const bq of [...root.querySelectorAll("blockquote")].reverse()) {
+    if (bq.hasAttribute("data-literal-callout")) {
+      bq.removeAttribute("data-literal-callout");
+      continue;
+    }
     const p = bq.firstElementChild;
     const first = p?.firstChild;
-    const match = first?.nodeValue?.match(/^\[!(NOTE|TIP|WARNING|IMPORTANT)\]/i);
+    const match = first?.nodeValue?.match(/^\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\](?=$|\s)/i);
     if (!p || p.tagName !== "P" || first?.nodeType !== Node.TEXT_NODE || !match) continue;
     const kind = match[1].toLowerCase();
     const rest = first.nodeValue!.slice(match[0].length);
@@ -1800,6 +1817,9 @@ function serializeBlocks(nodes?: JSONContent[], indent = "", blockLines?: BlockL
       }
       case "blockquote": {
         const inner = serializeBlocks(n.content, "").split("\n");
+        if (inner[0] && /^\[!(?:NOTE|TIP|WARNING|IMPORTANT|CAUTION)\](?=$|\s)/i.test(inner[0])) {
+          inner[0] = `\\${inner[0]}`;
+        }
         parts.push(inner.map((line) => (line ? `> ${line}` : ">")).join("\n"));
         break;
       }

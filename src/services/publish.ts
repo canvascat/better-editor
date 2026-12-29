@@ -108,6 +108,7 @@ const PUBLISH_LAYOUT: StyleRule[] = [
   { s: '.callout-box[data-kind="tip"] > .callout-head', c: "color:#3c7361" },
   { s: '.callout-box[data-kind="warning"] > .callout-head', c: "color:#89581b" },
   { s: '.callout-box[data-kind="important"] > .callout-head', c: "color:#74568c" },
+  { s: '.callout-box[data-kind="caution"] > .callout-head', c: "color:#b91c1c" },
   // MDX L2 内置组件内联样式（纯十六进制色值，兼容微信公众号/知乎/掘金）
   {
     s: '.mdx-ui-callout[data-tone="note"]',
@@ -2072,6 +2073,7 @@ export async function buildStandaloneHtml(
   .callout-box[data-kind="tip"] { --callout-tone: #3c7361; }
   .callout-box[data-kind="warning"] { --callout-tone: #9c6c2d; }
   .callout-box[data-kind="important"] { --callout-tone: #74568c; }
+  .callout-box[data-kind="caution"] { --callout-tone: #b91c1c; }
   .callout-head { display: flex; align-items: center; gap: 6px; font-size: 0.8em; font-weight: 600; letter-spacing: 0.04em; color: color-mix(in srgb, var(--callout-tone) 78%, #181d27); margin-bottom: 6px; }
   .callout-head::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--callout-tone); opacity: 0.85; flex-shrink: 0; }
   table { border-collapse: collapse; width: 100%; margin: 16px 0; }
@@ -2324,6 +2326,7 @@ export async function buildPrintHtml(
   .callout-box[data-kind="tip"] { --callout-tone: #3c7361; }
   .callout-box[data-kind="warning"] { --callout-tone: #9c6c2d; }
   .callout-box[data-kind="important"] { --callout-tone: #74568c; }
+  .callout-box[data-kind="caution"] { --callout-tone: #b91c1c; }
   .callout-head { display: flex; align-items: center; gap: 6px; font-size: 0.8em; font-weight: 600; letter-spacing: 0.04em; color: color-mix(in srgb, var(--callout-tone) 78%, #181d27); margin-bottom: 6px; }
   .callout-head::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--callout-tone); opacity: 0.85; flex-shrink: 0; }
   table { border-collapse: collapse; width: 100%; table-layout: auto; max-width: 100%; margin: 1em 0; font-size: 13.5px; break-inside: avoid; page-break-inside: avoid; }

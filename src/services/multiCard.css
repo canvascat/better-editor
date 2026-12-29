@@ -221,6 +221,9 @@
 .mc-body .callout-box[data-kind="important"] {
   --callout-tone: #6b46c1;
 }
+.mc-body .callout-box[data-kind="caution"] {
+  --callout-tone: #c53030;
+}
 .mc-body .callout-head {
   display: flex;
   align-items: center;
