@@ -105,7 +105,7 @@ const SLASH_ITEMS: SlashItem[] = [
     title: "提示框 Callout",
     desc: "高亮要点/警告/技巧",
     kbd: "[!TIP]",
-    keywords: "callout tip note warning 提示框 tishi",
+    keywords: "callout tip note warning important caution 提示框 警示 tishi",
     run: (ed) =>
       ed
         .chain()

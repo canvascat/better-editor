@@ -87,8 +87,74 @@ const CALLOUT_LABELS: Record<string, string> = {
   tip: "提示",
   warning: "注意",
   important: "重点",
+  caution: "警示",
 };
-const CALLOUT_ORDER = ["note", "tip", "warning", "important"];
+const CALLOUT_ORDER = ["note", "tip", "warning", "important", "caution"];
+const CALLOUT_BQ_RE = /^\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]$/i;
+const CALLOUT_INLINE_RE = /^>\s*\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]$/i;
+
+function tryConvertTypedCallout(
+  view: import("@tiptap/pm/view").EditorView,
+  trigger: "space" | "enter",
+): boolean {
+  if (!view.editable || view.composing) return false;
+  const { state } = view;
+  const { selection } = state;
+  if (!selection.empty) return false;
+  const { $from } = selection;
+  if ($from.parent.type.name !== "paragraph") return false;
+  const calloutType = state.schema.nodes.callout;
+  const paragraphType = state.schema.nodes.paragraph;
+  if (!calloutType || !paragraphType) return false;
+
+  const before = $from.parent.textBetween(0, $from.parentOffset, "\n", "\ufffc");
+
+  // 情况 A：位于引用块首段内手打 [!KIND]
+  if ($from.depth >= 2 && $from.node(-1).type.name === "blockquote" && $from.index(-1) === 0) {
+    const match = CALLOUT_BQ_RE.exec(before);
+    if (!match) return false;
+    const kind = match[1].toLowerCase();
+    const bqNode = $from.node(-1);
+    const bqPos = $from.before(-1);
+    const tailContent = $from.parent.content.cut($from.parentOffset);
+    const firstPara = paragraphType.create($from.parent.attrs, tailContent);
+    const restBlocks: PMNode[] = [];
+    for (let i = 1; i < bqNode.childCount; i++) restBlocks.push(bqNode.child(i));
+    const hasTail = firstPara.content.size > 0;
+    const children =
+      trigger === "enter" && !hasTail && restBlocks.length > 0
+        ? restBlocks
+        : [firstPara, ...restBlocks];
+    const calloutNode = calloutType.create({ kind }, children);
+    const tr = closeHistory(state.tr).replaceWith(bqPos, bqPos + bqNode.nodeSize, calloutNode);
+    const targetPos = Math.min(bqPos + 2, tr.doc.content.size);
+    tr.setSelection(TextSelection.near(tr.doc.resolve(targetPos)));
+    view.dispatch(tr);
+    return true;
+  }
+
+  // 情况 B：位于普通段落（非 callout / codeBlock）开头手打 > [!KIND]
+  for (let depth = $from.depth - 1; depth >= 1; depth--) {
+    const ancName = $from.node(depth).type.name;
+    if (ancName === "callout" || ancName === "codeBlock") return false;
+  }
+  const inlineMatch = CALLOUT_INLINE_RE.exec(before);
+  if (!inlineMatch) return false;
+  const kind = inlineMatch[1].toLowerCase();
+  const paraPos = $from.before();
+  const tailContent = $from.parent.content.cut($from.parentOffset);
+  const innerPara = paragraphType.create(null, tailContent);
+  const calloutNode = calloutType.create({ kind }, [innerPara]);
+  const tr = closeHistory(state.tr).replaceWith(
+    paraPos,
+    paraPos + $from.parent.nodeSize,
+    calloutNode,
+  );
+  const targetPos = Math.min(paraPos + 2, tr.doc.content.size);
+  tr.setSelection(TextSelection.near(tr.doc.resolve(targetPos)));
+  view.dispatch(tr);
+  return true;
+}
 
 /** 精美 Callout 提示框（对应 Markdown `> [!TIP]` 等语法） */
 export const Callout = Node.create({
@@ -113,6 +179,34 @@ export const Callout = Node.create({
 
   renderHTML({ HTMLAttributes }) {
     return ["div", mergeAttributes(HTMLAttributes, { class: "callout-box" }), 0];
+  },
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey("calloutInputConvert"),
+        props: {
+          handleTextInput(view, from, to, text) {
+            if (text !== " " || from !== to) return false;
+            return tryConvertTypedCallout(view, "space");
+          },
+          handleKeyDown(view, event) {
+            if (
+              event.key !== "Enter" ||
+              event.shiftKey ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.altKey ||
+              event.isComposing ||
+              event.keyCode === 229
+            ) {
+              return false;
+            }
+            return tryConvertTypedCallout(view, "enter");
+          },
+        },
+      }),
+    ];
   },
 
   addNodeView() {

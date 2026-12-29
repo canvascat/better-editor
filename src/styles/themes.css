@@ -96,6 +96,7 @@
   --callout-tip: #07695e;
   --callout-warning: var(--ui-warn);
   --callout-important: #6842a2;
+  --callout-caution: var(--ui-danger);
 
   --hljs-comment: #586e80;
   --hljs-keyword: #703da9;
