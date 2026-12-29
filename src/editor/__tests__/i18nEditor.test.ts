@@ -153,14 +153,16 @@ describe("Phase 3 editor, peek, fallback, and welcome docs i18n", () => {
     expect(fallback.detail).toContain("./a.png");
   });
 
-  it("loads 4 English built-in welcome docs with templates rendered", () => {
+  it("loads 5 English built-in welcome docs with templates rendered", () => {
     const docs = getWelcomeDocs("en-US");
-    expect(docs).toHaveLength(4);
+    expect(docs).toHaveLength(5);
+    expect(docs.map((d) => d.relPath)).toContain("Changelog.md");
     for (const doc of docs) {
       expect(doc.content.length).toBeGreaterThan(100);
       expect(doc.content).not.toContain("{{APP_NAME}}");
       expect(doc.content).not.toContain("{{PROJECT_REPO_URL}}");
     }
+    expect(getWelcomeDocs("zh-CN").map((d) => d.relPath)).toContain("更新日志.md");
     expect(getWelcomeMdDoc("en-US").title).toBe("Welcome.md");
     expect(getWelcomeMdxDoc("en-US").title).toBe("MDX Showcase.mdx");
     expect(getWelcomeMdDoc("zh-CN").title).toBe("欢迎体验.md");

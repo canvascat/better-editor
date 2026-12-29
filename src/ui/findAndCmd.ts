@@ -32,6 +32,7 @@ import {
   getWorkspaceFilesFlat,
   hasWorkspaceDir,
 } from "./fileTree";
+import { openChangelogDialog } from "./changelog";
 import { openHelpDialog } from "./helpDialog";
 import { openHistoryDialog } from "./historyDialog";
 import {
@@ -957,6 +958,12 @@ export function collectCommands(): CmdEntry[] {
       sub: t("cmd.checkUpdate.sub"),
       keywords: "检查 更新 版本 check update",
       run: () => void openUpdateDialog(true),
+    },
+    {
+      title: t("cmd.changelog.title"),
+      sub: t("cmd.changelog.sub"),
+      keywords: "更新日志 版本 记录 发布 changelog release notes",
+      run: () => openChangelogDialog(),
     },
     {
       title: t("cmd.help.title"),

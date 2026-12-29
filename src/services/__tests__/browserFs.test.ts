@@ -314,8 +314,12 @@ describe("browserFs & workspaceManager 浏览器内工作区", () => {
         "MDX 示例.mdx",
         "语法与排版指南.md",
         "发布与导出指南.md",
+        "更新日志.md",
       ]),
     );
+
+    const changelogDoc = await workspaceManager.readTextFile(`${check.rootPath}/更新日志.md`);
+    expect(changelogDoc.content).toContain("# 更新日志");
 
     const welcomePath = `${check.rootPath}/欢迎体验.md`;
     const welcomeDoc = await workspaceManager.readTextFile(welcomePath);

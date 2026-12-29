@@ -433,6 +433,9 @@ export const enUS = {
   "settings.about.checkUpdate": "Check updates",
   "settings.about.checkUpdateSearchTitle": "Version & updates",
   "settings.about.checkUpdateSearchDesc": "View current version and check GitHub Releases",
+  "settings.about.changelogTitle": "Changelog",
+  "settings.about.changelogDesc": "Read release highlights and fixes for every version offline",
+  "settings.about.changelogBtn": "View changelog",
   "settings.about.autoUpdate": "Check for updates silently on launch",
   "settings.about.autoUpdateDesc":
     "Never interrupts writing; lights up the version badge when an update is ready",
@@ -454,6 +457,14 @@ export const enUS = {
   "settings.about.shareDesc": "Recommend to friends or file ideas and issues",
   "settings.about.shareBtn": "Copy share note",
   "settings.about.issueBtn": "Feedback / Issues",
+
+  // Changelog dialog
+  "changelog.title": "Changelog",
+  "changelog.subtitle": "New features and fixes across releases, available offline",
+  "changelog.currentBadge": "Current",
+  "changelog.githubReleases": "GitHub Releases",
+  "changelog.close": "Close",
+  "changelog.empty": "No release notes available",
 
   // Shortcuts registry
   "shortcuts.unset": "Unset",
@@ -974,6 +985,8 @@ export const enUS = {
   "cmd.resetWidths.sub": "Restores default sidebar and reading width",
   "cmd.checkUpdate.title": "Check for updates",
   "cmd.checkUpdate.sub": "Also available by clicking the bottom version badge",
+  "cmd.changelog.title": "View changelog",
+  "cmd.changelog.sub": "Browse release highlights and fixes offline",
   "cmd.help.title": "Guide & shortcuts (F1)",
   "cmd.help.sub": "Quick overview of core features and hotkeys",
   "cmd.copyMd.title": "Copy selection as Markdown",

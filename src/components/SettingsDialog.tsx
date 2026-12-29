@@ -49,6 +49,7 @@ import {
   migrateSkinId,
   type SkinId,
 } from "@/styles/skins";
+import { openChangelogDialog } from "@/ui/changelog";
 import {
   assetDirectoryError,
   closeSettingsDialog,
@@ -371,6 +372,14 @@ function buildSearchableSettings(
       keywords: "版本 更新 检查 升级 version update",
       tab: "about",
       elementId: "btn-check-update",
+    },
+    {
+      id: "changelog",
+      title: t("settings.about.changelogTitle"),
+      description: t("settings.about.changelogDesc"),
+      keywords: "更新日志 版本 变更 记录 发布 changelog release notes history",
+      tab: "about",
+      elementId: "btn-about-changelog",
     },
     {
       id: "auto-update",
@@ -1647,6 +1656,19 @@ function SettingsDialogBody({
                       )}
                     </Button>
                   )}
+                </SettingsRow>
+                <SettingsRow
+                  title={t("settings.about.changelogTitle")}
+                  description={t("settings.about.changelogDesc")}
+                >
+                  <Button
+                    id="btn-about-changelog"
+                    variant="outline"
+                    size="sm"
+                    onClick={openChangelogDialog}
+                  >
+                    {t("settings.about.changelogBtn")}
+                  </Button>
                 </SettingsRow>
                 <SettingsToggle
                   id="set-auto-update"
