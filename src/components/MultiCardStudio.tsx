@@ -3,7 +3,15 @@ import { ChevronLeft, ChevronRight, Copy, Download, FolderArchive } from "lucide
 import { CardSkinPicker } from "@/components/CardSkinPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { bridge } from "@/services/bridge";
 import {
@@ -123,21 +131,33 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
       <div className="flex min-h-0 flex-col gap-3">
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-0.5">
           <div className="divide-y divide-[color-mix(in_srgb,var(--ui-border)_68%,transparent)] rounded-xl border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)]">
-            <label className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
-              <span className="text-[13px] font-normal text-[var(--ui-text)]">分页方式</span>
-              <NativeSelect
+            <div className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
+              <Label
+                htmlFor="multi-card-mode"
+                className="text-[13px] font-normal text-[var(--ui-text)]"
+              >
+                分页方式
+              </Label>
+              <Select
                 value={mode}
                 disabled={busy}
-                onChange={(e) => {
-                  setMode(e.target.value as MultiCardMode);
+                onValueChange={(value) => {
+                  setMode(value as MultiCardMode);
                   setIndex(0);
                 }}
               >
-                <NativeSelectOption value="auto">自动分页</NativeSelectOption>
-                <NativeSelectOption value="heading">每个二级标题另起一页</NativeSelectOption>
-                <NativeSelectOption value="hr">每条分隔线另起一页</NativeSelectOption>
-              </NativeSelect>
-            </label>
+                <SelectTrigger id="multi-card-mode" className="w-[196px] max-sm:w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="auto">自动分页</SelectItem>
+                    <SelectItem value="heading">每个二级标题另起一页</SelectItem>
+                    <SelectItem value="hr">每条分隔线另起一页</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
 
             <label className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
               <span className="shrink-0 text-[13px] font-normal text-[var(--ui-text)]">署名</span>

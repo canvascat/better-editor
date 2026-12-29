@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import type { createBlueEditor } from "../../editor/createEditor";
 import type { AppSettings, SearchHit } from "../../services/bridge";
 import { $ } from "../dom";
+import { flushReactUpdate } from "../reactMount";
 
 const page = new DOMParser().parseFromString(readFileSync("index.html", "utf8"), "text/html");
 const cleanup: (() => void)[] = [];
@@ -20,6 +21,29 @@ function pending<T>() {
     reject = no;
   });
   return { promise, resolve, reject };
+}
+
+function selectRadixOption(trigger: HTMLElement, optionText: string) {
+  if (!HTMLElement.prototype.hasPointerCapture) {
+    HTMLElement.prototype.hasPointerCapture = () => false;
+  }
+  if (!HTMLElement.prototype.releasePointerCapture) {
+    HTMLElement.prototype.releasePointerCapture = () => {};
+  }
+  if (!HTMLElement.prototype.scrollIntoView) {
+    HTMLElement.prototype.scrollIntoView = () => {};
+  }
+  flushReactUpdate(() => {
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+    (el) => el.textContent?.trim() === optionText,
+  );
+  if (!option) throw new Error(`未找到选项：${optionText}`);
+  flushReactUpdate(() => {
+    option.click();
+  });
 }
 
 beforeEach(() => {
@@ -198,13 +222,12 @@ describe("M6 至 M10 设置与皮肤", () => {
     const skin = await import("../skinEngine");
     const { openSettingsDialog } = await import("../settingsDialog");
     await openSettingsDialog();
-    for (const [tone, id, before] of [
-      ["dark", "dusk", "porcelain"],
-      ["light", "paper", "dusk"],
+    for (const [tone, id, label, before] of [
+      ["dark", "dusk", "松烟 · Pine Ink", "porcelain"],
+      ["light", "paper", "笺纸 · Cinnabar", "dusk"],
     ] as const) {
-      const sel = $<HTMLSelectElement>(`set-${tone}-skin`);
-      sel.value = id;
-      sel.dispatchEvent(new Event("change"));
+      const sel = $<HTMLButtonElement>(`set-${tone}-skin`);
+      selectRadixOption(sel, label);
       expect(tone === "light" ? skin.getLightSkin() : skin.getDarkSkin()).toBe(id);
       expect(getPrefs().skin).toBe(before);
       skin.setThemeMode(tone);
@@ -258,7 +281,7 @@ describe("M6 至 M10 设置与皮肤", () => {
     else saving.reject(new Error("保存较慢"));
     expect(await first).toBe(false);
     expect(getPrefs().customThemeId).toBe("b");
-    expect($<HTMLSelectElement>("set-theme-select").value).toBe("b");
+    expect($<HTMLButtonElement>("set-theme-select").value).toBe("b");
     expect($("blue-custom-theme-style").textContent).toContain("--theme:b");
     expect(saveSettings).toHaveBeenLastCalledWith({ customThemeId: "b" });
   });
@@ -283,7 +306,7 @@ describe("M6 至 M10 设置与皮肤", () => {
       expect(await first).toBe(false);
       const expected = action === "新主题" || action === "读取失败" ? "b" : "";
       expect(getPrefs().customThemeId).toBe(expected);
-      expect($<HTMLSelectElement>("set-theme-select").value).toBe(expected);
+      expect($<HTMLButtonElement>("set-theme-select").value).toBe(expected);
       expect($("blue-custom-theme-style")?.textContent).toBe(
         expected ? "body{--theme:b}" : undefined,
       );

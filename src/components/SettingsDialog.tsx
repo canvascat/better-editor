@@ -19,7 +19,14 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -380,6 +387,7 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
 ];
 
 const SET_PANE_CLASS = "set-pane flex flex-col gap-5";
+const NO_CUSTOM_THEME_VALUE = "__none__";
 const SET_PAGE_TITLE_CLASS =
   "m-0 text-[18px] leading-tight font-semibold tracking-tight text-[var(--ui-heading)]";
 const SET_FOLD_GROUP_CLASS = "set-group px-4 py-3.5";
@@ -431,20 +439,17 @@ function SettingsDialogBody({
   const autoSaveDisabled = wasSettingsLoadFailed();
 
   const followRef = useRef<HTMLInputElement | null>(null);
-  const lightSelRef = useRef<HTMLSelectElement | null>(null);
-  const darkSelRef = useRef<HTMLSelectElement | null>(null);
-  const themeSelRef = useRef<HTMLSelectElement | null>(null);
   const customCssRef = useRef<HTMLTextAreaElement | null>(null);
   const showPublishRef = useRef<HTMLInputElement | null>(null);
   const showReadingRef = useRef<HTMLInputElement | null>(null);
   const enableMdxRef = useRef<HTMLInputElement | null>(null);
   const autoSaveRef = useRef<HTMLInputElement | null>(null);
   const cloudAutoSaveRef = useRef<HTMLInputElement | null>(null);
-  const cloudAutoSaveIntervalRef = useRef<HTMLSelectElement | null>(null);
   const restoreSessionRef = useRef<HTMLInputElement | null>(null);
   const assetNameRef = useRef<HTMLInputElement | null>(null);
   const assetErrorRef = useRef<HTMLParagraphElement | null>(null);
   const autoUpdateRef = useRef<HTMLInputElement | null>(null);
+  const cloudInterval = String(settings.cloudAutoSaveIntervalSec ?? 60);
 
   const searchableSettings = useMemo(() => {
     if (fsSupported) return SEARCHABLE_SETTINGS;
@@ -533,9 +538,6 @@ function SettingsDialogBody({
   // 同步非受控表单项属性（兼容外部 store 更新与 jsdom 直接读写 .value/.checked）
   useLayoutEffect(() => {
     if (followRef.current) followRef.current.checked = followSystem;
-    if (lightSelRef.current) lightSelRef.current.value = lightSkin;
-    if (darkSelRef.current) darkSelRef.current.value = darkSkin;
-    if (themeSelRef.current) themeSelRef.current.value = settings.customThemeId || "";
     if (showPublishRef.current)
       showPublishRef.current.checked = settings.showPublishButton !== false;
     if (showReadingRef.current) showReadingRef.current.checked = settings.showReadingTime !== false;
@@ -548,9 +550,6 @@ function SettingsDialogBody({
       cloudAutoSaveRef.current.disabled = autoSaveDisabled;
       cloudAutoSaveRef.current.checked = !autoSaveDisabled && settings.cloudAutoSave === true;
     }
-    if (cloudAutoSaveIntervalRef.current) {
-      cloudAutoSaveIntervalRef.current.value = String(settings.cloudAutoSaveIntervalSec ?? 60);
-    }
     if (restoreSessionRef.current) {
       restoreSessionRef.current.checked = settings.restoreSession === true;
     }
@@ -559,19 +558,14 @@ function SettingsDialogBody({
     }
   }, [
     followSystem,
-    lightSkin,
-    darkSkin,
-    settings.customThemeId,
     settings.showPublishButton,
     settings.showReadingTime,
     settings.enableMdx,
     settings.autoSave,
     settings.cloudAutoSave,
-    settings.cloudAutoSaveIntervalSec,
     settings.restoreSession,
     settings.autoCheckUpdate,
     autoSaveDisabled,
-    dialog.customThemes,
   ]);
 
   // 仅在弹窗打开或重置外观时回填自定义 CSS，避免输入过程中被覆盖
@@ -602,15 +596,6 @@ function SettingsDialogBody({
     listen(followRef.current, "change", () =>
       handleThemeFollowSystemChange(Boolean(followRef.current?.checked)),
     );
-    listen(lightSelRef.current, "change", () => {
-      if (lightSelRef.current) setPreferredSkin("light", lightSelRef.current.value);
-    });
-    listen(darkSelRef.current, "change", () => {
-      if (darkSelRef.current) setPreferredSkin("dark", darkSelRef.current.value);
-    });
-    listen(themeSelRef.current, "change", () => {
-      if (themeSelRef.current) handleCustomThemeSelect(themeSelRef.current.value);
-    });
     listen(customCssRef.current, "input", () => {
       if (customCssRef.current) scheduleCustomCssInput(customCssRef.current.value);
     });
@@ -627,11 +612,6 @@ function SettingsDialogBody({
     listen(cloudAutoSaveRef.current, "change", () =>
       setCloudAutoSave(Boolean(cloudAutoSaveRef.current?.checked)),
     );
-    listen(cloudAutoSaveIntervalRef.current, "change", () => {
-      if (cloudAutoSaveIntervalRef.current) {
-        setCloudAutoSaveIntervalSec(Number(cloudAutoSaveIntervalRef.current.value));
-      }
-    });
     listen(restoreSessionRef.current, "change", () =>
       handleRestoreSessionChange(Boolean(restoreSessionRef.current?.checked)),
     );
@@ -918,32 +898,42 @@ function SettingsDialogBody({
                       description="开启后会随操作系统外观在下方首选浅色与深色皮肤间切换"
                     />
                     <SettingsRow title="首选浅色皮肤" htmlFor="set-light-skin">
-                      <NativeSelect
-                        id="set-light-skin"
-                        ref={lightSelRef}
-                        defaultValue={lightSkin}
-                        wrapperClassName="w-[176px]"
+                      <Select
+                        value={lightSkin}
+                        onValueChange={(value) => setPreferredSkin("light", value)}
                       >
-                        {lightSkins.map((s) => (
-                          <NativeSelectOption key={s.id} value={s.id}>
-                            {s.name} · {s.enName}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
+                        <SelectTrigger id="set-light-skin" value={lightSkin} className="w-[176px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {lightSkins.map((s) => (
+                              <SelectItem key={s.id} value={s.id}>
+                                {s.name} · {s.enName}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
                     </SettingsRow>
                     <SettingsRow title="首选深色皮肤" htmlFor="set-dark-skin">
-                      <NativeSelect
-                        id="set-dark-skin"
-                        ref={darkSelRef}
-                        defaultValue={darkSkin}
-                        wrapperClassName="w-[176px]"
+                      <Select
+                        value={darkSkin}
+                        onValueChange={(value) => setPreferredSkin("dark", value)}
                       >
-                        {darkSkins.map((s) => (
-                          <NativeSelectOption key={s.id} value={s.id}>
-                            {s.name} · {s.enName}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
+                        <SelectTrigger id="set-dark-skin" value={darkSkin} className="w-[176px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {darkSkins.map((s) => (
+                              <SelectItem key={s.id} value={s.id}>
+                                {s.name} · {s.enName}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
                     </SettingsRow>
                   </div>
                 </div>
@@ -970,20 +960,31 @@ function SettingsDialogBody({
                         自定义 CSS 主题
                       </h2>
                       <div className="flex flex-wrap items-center gap-2">
-                        <NativeSelect
-                          id="set-theme-select"
-                          ref={themeSelRef}
-                          defaultValue={settings.customThemeId || ""}
-                          aria-label="已安装主题"
-                          wrapperClassName="min-w-[160px]"
+                        <Select
+                          value={settings.customThemeId || NO_CUSTOM_THEME_VALUE}
+                          onValueChange={(value) =>
+                            handleCustomThemeSelect(value === NO_CUSTOM_THEME_VALUE ? "" : value)
+                          }
                         >
-                          <NativeSelectOption value="">不使用外部主题</NativeSelectOption>
-                          {dialog.customThemes.map((theme) => (
-                            <NativeSelectOption key={theme.id} value={theme.id}>
-                              {theme.name}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
+                          <SelectTrigger
+                            id="set-theme-select"
+                            value={settings.customThemeId || ""}
+                            aria-label="已安装主题"
+                            className="min-w-[168px]"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectItem value={NO_CUSTOM_THEME_VALUE}>不使用外部主题</SelectItem>
+                              {dialog.customThemes.map((theme) => (
+                                <SelectItem key={theme.id} value={theme.id}>
+                                  {theme.name}
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
                         <Button
                           id="btn-theme-import"
                           variant="outline"
@@ -1004,7 +1005,7 @@ function SettingsDialogBody({
                           id="btn-theme-open"
                           variant="outline"
                           size="sm"
-                          onClick={() => void handleThemeExport(themeSelRef.current?.value)}
+                          onClick={() => void handleThemeExport(settings.customThemeId || "")}
                         >
                           导出主题 .css
                         </Button>
@@ -1229,17 +1230,26 @@ function SettingsDialogBody({
                   >
                     云端自动保存间隔
                   </Label>
-                  <NativeSelect
-                    id="set-cloud-auto-save-interval"
-                    ref={cloudAutoSaveIntervalRef}
-                    defaultValue={String(settings.cloudAutoSaveIntervalSec ?? 60)}
-                    wrapperClassName="w-[176px]"
+                  <Select
+                    value={cloudInterval}
+                    onValueChange={(value) => setCloudAutoSaveIntervalSec(Number(value))}
                   >
-                    <NativeSelectOption value="30">30 秒</NativeSelectOption>
-                    <NativeSelectOption value="60">1 分钟（推荐）</NativeSelectOption>
-                    <NativeSelectOption value="120">2 分钟</NativeSelectOption>
-                    <NativeSelectOption value="300">5 分钟</NativeSelectOption>
-                  </NativeSelect>
+                    <SelectTrigger
+                      id="set-cloud-auto-save-interval"
+                      value={cloudInterval}
+                      className="w-[176px]"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="30">30 秒</SelectItem>
+                        <SelectItem value="60">1 分钟（推荐）</SelectItem>
+                        <SelectItem value="120">2 分钟</SelectItem>
+                        <SelectItem value="300">5 分钟</SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <SettingsRow
                   title="图片保存方式"
