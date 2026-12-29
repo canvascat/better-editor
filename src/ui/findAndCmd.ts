@@ -13,7 +13,7 @@ import { LARGE_FILE_BYTES, utf8Bytes } from "./largeFile";
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
 import { openCmdPaletteModal } from "../store/dialogStore";
 import { sourceMirror } from "./sourceMirror";
-import { bridge, wasSettingsLoadFailed, type AppSettings } from "../services/bridge";
+import { bridge, isMac, wasSettingsLoadFailed, type AppSettings } from "../services/bridge";
 import { SKINS, getSkinMeta } from "../styles/skins";
 import { $ } from "./dom";
 import { hitIndexForLine } from "./tabSafety";
@@ -322,8 +322,14 @@ function replaceCurrentHit(): void {
     findLarge(term, 1, hit.from + rep.length);
     return;
   }
+  const nextFrom = hit.from + rep.length;
   rebuildFindHits(term);
-  jumpFind(1);
+  if (findHits.length) {
+    const nextIdx = findHits.findIndex((item) => item.from >= nextFrom);
+    findIdx = nextIdx < 0 ? 0 : nextIdx;
+    showFindMatch(findHits[findIdx]);
+    $("find-count").textContent = `${findIdx + 1}/${findHits.length}`;
+  }
 }
 
 function replaceAllHits(): void {
@@ -398,7 +404,7 @@ function replaceAllHits(): void {
       tr.insertText(rep, from, to);
     }
     editor.view.dispatch(tr);
-    d().showToast(`已替换 ${count} 处（可按 Ctrl+Z 撤销）`);
+    d().showToast(`已替换 ${count} 处（可按 ${isMac() ? "⌘+Z" : "Ctrl+Z"} 撤销）`);
   }
   rebuildFindHits(term);
   if (findHits.length) showFindMatch(null);
@@ -984,6 +990,13 @@ export function bindFindAndCmdEvents(): void {
       e.preventDefault();
       jumpFind(e.shiftKey ? -1 : 1);
     }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeFindBar();
+    }
+  });
+  $<HTMLInputElement>("replace-input").addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "Escape") {
       e.preventDefault();
       closeFindBar();
