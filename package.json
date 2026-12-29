@@ -60,6 +60,7 @@
     "@tiptap/extension-typography": "^2.11.5",
     "@tiptap/pm": "^2.11.5",
     "@tiptap/starter-kit": "^2.11.5",
+    "@zumer/snapdom": "^3.11.1",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "diff-match-patch": "^1.0.5",

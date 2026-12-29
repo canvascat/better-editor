@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Copy, Download, FolderArchive } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Copy, Download, FolderArchive, Loader2 } from "lucide-react";
 import { CardSkinPicker } from "@/components/CardSkinPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,14 +16,23 @@ import { Switch } from "@/components/ui/switch";
 import { bridge } from "@/services/bridge";
 import {
   buildMultiCardFileName,
-  buildMultiCardPlan,
+  formatMultiCardFooterRight,
+  getCardMotifDataUrl,
+  getCardSkinStyle,
+  MULTI_CARD_HEIGHT,
+  MULTI_CARD_WIDTH,
   multiCardFolderName,
-  renderMultiCardPage,
+  paginateMultiCardPages,
+  prepareMultiCardSource,
   renderMultiCardPngBytes,
+  toReactCardStyle,
   type MultiCardMode,
+  type PreparedMultiCardSource,
 } from "@/services/multiCard";
+import "@/services/multiCard.css";
 import type { SkinId } from "@/styles/skins";
 import { getMultiCardSnapshot } from "@/ui/publishDialog";
+import { APP_NAME } from "@/appInfo";
 
 export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }) {
   const [snapshot] = useState(getMultiCardSnapshot);
@@ -34,27 +43,87 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const [prepared, setPrepared] = useState<PreparedMultiCardSource | null>(null);
+  const [preparing, setPreparing] = useState(Boolean(snapshot));
+  const [previewScale, setPreviewScale] = useState(0.3);
+  const stageRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
+
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  const plan = useMemo(() => {
-    if (!snapshot) return null;
+
+  // 阶段一：仅在文档快照变化时异步渲染 Mermaid 与内联图片
+  useEffect(() => {
+    if (!snapshot) {
+      setPrepared(null);
+      setPreparing(false);
+      return;
+    }
+    const controller = new AbortController();
+    setPreparing(true);
+    void prepareMultiCardSource(snapshot, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted && mounted.current) {
+          setPrepared(result);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted && mounted.current) {
+          setPrepared(null);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted && mounted.current) {
+          setPreparing(false);
+        }
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [snapshot]);
+
+  // 监听预览舞台尺寸，等比缩放 900 × 1200 真实卡片
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || typeof ResizeObserver === "undefined") return;
+    const update = () => {
+      const rect = stage.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const next = Math.min(rect.width / MULTI_CARD_WIDTH, rect.height / MULTI_CARD_HEIGHT);
+      if (Number.isFinite(next) && next > 0) setPreviewScale(next);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [prepared, preparing]);
+
+  // 阶段二：切换皮肤 / 分页方式 / 封面时瞬时重排
+  const basePlan = useMemo(() => {
+    if (!prepared) return null;
     try {
-      return buildMultiCardPlan({ ...snapshot, skin, mode, author, includeCover: cover });
+      return paginateMultiCardPages(prepared, { skin, mode, includeCover: cover });
     } catch {
       return null;
     }
-  }, [snapshot, skin, mode, cover, author]);
+  }, [prepared, skin, mode, cover]);
+
+  // 署名变化不触发分页重算
+  const plan = useMemo(() => {
+    if (!basePlan) return null;
+    return { ...basePlan, author: author.trim() || APP_NAME };
+  }, [basePlan, author]);
+
+  const skinStyle = useMemo(() => getCardSkinStyle(skin), [skin]);
+  const motifUrl = useMemo(() => getCardMotifDataUrl(skinStyle.skin), [skinStyle.skin]);
+
   const total = plan?.pages.length ?? 0;
-  const page = Math.max(0, Math.min(index, total - 1));
-  useLayoutEffect(() => {
-    if (canvas.current && plan && total) renderMultiCardPage(canvas.current, plan, page);
-  }, [plan, page, total]);
+  const page = Math.max(0, Math.min(index, Math.max(0, total - 1)));
+  const currentPage = plan?.pages[page] ?? null;
 
   async function output(kind: "copy" | "png" | "zip") {
     if (!plan || !total || !snapshot || busy) return;
@@ -66,16 +135,16 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
     setBusy(true);
     try {
       if (kind === "copy") {
-        const image = renderMultiCardPngBytes(plan, page).then((bytes) => {
-          if (!current()) throw new Error("已取消");
-          return new Blob([bytes], { type: "image/png" });
-        });
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": image })]);
+        const bytes = await renderMultiCardPngBytes(plan, page, skinStyle.skin);
+        if (!current()) return;
+        await navigator.clipboard.write([
+          new ClipboardItem({ "image/png": new Blob([bytes], { type: "image/png" }) }),
+        ]);
         if (current()) snapshot.showToast("已复制这一页");
         return;
       }
       if (kind === "png") {
-        const bytes = await renderMultiCardPngBytes(plan, page);
+        const bytes = await renderMultiCardPngBytes(plan, page, skinStyle.skin);
         if (!current()) return;
         const saved = await bridge.exportBinaryFile(
           buildMultiCardFileName(plan.title, page, total),
@@ -95,7 +164,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
       for (let i = 0; i < total; i++) {
         if (!current()) return;
         setProgress(`正在生成第 ${i + 1} / ${total} 页`);
-        const bytes = await renderMultiCardPngBytes(plan, i);
+        const bytes = await renderMultiCardPngBytes(plan, i, skinStyle.skin);
         size += bytes.byteLength;
         if (size > 128 * 1024 * 1024) throw new Error("图片太多，请分段导出");
         files[buildMultiCardFileName(plan.title, i, total)] = bytes;
@@ -126,6 +195,14 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
     }
   }
 
+  const noticeParts: string[] = [];
+  if (prepared?.failedImageCount) {
+    noticeParts.push(`${prepared.failedImageCount} 张图片无法读取，已使用占位提示`);
+  }
+  if (prepared?.diagramFallbackCount) {
+    noticeParts.push(`${prepared.diagramFallbackCount} 张流程图未画出，已保留源码`);
+  }
+
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_312px]">
       <div className="flex min-h-0 flex-col gap-3">
@@ -140,7 +217,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
               </Label>
               <Select
                 value={mode}
-                disabled={busy}
+                disabled={busy || preparing}
                 onValueChange={(value) => {
                   setMode(value as MultiCardMode);
                   setIndex(0);
@@ -179,7 +256,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
               </span>
               <Switch
                 checked={cover}
-                disabled={busy}
+                disabled={busy || preparing}
                 onCheckedChange={(value) => {
                   setCover(value);
                   setIndex(0);
@@ -190,12 +267,21 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
 
           <div className="flex flex-col gap-2.5 rounded-xl border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)] p-4">
             <span className="text-[12px] font-medium text-[var(--ui-text2)]">卡片风格</span>
-            <CardSkinPicker value={skin} disabled={busy} onChange={(next) => setSkin(next)} />
+            <CardSkinPicker
+              value={skin}
+              disabled={busy || preparing}
+              onChange={(next) => setSkin(next)}
+            />
           </div>
 
           <p className="m-0 px-1 text-[11.5px] leading-relaxed text-[var(--ui-muted)]">
-            图片、表格和公式会自动转换为文字占位提示。
+            支持正文排版、代码块、表格、公式、流程图与本地图片；无法跨域的外链图片会自动占位。
           </p>
+          {noticeParts.length > 0 && (
+            <p role="status" className="m-0 px-1 text-[11.5px] text-amber-600 dark:text-amber-400">
+              {noticeParts.join("；")}。
+            </p>
+          )}
           {progress && (
             <p role="status" className="m-0 px-1 text-xs font-medium text-[var(--ui-accent)]">
               {progress}
@@ -207,7 +293,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
           <Button
             size="sm"
             className="h-9 flex-1"
-            disabled={busy || !total}
+            disabled={busy || preparing || !total}
             onClick={() => void output("zip")}
           >
             <FolderArchive className="size-3.5" aria-hidden="true" />
@@ -217,7 +303,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
             size="sm"
             variant="outline"
             className="h-9"
-            disabled={busy || !total}
+            disabled={busy || preparing || !total}
             onClick={() => void output("copy")}
           >
             <Copy className="size-3.5" aria-hidden="true" />
@@ -227,7 +313,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
             size="sm"
             variant="outline"
             className="h-9"
-            disabled={busy || !total}
+            disabled={busy || preparing || !total}
             onClick={() => void output("png")}
           >
             <Download className="size-3.5" aria-hidden="true" />
@@ -237,13 +323,45 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
       </div>
 
       <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-xl border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[color-mix(in_srgb,var(--ui-panel)_68%,var(--ui-bg))] p-4">
-        <div className="flex min-h-0 w-full flex-1 items-center justify-center">
-          {total ? (
-            <canvas
-              ref={canvas}
+        <div
+          ref={stageRef}
+          className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden"
+        >
+          {preparing ? (
+            <div role="status" className="flex items-center gap-2 text-xs text-[var(--ui-muted)]">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              <span>正在排版卡片与图表…</span>
+            </div>
+          ) : currentPage && plan ? (
+            <div
               aria-label="图文卡片预览"
-              className="h-auto max-h-full w-auto max-w-full rounded-lg shadow-[0_12px_28px_rgba(0,0,0,0.16)]"
-            />
+              className="shrink-0 overflow-hidden rounded-lg shadow-[0_12px_28px_rgba(0,0,0,0.16)]"
+              style={{
+                width: Math.round(MULTI_CARD_WIDTH * previewScale),
+                height: Math.round(MULTI_CARD_HEIGHT * previewScale),
+              }}
+            >
+              <div
+                className={`mc-card${currentPage.kind === "cover" ? " is-cover" : ""}`}
+                data-tone={skinStyle.tone}
+                data-paper-dots={skinStyle.paperDots ? "true" : undefined}
+                style={{
+                  ...toReactCardStyle(skinStyle),
+                  transform: `scale(${previewScale})`,
+                  transformOrigin: "top left",
+                }}
+              >
+                <div className="mc-sheet">
+                  {motifUrl && <img className="mc-motif" src={motifUrl} alt="" />}
+                  <div className="mc-accent-bar" />
+                  <div className="mc-body" dangerouslySetInnerHTML={{ __html: currentPage.html }} />
+                  <div className="mc-footer">
+                    <span className="mc-author">{plan.author}</span>
+                    <span className="mc-page-num">{formatMultiCardFooterRight(plan, page)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
           ) : (
             <p className="m-0 text-xs text-[var(--ui-muted)]">暂无可生成卡片的内容</p>
           )}
@@ -255,7 +373,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
             aria-label="上一页"
             className="rounded-full"
             onClick={() => setIndex(page - 1)}
-            disabled={!page}
+            disabled={preparing || !page}
           >
             <ChevronLeft className="size-3.5" />
           </Button>
@@ -271,7 +389,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
             aria-label="下一页"
             className="rounded-full"
             onClick={() => setIndex(page + 1)}
-            disabled={page + 1 >= total}
+            disabled={preparing || page + 1 >= total}
           >
             <ChevronRight className="size-3.5" />
           </Button>

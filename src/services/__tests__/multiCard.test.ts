@@ -1,339 +1,198 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { SKINS, migrateSkinId } from "../../styles/skins";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { bridge } from "../bridge";
+import * as mermaidExport from "../mermaidExport";
 import {
+  buildMultiCardCardElement,
   buildMultiCardFileName,
-  buildMultiCardPlan,
-  parseMultiCardMarkdown,
-  renderMultiCardPage,
+  multiCardFolderName,
+  paginateMultiCardPages,
+  prepareMultiCardSource,
   renderMultiCardPngBytes,
   type MultiCardMode,
 } from "../multiCard";
 
-function makeContext() {
-  return new Proxy(
-    {
-      font: "",
-      createLinearGradient: () => ({ addColorStop() {} }),
-      measureText(text: string) {
-        return { width: Array.from(text).length * Number(this.font.match(/(\d+)px/)![1]) };
-      },
-      fillText: vi.fn(),
-      fillRect: vi.fn(),
-      clip: vi.fn(),
-    },
-    { get: (obj, key) => Reflect.get(obj, key) ?? (() => {}) },
-  );
-}
-let ctx: ReturnType<typeof makeContext>;
-beforeEach(() => {
-  ctx = makeContext();
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
-    ctx as unknown as CanvasRenderingContext2D,
-  );
-});
+const toBlobMock = vi.fn();
+vi.mock("@zumer/snapdom", () => ({
+  snapdom: {
+    toBlob: (...args: unknown[]) => toBlobMock(...args),
+  },
+}));
+
 afterEach(() => {
   vi.restoreAllMocks();
+  toBlobMock.mockReset();
+  document.body.innerHTML = "";
 });
 
-const build = (markdown: string, mode: MultiCardMode = "auto", includeCover = false) =>
-  buildMultiCardPlan({ title: "文稿.md", skin: "paper", markdown, mode, includeCover });
+async function build(markdown: string, mode: MultiCardMode = "auto", includeCover = false) {
+  const prepared = await prepareMultiCardSource({ title: "文稿.md", markdown });
+  return {
+    prepared,
+    plan: paginateMultiCardPages(prepared, { skin: "paper", mode, includeCover }),
+  };
+}
 
-describe("图文卡片排版", () => {
-  it("标题、引用、列表、任务和行内文字按原意保留", () => {
-    const { title, blocks } = parseMultiCardMarkdown(
-      "# **标题**\n## 甲\n### 乙\n#### 丙\n> [链接](https://a.com) 与 *文字* `ABC`\n- 苹果\n* 西瓜\n+ 梨\n13. 序号\n- [x] 完成\n- [ ] 待办\n***",
+describe("多页图文卡片（DOM 分页 + SnapDOM）", () => {
+  it("完整保留富文本、行内代码、链接、删除线、引用、Callout 与任务清单", async () => {
+    const { plan } = await build(
+      [
+        "# 标题",
+        "",
+        "包含 **加粗**、*斜体*、~~删除~~、`Ctrl+K` 与 [链接](https://example.com)",
+        "",
+        "> [!TIP]",
+        "> 提示正文",
+        "",
+        "- [x] 已完成",
+        "- [ ] 待办事项",
+      ].join("\n"),
     );
-    expect(title).toBe("标题");
-    expect(blocks.slice(0, 4).map((b) => b.level)).toEqual([1, 2, 3, 4]);
-    expect(blocks[4]).toMatchObject({ kind: "quote", text: "链接 与 文字 ABC" });
-    expect(blocks.slice(5, 11).map((b) => b.marker)).toEqual(["•", "•", "•", "13.", "☑", "☐"]);
-    expect(blocks.at(-1)?.kind).toBe("hr");
+    const html = plan.pages[0].html;
+    expect(html).toContain("<strong>加粗</strong>");
+    expect(html).toContain("<em>斜体</em>");
+    expect(html).toMatch(/<(?:del|s)>删除<\/(?:del|s)>/);
+    expect(html).toContain("<code>Ctrl+K</code>");
+    expect(html).toContain('href="https://example.com"');
+    expect(html).toContain('class="callout-box"');
+    expect(html).toContain('data-kind="tip"');
+    expect(html).toContain('data-type="taskList"');
+    expect(html).toContain('data-checked="true"');
+    expect(html).toContain('data-checked="false"');
   });
 
-  it("Markdown 和 HTML 删除线按片段保留，行内代码按字面显示，图片提示不带删除线", () => {
-    const { blocks } = parseMultiCardMarkdown(
-      "~~原价 **99**~~ 现价 49\n<del>甲</del>与<s>乙</s> `~~丙~~`\n\n~~图前![图](a.png)图后~~",
+  it("保留代码高亮与表格 HTML，不再退化为占位文字", async () => {
+    const { plan } = await build(
+      [
+        "```ts",
+        "const answer: number = 42;",
+        "```",
+        "",
+        "| 功能 | 状态 |",
+        "| --- | --- |",
+        "| 代码高亮 | 支持 |",
+        "| 表格渲染 | 支持 |",
+      ].join("\n"),
     );
-    expect(blocks[0].text).toBe("原价 99 现价 49 甲与乙 ~~丙~~");
-    expect(blocks[0].strikes?.map(([a, b]) => blocks[0].text.slice(a, b))).toEqual([
-      "原价 99",
-      "甲",
-      "乙",
-    ]);
-    expect(blocks.slice(1).map((b) => b.strikes)).toEqual([[[0, 2]], undefined, [[0, 2]]]);
-    expect(blocks[2].text).toBe("[此处含配图，可在原稿查看]");
+    const html = plan.pages[0].html;
+    expect(html).not.toContain("[此处含代码块");
+    expect(html).not.toContain("[此处含表格");
+    expect(html).toContain("<pre>");
+    expect(html).toContain("hljs-keyword");
+    expect(html).toContain("<table>");
+    expect(html).toContain("<th>功能</th>");
+    expect(html).toContain("<td>支持</td>");
   });
 
-  it.each([
-    ["~~删除线\n继续~~", ["删除线", "继续"]],
-    ["<del>第一行\n第二行</del>", ["第一行", "第二行"]],
-    ["<s>甲\n乙\n丙</s>", ["甲", "乙", "丙"]],
-    ["- ~~甲\n  乙~~", ["甲", "乙"]],
-    ["> <del>甲\n> 乙</del>", ["甲", "乙"]],
-    ["~~单行~~", ["单行"]],
-  ] as const)("源码里的删除线在每行只划掉对应文字 %s", (source, expected) => {
-    const plan = build(`${source} 现价`);
-    const lines = plan.pages[0].lines;
-    expect(lines.map((l) => l.text)).toEqual(
-      expected.map((text, i) => (i === expected.length - 1 ? `${text} 现价` : text)),
+  it("渲染 KaTeX 公式并正确标记 hasMath", async () => {
+    const { plan } = await build("质能方程 $E = mc^2$\n\n$$\n\\int_0^1 x^2 dx\n$$");
+    expect(plan.pages[0].hasMath).toBe(true);
+    expect(plan.pages[0].html).toContain("katex");
+    expect(plan.pages[0].html).toContain("katex-display");
+  });
+
+  it("将 Mermaid 流程图通过 platformDiagramImages 转为图片卡片", async () => {
+    const spy = vi
+      .spyOn(mermaidExport, "platformDiagramImages")
+      .mockImplementation(async (blocks) => {
+        const map = new Map<HTMLPreElement, HTMLImageElement>();
+        for (const { pre } of blocks) {
+          const img = document.createElement("img");
+          img.alt = "流程图";
+          img.src = "data:image/png;base64,iVBORw0KGgo=";
+          map.set(pre, img);
+        }
+        return map;
+      });
+
+    const { prepared, plan } = await build("```mermaid\nflowchart LR\n  A --> B\n```");
+    expect(spy).toHaveBeenCalledOnce();
+    expect(prepared.diagramFallbackCount).toBe(0);
+    expect(plan.pages[0].html).toContain('class="mc-diagram"');
+    expect(plan.pages[0].html).toContain("data:image/png;base64,");
+  });
+
+  it("内联本地图片，跨域或读取失败的外链降级为占位卡片", async () => {
+    vi.spyOn(bridge, "readImageBase64").mockResolvedValue({
+      mime: "image/png",
+      base64: "AAAA",
+    });
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("CORS"));
+
+    const prepared = await prepareMultiCardSource({
+      title: "文稿.md",
+      filePath: "/ws/文稿.md",
+      markdown: "![本地](assets/a.png)\n\n![外链](https://blocked.example/b.png)",
+    });
+
+    expect(prepared.failedImageCount).toBe(1);
+    expect(prepared.bodyHtml).toContain("data:image/png;base64,AAAA");
+    expect(prepared.bodyHtml).toContain("mc-img-fallback");
+  });
+
+  it("启用 MDX 时正常渲染内置组件", async () => {
+    const prepared = await prepareMultiCardSource({
+      title: "示例.mdx",
+      mdx: true,
+      markdown:
+        '正文 <Badge type="success">新特性</Badge>\n\n<Card title="卡片标题" description="描述" />',
+    });
+    expect(prepared.bodyHtml).toContain("mdx-ui-badge");
+    expect(prepared.bodyHtml).toContain("mdx-ui-card");
+    expect(prepared.bodyHtml).toContain("卡片标题");
+  });
+
+  it("支持自动分页、二级标题分页、分隔线分页与封面去重", async () => {
+    const md = "# 封面标题\n\n开篇导语\n\n## 第一章\n\n内容一\n\n---\n\n## 第二章\n\n内容二";
+    const coverPlan = (await build(md, "heading", true)).plan;
+    expect(coverPlan.pages.map((p) => p.kind)).toEqual(["cover", "body", "body", "body"]);
+    expect(coverPlan.pages[0].html).toContain("封面标题");
+    expect(coverPlan.pages[0].html).toContain("开篇导语");
+    expect(coverPlan.pages[1].html).not.toContain("<h1");
+
+    const hrPlan = (await build(md, "hr", false)).plan;
+    expect(hrPlan.pages).toHaveLength(2);
+    expect(hrPlan.pages[0].html).toContain("第一章");
+    expect(hrPlan.pages[1].html).toContain("第二章");
+  });
+
+  it("长有序列表跨页续号，长表格跨页保留表头", async () => {
+    const listMd = Array.from({ length: 30 }, (_, i) => `${i + 1}. 列表条目第 ${i + 1} 项`).join(
+      "\n",
     );
-    expect(lines.map((l) => l.strikes)).toEqual(expected.map((text) => [[0, text.length]]));
-    renderMultiCardPage(document.createElement("canvas"), plan, 0, "porcelain");
-    expect(ctx.fillRect.mock.calls.filter(([, , , height]) => height === 3)).toEqual(
-      lines.map((line, i) => [line.x, line.y - 11, expected[i].length * 32, 3]),
+    const listPlan = (await build(listMd)).plan;
+    expect(listPlan.pages.length).toBeGreaterThan(1);
+    expect(listPlan.pages[1].html).toMatch(/<ol[^>]*start="\d+"/);
+
+    const tableRows = Array.from({ length: 24 }, (_, i) => `| 第${i + 1}行 | 内容${i + 1} |`).join(
+      "\n",
     );
+    const tablePlan = (await build(`| 标题A | 标题B |\n| --- | --- |\n${tableRows}`)).plan;
+    expect(tablePlan.pages.length).toBeGreaterThan(1);
+    expect(tablePlan.pages[1].html).toContain("<th>标题A</th>");
   });
 
-  it("段落、列表项和引用之间不串用删除线状态", () => {
-    const { blocks } = parseMultiCardMarkdown("<del>甲\n\n乙\n- <s>丙\n- 丁\n> <del>戊\n>\n> 己");
-    expect(blocks.map((b) => b.text)).toEqual(["甲", "乙", "丙", "丁", "戊", "己"]);
-    expect(blocks.map((b) => !!b.strikes)).toEqual([true, false, true, false, true, false]);
-  });
-
-  it("删除线跨行后按文字位置分段绘制，现价和空白不划线", () => {
-    const plan = build(`前~~${"旧".repeat(23)}~~ 现价 49`);
-    const [first, second] = plan.pages[0].lines;
-    expect(first.strikes).toEqual([[1, 21]]);
-    expect(second.strikes).toEqual([[0, 3]]);
-    renderMultiCardPage(document.createElement("canvas"), plan, 0, "porcelain");
-    const strokes = ctx.fillRect.mock.calls.filter(([, , , height]) => height === 3);
-    expect(strokes).toEqual([
-      [first.x + 32, first.y - 11, 20 * 32, 3],
-      [second.x, second.y - 11, 3 * 32, 3],
-    ]);
-  });
-
-  it("封面、手动换行和跨页续排都保留删除线，省略号不划线", () => {
-    const plan = build(`# ~~旧标题~~\n\n~~原价 99<br>${"旧".repeat(450)}~~ 现价 49`, "auto", true);
-    const [cover, ...pages] = plan.pages;
-    expect(cover.lines[0].strikes).toEqual([[0, 3]]);
-    expect(cover.lines[1].strikes).toEqual([[0, 5]]);
-    const cut = cover.lines.at(-1)!;
-    expect(cut.text.endsWith("…")).toBe(true);
-    expect(cut.strikes).toEqual([[0, cut.text.length - 1]]);
-    expect(pages.length).toBeGreaterThan(1);
-    const struck = pages.flatMap((p) =>
-      p.lines.flatMap((l) => l.strikes?.map(([a, b]) => l.text.slice(a, b)) ?? []),
-    );
-    expect(struck.join("")).toBe("原价 99" + "旧".repeat(450));
-  });
-
-  it("M5 行内代码不按强调、图片或标签处理，普通乘法和强制换行保留", () => {
-    const { blocks, hintCount } = parseMultiCardMarkdown(
-      "`foo__bar__baz` 与 `![a](b)<br>*x*`\n\n价格 2 * 3 * 4 元  \r\n第二行<br>第三行<BR />第四行\n软换行",
-    );
-    expect(hintCount).toBe(0);
-    expect(blocks.map((b) => b.text)).toEqual([
-      "foo__bar__baz 与 ![a](b)<br>*x*",
-      "价格 2 * 3 * 4 元\n第二行\n第三行\n第四行 软换行",
-    ]);
-    expect(build("甲  \n乙<br>丙").pages[0].lines.map((l) => l.text)).toEqual(["甲", "乙", "丙"]);
-    expect(build("甲<br><br>乙").pages[0].lines.map((l) => l.text)).toEqual(["甲", "", "乙"]);
-    expect(parseMultiCardMarkdown("前![图][ref]后 `![图][ref]`").hintCount).toBe(1);
-  });
-
-  it("M5 行末反斜杠强制换行，成对转义和文末字面反斜杠不误判", () => {
-    const slash = "\\";
-    const markdown = `甲${slash}\r\n乙${slash.repeat(2)}\n丙${slash.repeat(3)}\n丁${slash}`;
-    expect(parseMultiCardMarkdown(markdown).blocks.map((b) => b.text)).toEqual([
-      `甲\n乙${slash} 丙${slash}\n丁${slash}`,
-    ]);
-    expect(build(markdown).pages[0].lines.map((line) => line.text)).toEqual([
-      "甲",
-      `乙${slash} 丙${slash}`,
-      `丁${slash}`,
-    ]);
-  });
-
-  it("M5 连续两次强制换行保留中间空行，也保留两行各自的换行", () => {
-    const md = ["甲\\", "\\", "乙\\", "丙\\", "丁"].join("\r\n");
-    expect(parseMultiCardMarkdown(md).blocks.map((b) => b.text)).toEqual(["甲\n\n乙\n丙\n丁"]);
-    expect(build(md).pages[0].lines.map((l) => l.text)).toEqual(["甲", "", "乙", "丙", "丁"]);
-  });
-
-  it("M5 标题前、标题末尾及正文起始的字面反斜杠原样保留", () => {
-    const md = ["正文\\", "## \\标题\\", "\\正文", "", "\\", "# 标题", "\\", "下一行"].join("\n");
-    expect(parseMultiCardMarkdown(md).blocks.map((b) => b.text)).toEqual([
-      "正文\\",
-      "\\标题\\",
-      "\\正文",
-      "\\",
-      "标题",
-      "\\ 下一行",
-    ]);
-  });
-
-  it("M6 两个空行后接缩进续段保留编号，直接另起的列表仍重置", () => {
-    const md = "1. 甲\n\n\n   补充\n1. 乙\n\n\n1. 丙";
-    expect(parseMultiCardMarkdown(md).blocks.map((b) => b.marker)).toEqual([
-      "1.",
-      undefined,
-      "2.",
-      "1.",
-    ]);
-  });
-
-  it("M6 跨页嵌套的有序、无序子项独立计数，外层续号且新父项重开子列表", () => {
-    const md = `1. 甲\n   - 子项\n1. 乙\n   1. ${"长".repeat(800)}\n      - 孙项\n   1. 子二\n1. 丙\n   1. 子一\n1. 丁`;
-    const { pages } = build(md);
-    expect(pages.length).toBeGreaterThan(1);
-    expect(pages.flatMap((p) => p.lines.map((l) => l.marker).filter(Boolean))).toEqual([
-      "1.",
-      "•",
-      "2.",
-      "1.",
-      "•",
-      "2.",
-      "3.",
-      "1.",
-      "4.",
-    ]);
-  });
-
-  it("M6 列表项缩进续行和缩进续段均保留编号，独立正文后重新计数", () => {
-    const md = "1. 甲\n   补充\n   继续\n1. 乙\n\n   另起一段\n1. 丙\n独立正文\n1. 丁";
-    const { blocks } = parseMultiCardMarkdown(md);
-    expect(blocks.map((b) => b.text)).toEqual([
-      "甲",
-      "补充 继续",
-      "乙",
-      "另起一段",
-      "丙",
-      "独立正文",
-      "丁",
-    ]);
-    expect(blocks.filter((b) => b.kind === "list").map((b) => b.marker)).toEqual([
-      "1.",
-      "2.",
-      "3.",
-      "1.",
-    ]);
-    expect(build("7) 甲\n\t补充\n1) 乙").pages[0].lines.map((l) => l.marker)).toEqual([
-      "7)",
-      undefined,
-      "8)",
-    ]);
-  });
-
-  it("M6 连续 1. 从列表起点递增，跨页续行不重编号，另起列表重新计数", () => {
-    const { pages } = build(`1. ${"甲".repeat(800)}\n1. 乙\n1. 丙\n\n7. 丁\n1. 戊`);
-    expect(pages.length).toBeGreaterThan(1);
-    expect(pages[1].lines[0].marker).toBeUndefined();
-    expect(pages.flatMap((p) => p.lines.map((l) => l.marker).filter(Boolean))).toEqual([
-      "1.",
-      "2.",
-      "3.",
-      "7.",
-      "8.",
-    ]);
-  });
-
-  it("自动排满、按二级标题和按分隔线分别换页，无多余空白页", () => {
-    const md = "---\n开篇\n## 新章\n### 子节\n正文\n---\n---\n结尾\n---";
-    expect(build(md).pages).toHaveLength(1);
-    expect(build(md, "heading").pages.map((p) => p.lines[0].text)).toEqual(["开篇", "新章"]);
-    expect(build(md, "hr").pages.map((p) => p.lines[0].text)).toEqual(["开篇", "结尾"]);
-  });
-
-  it("首个一级标题用于封面，导语仍保留在正文，关闭封面后标题回到正文", () => {
-    const md = "# 标题\n第一段\n\n正文\n# 后一个标题";
-    const { pages } = build(md, "auto", true);
-    expect(pages.map((p) => p.kind)).toEqual(["cover", "body"]);
-    expect(pages[0].lines.map((l) => l.text)).toEqual(["标题", "第一段"]);
-    expect(pages[1].lines.map((l) => l.text)).toEqual(["第一段", "正文", "后一个标题"]);
-    expect(build(md).pages[0].lines[0].text).toBe("标题");
-  });
-
-  it("页末只够标题和一行正文时，把标题推到下一页", () => {
-    // 每行 21 个字，14 行后剩余 160 像素，能放标题和一行，放不下两行。
-    const { pages } = build("前".repeat(21 * 14) + "\n## 小节\n" + "后".repeat(42));
-    expect(pages[0].lines).toHaveLength(14);
-    expect(pages[1].lines.map((l) => l.text)).toEqual(["小节", "后".repeat(21), "后".repeat(21)]);
-  });
-
-  it("跨页保留有序列表的原始序号，长条目的续行不重复编号", () => {
-    const numbers = Array.from({ length: 40 }, (_, i) => `${i + 7}.`);
-    const { pages } = build(
-      numbers.map((n, i) => `${n} ${i ? "内容" : "长".repeat(500)}`).join("\n"),
-    );
-    expect(pages.length).toBeGreaterThan(2);
-    expect(pages.flatMap((p) => p.lines.map((l) => l.marker).filter(Boolean))).toEqual(numbers);
-  });
-
-  it.each(["auto", "heading", "hr"] as const)(
-    "%s 模式下超长网址逐字续页，行宽、页底和文字完整",
-    (mode) => {
-      const text = "https://example.com/" + "abc01234".repeat(1300);
-      const { pages } = build(text, mode);
-      const lines = pages.flatMap((p) => p.lines);
-      expect(pages.length).toBeGreaterThan(10);
-      expect(lines.map((l) => l.text).join("")).toBe(text);
-      expect(lines.every((l) => l.text.length <= 21 && l.y < 1012)).toBe(true);
-    },
-  );
-
-  it("配图、表格、围栏和公式各占一条提示，保留图旁和块后的文字", () => {
-    const { pages, hintCount } = build(
-      "图前![a](b.png)图后\n|甲|乙|\n|---|:--:|\n|1|2|\n表后\n```ts\n# 不是标题\n```\n代码后\n$$\na+b\n$$\n公式后\n$$a+b$$\n结尾",
-    );
-    const lines = pages.flatMap((p) => p.lines);
-    expect(hintCount).toBe(5);
-    expect(lines.filter((l) => l.kind === "hint")).toHaveLength(5);
-    expect(lines.filter((l) => l.kind !== "hint").map((l) => l.text)).toEqual([
-      "图前",
-      "图后",
-      "表后",
-      "代码后",
-      "公式后",
-      "结尾",
-    ]);
-    expect(build("~~~js\n正文\n\n$$\n后文").pages[0].lines.map((l) => l.text)).toEqual(
-      expect.arrayContaining(["正文", "后文"]),
-    );
-  });
-
-  it("空文档只出一张，文件名过滤非法字符并为长文保留足够位数", () => {
-    expect(build("").pages.map((p) => p.kind)).toEqual(["body"]);
+  it("空文档兜底生成 1 页，文件名与文件夹名过滤非法字符", async () => {
+    const { plan } = await build("", "auto", false);
+    expect(plan.pages).toHaveLength(1);
     expect(buildMultiCardFileName("CON.资料", 1, 5)).toBe("_CON.资料-02.png");
-    expect(build("", "auto", true).pages[0].lines[0].text).toBe("文稿");
     expect(buildMultiCardFileName('文/稿\\:*?"<>|. ', 0, 2)).toBe("文稿-01.png");
     expect(buildMultiCardFileName("...", 8, 100)).toBe("未命名-009.png");
-    expect(buildMultiCardFileName("长".repeat(1000), 1, 10)).toBe("长".repeat(60) + "-02.png");
+    expect(multiCardFolderName("长".repeat(100), 2)).toBe("长".repeat(60) + "-图文卡片-2");
   });
 
-  it.each([...SKINS.map((s) => s.id), "zen", "nordic", "graphite", "swiss", "未知"])(
-    "%s 复用皮肤和底纹绘制封面与正文",
-    (skin) => {
-      const plan = buildMultiCardPlan({
-        markdown: "# 标题\n> 引用\n1. 正文",
-        title: "",
-        skin,
-        includeCover: true,
-      });
-      const canvas = document.createElement("canvas");
-      expect(plan.skin).toBe(migrateSkinId(skin));
-      plan.pages.forEach((_, i) => renderMultiCardPage(canvas, plan, i, skin));
-      expect([canvas.width, canvas.height]).toEqual([900, 1200]);
-      expect(ctx.clip).toHaveBeenCalledTimes(2);
-      expect(ctx.fillText.mock.calls.map((call) => call[0])).toEqual(
-        expect.arrayContaining(["标题", "引用", "1.", "正文", "02 / 02"]),
-      );
-    },
-  );
+  it("buildMultiCardCardElement 与 renderMultiCardPngBytes 按需调用 SnapDOM 并清理离屏节点", async () => {
+    const { plan } = await build("# 标题\n\n$E=mc^2$");
+    const el = buildMultiCardCardElement(plan, 0, "midnight");
+    expect(el.classList.contains("mc-card")).toBe(true);
+    expect(el.dataset.tone).toBe("dark");
 
-  it("预览和导出的文字与绘制位置一致，编码结束释放画布", async () => {
-    const plan = build("正文");
-    const preview = document.createElement("canvas");
-    renderMultiCardPage(preview, plan, 0);
-    const draws = ctx.fillText.mock.calls.slice();
-    ctx.fillText.mockClear();
-    const encode = vi
-      .spyOn(HTMLCanvasElement.prototype, "toBlob")
-      .mockImplementation((cb) => cb(new Blob(["png"])));
-    const bytes = await renderMultiCardPngBytes(plan, 0);
-    expect(Array.from(bytes)).toEqual([112, 110, 103]);
-    expect(ctx.fillText.mock.calls).toEqual(draws);
-    expect(encode.mock.contexts[0]).toMatchObject({ width: 0, height: 0 });
-    expect(preview.width).toBe(900);
+    toBlobMock.mockResolvedValue(new Blob(["png-bytes"], { type: "image/png" }));
+    const bytes = await renderMultiCardPngBytes(plan, 0, "midnight");
+    expect(new TextDecoder().decode(bytes)).toBe("png-bytes");
+    expect(toBlobMock).toHaveBeenCalledWith(
+      expect.any(HTMLDivElement),
+      expect.objectContaining({ format: "png", scale: 1, dpr: 1, embedFonts: true }),
+    );
+    expect(document.body.querySelector(".mc-card")).toBeNull();
   });
 });
