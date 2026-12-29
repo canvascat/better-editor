@@ -83,11 +83,14 @@ function captureDocument(includeDom = false) {
 export function getMultiCardSnapshot() {
   const snapshot = preview;
   if (!snapshot) return null;
-  const { title, markdown, workspaceId } = snapshot;
+  const { title, markdown, workspaceId, filePath, softLineBreaks, mdx } = snapshot;
   const openSeq = dialogStore.getState().publish.openSeq;
   return {
     title,
     markdown,
+    filePath,
+    softLineBreaks,
+    mdx,
     isCurrent: () => {
       const state = dialogStore.getState().publish;
       return (

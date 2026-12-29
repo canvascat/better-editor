@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import * as multiCard from "@/services/multiCard";
 import * as publish from "@/services/publish";
 import { dialogStore } from "@/store/dialogStore";
 import { closePublishDialog, initPublishDialog, openPublishDialog } from "@/ui/publishDialog";
@@ -168,7 +167,6 @@ describe("PublishDialog (React + shadcn/ui)", () => {
   });
 
   it("renders unified card skin picker in multi-card studio and switches skin", async () => {
-    vi.spyOn(multiCard, "renderMultiCardPage").mockImplementation(() => {});
     setupPublishDialog();
     openPublishDialog("card");
 
@@ -183,6 +181,7 @@ describe("PublishDialog (React + shadcn/ui)", () => {
       const multiPane = document.getElementById("pub-pane-card")!;
       const pickers = multiPane.querySelectorAll('[role="radiogroup"][aria-label="卡片风格"]');
       expect(pickers.length).toBe(2);
+      expect(multiPane.querySelector('[aria-label="图文卡片预览"]')).not.toBeNull();
     });
 
     const multiPane = document.getElementById("pub-pane-card")!;
@@ -193,6 +192,7 @@ describe("PublishDialog (React + shadcn/ui)", () => {
       duskBtn.click();
     });
     expect(duskBtn.getAttribute("aria-checked")).toBe("true");
+    expect(multiPane.querySelector<HTMLElement>('.mc-card[data-tone="dark"]')).not.toBeNull();
 
     if (!HTMLElement.prototype.hasPointerCapture) {
       HTMLElement.prototype.hasPointerCapture = () => false;
