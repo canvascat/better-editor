@@ -2,6 +2,7 @@ import { createMarkdownPaste, editorMarkdownHtml } from "./markdownPaste";
 // 编辑器组装工厂：整合 TipTap 真所见即所得内核、图片自动压缩落盘、专注/打字机模式与大纲提取
 
 import { createDocument, Editor, mergeAttributes, type Range } from "@tiptap/core";
+import { onLocaleChange, t } from "../i18n";
 import { closeHistory, isHistoryTransaction, redoDepth, undoDepth } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { isBulkEdit } from "./codeHighlight";
@@ -121,7 +122,7 @@ function indentCode(view: EditorView, outdent: boolean): boolean {
 const LOCAL_DOC_LINK_RE = DOC_LINK_EXT_RE;
 
 function linkHoverHint(href: string): string {
-  return LOCAL_DOC_LINK_RE.test(href) ? "Ctrl/Cmd + 点击打开文档" : "Ctrl/Cmd + 点击打开链接";
+  return LOCAL_DOC_LINK_RE.test(href) ? t("editor.linkHintDoc") : t("editor.linkHintUrl");
 }
 
 const findHighlightKey = new PluginKey<DecorationSet>("findHighlight");
@@ -206,7 +207,7 @@ async function compressImageIfNeeded(file: File): Promise<{ name: string; bytes:
   }
 }
 
-const tableDiagramMessage = "请把光标移到正文再粘贴图表";
+const tableDiagramMessage = () => t("editor.tableDiagramBlocked");
 
 function containsDiagram(data: DataTransfer): boolean {
   const vscode = data.getData("vscode-editor-data");
@@ -378,11 +379,11 @@ export function createBlueEditor(opts: EditorHostOptions) {
         opts.getTabId?.() !== tabId ||
         opts.getDocPath() !== docPath
       ) {
-        throw new Error("文档已切换，请回到原文重新插入图片");
+        throw new Error(t("editor.imgErrDocSwitched"));
       }
       if (!editor.isEditable) throw new Error("文档当前为只读");
       const pos = imageAnchorKey.getState(editor.state)?.get(id);
-      if (pos === undefined) throw new Error("原插入位置已删除，请重新插入图片");
+      if (pos === undefined) throw new Error(t("editor.imgErrPosDeleted"));
       return pos;
     };
     const images = [];
@@ -429,18 +430,17 @@ export function createBlueEditor(opts: EditorHostOptions) {
         const blob = new Blob([bytes as unknown as BlobPart], { type: mime });
         src = await new Promise<string>((res, reject) => {
           const reader = new FileReader();
-          reader.onerror = reader.onabort = () => reject(new Error("无法读取图片，请重试"));
+          reader.onerror = reader.onabort = () => reject(new Error(t("editor.imgErrReadFailed")));
           reader.onload = () => res(typeof reader.result === "string" ? reader.result : "");
           reader.readAsDataURL(blob);
         });
       }
       checkTarget();
-      if (!src || !isAllowedImage(src))
-        throw new Error("未命名文档只能嵌入 PNG、JPEG、GIF 或 WebP 图片");
+      if (!src || !isAllowedImage(src)) throw new Error(t("editor.imgErrUntitledFormat"));
       images.push({ type: "image", attrs: { src, alt: name } });
     }
     if (!editor.commands.insertContentAt(checkTarget(), images, { updateSelection: false })) {
-      throw new Error("请换个位置插入图片");
+      throw new Error(t("editor.imgErrInvalidPos"));
     }
   }
 
@@ -451,7 +451,9 @@ export function createBlueEditor(opts: EditorHostOptions) {
     const task = insertImages(editor, files, id).then(
       () => true,
       (err) => {
-        opts.onToast(`插入图片失败：${err instanceof Error ? err.message : String(err)}`);
+        opts.onToast(
+          t("editor.imgErrInsertFailed", { err: err instanceof Error ? err.message : String(err) }),
+        );
         return false;
       },
     );
@@ -556,7 +558,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
         },
       }),
       Placeholder.configure({
-        placeholder: "开始写作，或输入 / 快速插入标题、代码块、表格、公式与提示框…",
+        placeholder: () => t("editor.placeholder"),
       }),
       Table.configure({
         resizable: false,
@@ -716,7 +718,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
           event.clipboardData?.getData &&
           containsDiagram(event.clipboardData)
         ) {
-          opts.onToast(tableDiagramMessage);
+          opts.onToast(tableDiagramMessage());
           return true;
         }
         const files = [...(event.clipboardData?.files || [])].filter((f) =>
@@ -836,11 +838,14 @@ export function createBlueEditor(opts: EditorHostOptions) {
   const inputEvents = ["keydown", "beforeinput", "paste", "compositionstart"];
   for (const name of inputEvents) editor.view.dom.addEventListener(name, captureInput, true);
   editor.view.dom.addEventListener("compositionend", compositionEnd, true);
-  const onDiagramToast = () => opts.onToast("请把光标移到正文再插入");
+  const onDiagramToast = () => opts.onToast(tableDiagramMessage());
   editor.view.dom.addEventListener("blue-diagram-insert-failed", onDiagramToast);
-  const onCodeBlockImageBlocked = () =>
-    opts.onToast("当前段落包含图片，不能直接转为代码块，请另起一段后再试");
+  const onCodeBlockImageBlocked = () => opts.onToast(t("editor.codeBlockImageBlocked"));
   editor.view.dom.addEventListener(codeBlockImageBlockedEvent, onCodeBlockImageBlocked);
+  const stopEditorLocale = onLocaleChange(() => {
+    if (editor.isDestroyed) return;
+    editor.view.dispatch(editor.state.tr.setMeta("i18nRefresh", true));
+  });
   editor.registerPlugin(imageAnchors);
   editor.registerPlugin(
     new Plugin({
@@ -888,7 +893,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
           return true;
         // TipTap 仍按原事务的 docChanged 发出更新通知。
         tr.setMeta("preventUpdate", true);
-        if (added) opts.onToast(tableDiagramMessage);
+        if (added) opts.onToast(tableDiagramMessage());
         return false;
       },
     }),
@@ -1220,6 +1225,7 @@ export function createBlueEditor(opts: EditorHostOptions) {
       updateTypewriterLine(editor);
     },
     destroy(): void {
+      stopEditorLocale();
       cancelHeadingFlash();
       headingFlashInterrupts.dispose();
       if (blurTimer) {

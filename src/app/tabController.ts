@@ -31,7 +31,8 @@ import {
 } from "../store";
 import { showConfirmDialog, showInputDialog } from "../ui/dialogs";
 import { $ } from "../ui/dom";
-import { WELCOME_MD_TITLE } from "../ui/welcome";
+import { t } from "../i18n";
+import { getWelcomePrimaryTitle, WELCOME_MD_TITLE } from "../ui/welcome";
 import {
   invalidateExternalReload,
   isExternalProbePending,
@@ -1007,10 +1008,16 @@ export function createTabController(deps: TabControllerDeps) {
       await openWorkspaceFolder(meta.rootPath, { persist: false });
       deps.toggleSidebar(true, false);
       deps.switchSidebarPane("files", { persist: false, autoFocus: false });
-      await openFileByPath(`${meta.rootPath}/${WELCOME_MD_TITLE}`).catch(() => null);
-      deps.showToast(`已打开内置「${meta.name}」工作区`);
+      const preferred = getWelcomePrimaryTitle();
+      let opened = await openFileByPath(`${meta.rootPath}/${preferred}`).catch(() => null);
+      if (!opened && preferred !== WELCOME_MD_TITLE) {
+        opened = await openFileByPath(`${meta.rootPath}/${WELCOME_MD_TITLE}`).catch(() => null);
+      }
+      deps.showToast(t("welcome.opened", { name: meta.name }));
     } catch (err) {
-      deps.showToast(`打开欢迎工作区失败：${err instanceof Error ? err.message : String(err)}`);
+      deps.showToast(
+        t("welcome.openFailed", { err: err instanceof Error ? err.message : String(err) }),
+      );
     }
   }
 

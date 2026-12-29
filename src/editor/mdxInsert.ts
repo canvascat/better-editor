@@ -3,6 +3,7 @@
 import type { Editor, JSONContent, Range } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { Selection, TextSelection } from "@tiptap/pm/state";
+import { t, type MessageKey } from "../i18n";
 import type { IconName } from "../utils/icons";
 import { inTableCell } from "./mermaidInsert";
 
@@ -120,6 +121,14 @@ export const MDX_COMPONENT_ITEMS: readonly MdxComponentItem[] = [
     inline: true,
   },
 ];
+
+export function getMdxComponentTitle(id: MdxComponentId): string {
+  return t(`editor.mdx.${id}.title` as MessageKey);
+}
+
+export function getMdxComponentDesc(id: MdxComponentId): string {
+  return t(`editor.mdx.${id}.desc` as MessageKey);
+}
 
 export function isInlineMdxComponent(id: MdxComponentId): id is "badge" | "kbd" | "expr" {
   return id === "badge" || id === "kbd" || id === "expr";

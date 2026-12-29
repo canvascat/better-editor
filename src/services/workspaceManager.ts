@@ -7,7 +7,7 @@ import * as standaloneFiles from "./standaloneFiles";
 import * as storage from "./pwaStorage";
 import * as webdavFs from "./webdavFs";
 import * as webFs from "./webFs";
-import { BUILTIN_WELCOME_DOCS, WELCOME_WORKSPACE_ID, WELCOME_WORKSPACE_NAME } from "../ui/welcome";
+import { getWelcomeDocs, getWelcomeWorkspaceName, WELCOME_WORKSPACE_ID } from "../ui/welcome";
 import type {
   ActiveWorkspaceMeta,
   GiteeWorkspaceConfig,
@@ -78,9 +78,9 @@ export async function createBrowserWorkspace(name?: string): Promise<ActiveWorks
 
 export async function ensureWelcomeBrowserWorkspace(): Promise<ActiveWorkspaceMeta> {
   const prev = activeProvider;
-  const meta = await browserFs.ensureWelcomeBrowserWorkspace(BUILTIN_WELCOME_DOCS, {
+  const meta = await browserFs.ensureWelcomeBrowserWorkspace(getWelcomeDocs(), {
     id: WELCOME_WORKSPACE_ID,
-    name: WELCOME_WORKSPACE_NAME,
+    name: getWelcomeWorkspaceName(),
   });
   if (prev !== providers.browser) prev.deactivate();
   activeProvider = providers.browser;

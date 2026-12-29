@@ -13,6 +13,7 @@ import CodeBlock, { type CodeBlockOptions } from "@tiptap/extension-code-block";
 import { codeHighlight } from "./codeHighlight";
 import { inTableCell } from "./mermaidInsert";
 import { inInlineCode, isVsCodeSource } from "./clipboardContext";
+import { onLocaleChange, t, type MessageKey } from "../i18n";
 import { isMermaidLanguage } from "../services/mermaid";
 import { createDiagramBlock, type DiagramBlock, type DiagramOptions } from "./mermaidView";
 import Image, { type ImageOptions } from "@tiptap/extension-image";
@@ -81,14 +82,11 @@ const CODE_LANGS = [
   "plaintext",
 ];
 
-/* Callout 标签：纯中文，克制优雅 */
-const CALLOUT_LABELS: Record<string, string> = {
-  note: "说明",
-  tip: "提示",
-  warning: "注意",
-  important: "重点",
-  caution: "警示",
-};
+/* Callout 标签：随界面语言实时切换 */
+function getCalloutLabel(kind: string): string {
+  const safeKind = CALLOUT_ORDER.includes(kind) ? kind : "note";
+  return t(`editor.callout.${safeKind}` as MessageKey);
+}
 const CALLOUT_ORDER = ["note", "tip", "warning", "important", "caution"];
 const CALLOUT_BQ_RE = /^\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]$/i;
 const CALLOUT_INLINE_RE = /^>\s*\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]$/i;
@@ -219,9 +217,13 @@ export const Callout = Node.create({
       const head = document.createElement("div");
       head.className = "callout-head";
       head.contentEditable = "false";
-      head.title = "点击切换提示框类型";
       head.style.cursor = "pointer";
-      head.textContent = CALLOUT_LABELS[kind] || CALLOUT_LABELS.note;
+      const syncCalloutHead = () => {
+        head.title = t("editor.callout.switchTitle");
+        head.textContent = getCalloutLabel(kind);
+      };
+      syncCalloutHead();
+      const stopCalloutLocale = onLocaleChange(syncCalloutHead);
       head.addEventListener("click", () => {
         const pos = typeof getPos === "function" ? getPos() : null;
         if (pos === null) return;
@@ -241,8 +243,11 @@ export const Callout = Node.create({
           if (updatedNode.type.name !== "callout") return false;
           kind = String(updatedNode.attrs.kind || "note");
           dom.dataset.kind = kind;
-          head.textContent = CALLOUT_LABELS[kind] || CALLOUT_LABELS.note;
+          syncCalloutHead();
           return true;
+        },
+        destroy() {
+          stopCalloutLocale();
         },
       };
     };
@@ -535,13 +540,13 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
       const langMenu = document.createElement("div");
       langMenu.className = "code-lang-menu hidden";
       langMenu.setAttribute("role", "listbox");
-      langMenu.setAttribute("aria-label", "代码语言列表");
+      langMenu.setAttribute("aria-label", t("editor.code.langListAria"));
 
       const searchInput = document.createElement("input");
       searchInput.type = "search";
       searchInput.className = "code-lang-search";
-      searchInput.placeholder = "搜索语言…";
-      searchInput.setAttribute("aria-label", "搜索代码语言");
+      searchInput.placeholder = t("editor.code.langSearchPlaceholder");
+      searchInput.setAttribute("aria-label", t("editor.code.langSearchAria"));
       searchInput.style.flexShrink = "0";
       langMenu.appendChild(searchInput);
 
@@ -713,9 +718,16 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
         size: "icon-sm",
         className: "code-copy-btn",
       });
-      copyBtn.setAttribute("aria-label", "复制代码");
+      copyBtn.setAttribute("aria-label", t("editor.code.copyCode"));
       copyBtn.setAttribute("contenteditable", "false");
-      copyBtn.title = "复制代码";
+      copyBtn.title = t("editor.code.copyCode");
+      const stopCodeLocale = onLocaleChange(() => {
+        langMenu.setAttribute("aria-label", t("editor.code.langListAria"));
+        searchInput.placeholder = t("editor.code.langSearchPlaceholder");
+        searchInput.setAttribute("aria-label", t("editor.code.langSearchAria"));
+        copyBtn.setAttribute("aria-label", t("editor.code.copyCode"));
+        copyBtn.title = t("editor.code.copyCode");
+      });
       // 纯图标：成功/失败瞬时切换图标，文字保留在 title 与 aria 上。
       const setCopyState = (state: "idle" | "ok" | "err") => {
         copyBtn.innerHTML = iconSvg(
@@ -803,6 +815,7 @@ export const EnhancedCodeBlock = CodeBlock.extend<CodeBlockOptions & DiagramOpti
           return true;
         },
         destroy() {
+          stopCodeLocale();
           diagram?.destroy();
           window.clearTimeout(resetTimer);
           closeMenu(false);
@@ -963,7 +976,10 @@ export const ResizableImage = Image.extend<ImageOptions & { getDocPath?: () => s
 
       const handle = document.createElement("span");
       handle.className = "img-resize-handle";
-      handle.title = "拖动缩放图片宽度";
+      handle.title = t("editor.imgResizeTitle");
+      const stopResizeLocale = onLocaleChange(() => {
+        handle.title = t("editor.imgResizeTitle");
+      });
 
       handle.addEventListener("mousedown", (e) => {
         e.preventDefault();
@@ -1003,6 +1019,9 @@ export const ResizableImage = Image.extend<ImageOptions & { getDocPath?: () => s
           currentNode = updatedNode;
           applySrc(updatedNode);
           return true;
+        },
+        destroy() {
+          stopResizeLocale();
         },
       };
     };

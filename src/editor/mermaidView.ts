@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import { NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
+import { onLocaleChange, t } from "../i18n";
 import {
   isMermaidLanguage,
   mountMermaid,
@@ -99,7 +100,7 @@ export function createDiagramBlock(
   preview.contentEditable = "false";
   preview.tabIndex = 0;
   preview.setAttribute("role", "region");
-  preview.setAttribute("aria-label", "图表预览，可缩放拖动查看");
+  preview.setAttribute("aria-label", t("editor.diagram.previewAria"));
   const status = document.createElement("div");
   status.className = "blue-diagram-status";
   status.contentEditable = "false";
@@ -115,7 +116,7 @@ export function createDiagramBlock(
   zoomBox.className = "blue-diagram-zoom";
   zoomBox.contentEditable = "false";
   zoomBox.setAttribute("role", "group");
-  zoomBox.setAttribute("aria-label", "缩放图表");
+  zoomBox.setAttribute("aria-label", t("editor.diagram.zoomGroupAria"));
   const zoomValue = document.createElement("span");
   zoomValue.className = "blue-diagram-zoom-val";
   const zoomButton = (content: string, act: string, aria: string) => {
@@ -127,22 +128,19 @@ export function createDiagramBlock(
     button.title = aria;
     return button;
   };
-  const fitButton = zoomButton(iconSvg("fitWidth", 13), "fit", "按页宽缩放图表");
+  const fitButton = zoomButton(iconSvg("fitWidth", 13), "fit", t("editor.diagram.zoomFit"));
   fitButton.classList.add("blue-diagram-fit");
+  const zoomOutButton = zoomButton(iconSvg("zoomOut", 13), "out", t("editor.diagram.zoomOut"));
+  const zoomInButton = zoomButton(iconSvg("zoomIn", 13), "in", t("editor.diagram.zoomIn"));
   // 簇首是适宽（先复位再调节），放大缩小分列百分比两侧；整簇贴近图内容，
   // 复制/编辑是文档级动作放最右，与普通代码块的复制位置一致。
-  zoomBox.append(
-    fitButton,
-    zoomButton(iconSvg("zoomOut", 13), "out", "缩小图表"),
-    zoomValue,
-    zoomButton(iconSvg("zoomIn", 13), "in", "放大图表"),
-  );
+  zoomBox.append(fitButton, zoomOutButton, zoomValue, zoomInButton);
   // 查看大图与导出 PNG：独立图标组放在头部，绝不放进预览区，避免抢走单击进入编辑。
   const actions = document.createElement("div");
   actions.className = "blue-diagram-actions";
   actions.contentEditable = "false";
   actions.setAttribute("role", "group");
-  actions.setAttribute("aria-label", "图表预览与导出");
+  actions.setAttribute("aria-label", t("editor.diagram.actionsAria"));
   const actionButton = (
     icon: "expand" | "download",
     action: "view" | "export",
@@ -158,8 +156,18 @@ export function createDiagramBlock(
     button.onmousedown = (e) => e.preventDefault();
     return button;
   };
-  const viewButton = actionButton("expand", "view", "查看大图", "查看大图（可导出 SVG / PNG）");
-  const exportButton = actionButton("download", "export", "导出 PNG", "导出 PNG");
+  const viewButton = actionButton(
+    "expand",
+    "view",
+    t("editor.diagram.viewLarge"),
+    t("editor.diagram.viewLargeTitle"),
+  );
+  const exportButton = actionButton(
+    "download",
+    "export",
+    t("editor.diagram.exportPng"),
+    t("editor.diagram.exportPng"),
+  );
   actions.append(viewButton, exportButton);
   actions.onmousedown = (e) => e.preventDefault();
   // 排序：缩放簇与预览导出簇贴近图内容，复制/编辑靠右（复制普通代码块仍悬停浮现，图表块常显）。
@@ -242,7 +250,11 @@ export function createDiagramBlock(
     preview.hidden = !last && state === "failed";
     dom.classList.toggle("diagram-view", pre.hidden);
     // 状态即图标：编辑中显示完成（对勾），只读模式显示查看源码（尖括号）。
-    const label = editing ? "完成" : editor.isEditable ? "编辑" : "查看源码";
+    const label = editing
+      ? t("editor.diagram.done")
+      : editor.isEditable
+        ? t("editor.diagram.edit")
+        : t("editor.diagram.viewSource");
     toggle.innerHTML = iconSvg(editing ? "check" : editor.isEditable ? "edit" : "code", 13);
     toggle.setAttribute("aria-label", label);
     toggle.title = label;
@@ -292,7 +304,7 @@ export function createDiagramBlock(
     try {
       const frame = await exportFrame(currentSource);
       if (!frame) {
-        if (!paused && !editor.isDestroyed) notify("图表暂时无法预览，请稍后重试");
+        if (!paused && !editor.isDestroyed) notify(t("editor.diagram.previewUnavailable"));
         return;
       }
       if (paused || editor.isDestroyed || !last || last.source !== currentSource) return;
@@ -322,16 +334,20 @@ export function createDiagramBlock(
     try {
       const frame = await exportFrame(exported);
       if (!frame) {
-        if (!paused && !editor.isDestroyed) notify("图表暂时无法导出，请稍后重试");
+        if (!paused && !editor.isDestroyed) notify(t("editor.diagram.exportUnavailable"));
         return;
       }
       if (stale()) return;
       const result = await saveDiagramFile("png", frame, themeBackground());
       if (stale()) return;
-      notify(result === "saved" ? "PNG 图片已保存" : "已取消导出");
+      notify(
+        result === "saved" ? t("editor.diagram.pngSaved") : t("editor.diagram.exportCanceled"),
+      );
     } catch (error) {
       if (paused || editor.isDestroyed) return;
-      notify(error instanceof Error && error.message ? error.message : "导出失败，请重试");
+      notify(
+        error instanceof Error && error.message ? error.message : t("editor.diagram.exportFailed"),
+      );
     } finally {
       exporting = false;
       exportButton.disabled = false;
@@ -343,12 +359,12 @@ export function createDiagramBlock(
   }
   function fail(message: string, retry: boolean) {
     state = "failed";
-    status.textContent = (last ? "图表还没更新。" : "") + message;
+    status.textContent = (last ? t("editor.diagram.stalePrefix") : "") + message;
     if (retry) {
       const button = document.createElement("button");
       styleAsButton(button, { variant: "outline", size: "sm" });
-      button.textContent = "重试";
-      button.setAttribute("aria-label", "重试");
+      button.textContent = t("editor.diagram.retry");
+      button.setAttribute("aria-label", t("editor.diagram.retry"));
       button.onclick = () => schedule();
       status.append(button);
     }
@@ -642,6 +658,7 @@ export function createDiagramBlock(
       schedule(260);
     },
     destroy() {
+      stopDiagramLocale();
       block.pause();
       window.removeEventListener("blur", onWindowBlur);
       dom.removeEventListener("blue-diagram-layout", onLayout);
@@ -659,6 +676,22 @@ export function createDiagramBlock(
       pre.hidden = false;
     },
   };
+  const stopDiagramLocale = onLocaleChange(() => {
+    preview.setAttribute("aria-label", t("editor.diagram.previewAria"));
+    zoomBox.setAttribute("aria-label", t("editor.diagram.zoomGroupAria"));
+    fitButton.setAttribute("aria-label", t("editor.diagram.zoomFit"));
+    fitButton.title = t("editor.diagram.zoomFit");
+    zoomOutButton.setAttribute("aria-label", t("editor.diagram.zoomOut"));
+    zoomOutButton.title = t("editor.diagram.zoomOut");
+    zoomInButton.setAttribute("aria-label", t("editor.diagram.zoomIn"));
+    zoomInButton.title = t("editor.diagram.zoomIn");
+    actions.setAttribute("aria-label", t("editor.diagram.actionsAria"));
+    viewButton.setAttribute("aria-label", t("editor.diagram.viewLarge"));
+    viewButton.title = t("editor.diagram.viewLargeTitle");
+    exportButton.setAttribute("aria-label", t("editor.diagram.exportPng"));
+    exportButton.title = t("editor.diagram.exportPng");
+    sync();
+  });
   const unregister = options.registerDiagram?.(dom, block, switched);
   if (!options.diagramsPaused?.()) {
     block.resume(true);

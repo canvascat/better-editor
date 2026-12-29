@@ -1,0 +1,54 @@
+---
+title: MDX Showcase
+description: Built-in interactive components and lossless MDX syntax in {{APP_NAME}}
+tags: [MDX, Components, Demo]
+---
+
+# MDX Showcase
+
+This document demonstrates `.mdx` authoring and live component rendering. Type `/` on any empty line or press `Ctrl+K` to insert components, or turn MDX off anytime in **Settings → Writing & Files**.
+
+import { Callout, Tabs, Tab, Card, Details, Steps, Badge, Kbd } from "./components";
+export const mode = "MDX L2";
+
+{/* This comment is visible only while editing and hidden in exports and publishing */}
+
+Render inline <Badge type="success">MDX</Badge> badges, <Kbd>Ctrl + K</Kbd> keycaps, and static expressions like {mode} right inside paragraphs without breaking surrounding Markdown syntax.
+
+<Callout type="tip" title="WYSIWYG inside components">
+
+Edit this **bold text** directly, or add lists, links, and equations — the surrounding `<Callout>` tags stay intact when saving.
+
+</Callout>
+
+<Tabs>
+  <Tab title="Local Editing">
+    Open any local folder to read and write `.mdx` files directly. Double-click a component card or click Edit to view its raw source.
+  </Tab>
+  <Tab title="Split Preview">
+    Both the rich editor and split preview support live tab switching. Unknown custom components stay safely preserved as source cards.
+  </Tab>
+  <Tab title="Publishing">
+    Import statements and MDX comments are automatically stripped when copying to platforms or exporting Word, HTML, and PDF.
+  </Tab>
+</Tabs>
+
+<Card title="Built-in Component Card" description="Common doc components render visually while custom components round-trip losslessly as raw source." />
+
+<Details title="Click to expand accordion">
+  Accordions support full **Markdown** formatting inside. Click the heading above to toggle open or closed.
+</Details>
+
+<Steps title="3 Steps to MDX Authoring">
+
+1. Type `/` on an empty line and pick **MDX Tabs**, **Card**, or **Accordion**.
+2. Double-click any component card or click Edit to tweak raw JSX; press `Esc` to cancel.
+3. Select text and press `Ctrl+K` to wrap it in `<Badge>` or `<Kbd>`.
+
+</Steps>
+
+<QRCode
+  value="{{PROJECT_REPO_URL}}"
+  title="Scan to view source code"
+  description="Handy for mobile platforms where external links cannot be clicked directly."
+/>
