@@ -2,6 +2,7 @@
 
 import DiffMatchPatch from "diff-match-patch";
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
+import { t } from "../i18n";
 import { bridge } from "../services/bridge";
 import { isStandaloneFilePath } from "../services/standaloneFiles";
 import { closeHistoryDialog, dialogStore, setHistoryDialogState } from "../store/dialogStore";
@@ -92,7 +93,7 @@ function showTip(container: HTMLElement, message: string): void {
 /** 旧内容红色删除，新内容绿色新增；时光机与外部冲突共用。 */
 export function renderDiffHtml(container: HTMLElement, oldText: string, newText: string): void {
   if (oldText === newText) {
-    showTip(container, "与当前文档内容完全一致");
+    showTip(container, t("history.diffIdentical"));
     return;
   }
   const dmp = new DiffMatchPatch();
@@ -126,7 +127,7 @@ export function renderDiffHtml(container: HTMLElement, oldText: string, newText:
       }
     }
     more.before(fragment);
-    if (remaining) more.textContent = `展开剩余 ${remaining} 行`;
+    if (remaining) more.textContent = t("history.diffExpand", { count: remaining });
     else more.remove();
   };
   more.addEventListener("click", appendBatch);
@@ -144,8 +145,8 @@ export async function selectHistoryByTs(ts: number): Promise<void> {
     s.selectedTs = ts;
     s.identical = size > MAX_FILE_BYTES;
     const statusMessage = s.identical
-      ? "这份快照超过 10 MB，无法直接恢复，原件已保留"
-      : `这份快照较大（${(size / 1e6).toFixed(1)} MB），不显示对比，恢复后将用源码打开`;
+      ? t("history.largeTooBig")
+      : t("history.largeNoDiff", { mb: (size / 1e6).toFixed(1) });
     flushReactUpdate(() => {
       setHistoryDialogState({
         selectedTs: ts,

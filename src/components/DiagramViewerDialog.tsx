@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { Scan, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { saveDiagramFile, type DiagramFormat } from "@/services/diagramExport";
 import type { DiagramFrame } from "@/services/mermaid";
@@ -20,6 +21,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const STATUS_MS = 3000;
 
 function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
+  const { t } = useI18n();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const zoomRef = useRef<DiagramZoom>("fit");
@@ -225,21 +227,23 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
     const seq = activeSeqRef.current;
     setExporting(true);
     clearStatus();
-    showStatus(`正在导出 ${format.toUpperCase()}…`);
+    showStatus(t("diagram.statusExporting", { format: format.toUpperCase() }));
     saveDiagramFile(format, frame, bgColor, viewer.title)
       .then(
         (result) => {
           if (activeSeqRef.current !== seq) return;
           showStatus(
             result === "saved"
-              ? `已导出 ${format === "svg" ? "SVG 矢量图" : "PNG 图片"}`
-              : "已取消导出",
+              ? format === "svg"
+                ? t("diagram.statusSavedSvg")
+                : t("diagram.statusSavedPng")
+              : t("diagram.statusCanceled"),
           );
         },
         (error: unknown) => {
           if (activeSeqRef.current !== seq) return;
           showStatus(
-            error instanceof Error && error.message ? error.message : "导出失败，请重试",
+            error instanceof Error && error.message ? error.message : t("diagram.statusFailed"),
             true,
           );
         },
@@ -252,17 +256,17 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="diagram-viewer-head">
-        <DialogTitle className="diagram-viewer-title">图表预览</DialogTitle>
+        <DialogTitle className="diagram-viewer-title">{t("diagram.title")}</DialogTitle>
         <div className="diagram-viewer-tools">
-          <div className="diagram-viewer-zoom" role="group" aria-label="缩放图表">
+          <div className="diagram-viewer-zoom" role="group" aria-label={t("diagram.zoomGroupAria")}>
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
               className={cn("diagram-viewer-fit size-[26px] rounded-sm", isFit && "is-fit")}
               data-viewer-zoom="fit"
-              aria-label="按窗口适宽"
-              title="按窗口适宽"
+              aria-label={t("diagram.zoomFit")}
+              title={t("diagram.zoomFit")}
               onClick={() => handleZoom("fit")}
             >
               <Scan className="size-3.5" aria-hidden="true" />
@@ -273,8 +277,8 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
               size="icon-sm"
               className="size-[26px] rounded-sm"
               data-viewer-zoom="out"
-              aria-label="缩小图表"
-              title="缩小图表"
+              aria-label={t("diagram.zoomOut")}
+              title={t("diagram.zoomOut")}
               onClick={() => handleZoom("out")}
             >
               <ZoomOut className="size-3.5" aria-hidden="true" />
@@ -288,25 +292,29 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
               size="icon-sm"
               className="size-[26px] rounded-sm"
               data-viewer-zoom="in"
-              aria-label="放大图表"
-              title="放大图表"
+              aria-label={t("diagram.zoomIn")}
+              title={t("diagram.zoomIn")}
               onClick={() => handleZoom("in")}
             >
               <ZoomIn className="size-3.5" aria-hidden="true" />
             </Button>
           </div>
-          <div className="diagram-viewer-actions" role="group" aria-label="导出图表">
+          <div
+            className="diagram-viewer-actions"
+            role="group"
+            aria-label={t("diagram.exportGroupAria")}
+          >
             <Button
               type="button"
               variant="outline"
               size="sm"
               className="diagram-viewer-export h-8 rounded-md px-2.5 text-[12.5px]"
               data-viewer-export="svg"
-              title="导出 SVG 矢量图"
+              title={t("diagram.exportSvgTitle")}
               disabled={exporting}
               onClick={() => handleExport("svg")}
             >
-              导出 SVG
+              {t("diagram.exportSvg")}
             </Button>
             <Button
               type="button"
@@ -314,11 +322,11 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
               size="sm"
               className="diagram-viewer-export h-8 rounded-md px-2.5 text-[12.5px]"
               data-viewer-export="png"
-              title="导出 PNG 图片"
+              title={t("diagram.exportPngTitle")}
               disabled={exporting}
               onClick={() => handleExport("png")}
             >
-              导出 PNG
+              {t("diagram.exportPng")}
             </Button>
           </div>
           <DialogClose asChild>
@@ -327,8 +335,8 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
               variant="ghost"
               size="icon"
               className="diagram-viewer-close size-8 rounded-md"
-              aria-label="关闭"
-              title="关闭"
+              aria-label={t("common.close")}
+              title={t("common.close")}
             >
               <X className="size-4" aria-hidden="true" />
             </Button>
@@ -347,13 +355,14 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
         className="diagram-viewer-stage"
         tabIndex={0}
         role="region"
-        aria-label="图表画布，可缩放和拖动查看"
+        aria-label={t("diagram.stageAria")}
       />
     </div>
   );
 }
 
 export function DiagramViewerDialog() {
+  const { t } = useI18n();
   const viewer = useDialogStore((s) => s.diagramViewer);
   return (
     <Dialog
@@ -364,7 +373,7 @@ export function DiagramViewerDialog() {
     >
       <DialogContent
         id="diagram-viewer-dialog"
-        aria-label="图表预览"
+        aria-label={t("diagram.title")}
         aria-describedby={undefined}
         className="diagram-viewer-dialog flex h-[min(88vh,860px)] w-[min(92vw,1280px)] max-w-none flex-col gap-0 overflow-hidden p-0 [&>button.absolute]:hidden"
       >

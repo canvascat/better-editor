@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useI18n, type MessageKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { bridge } from "@/services/bridge";
 import { parseGiteeRepoInput } from "@/services/giteeFs";
@@ -23,25 +24,29 @@ type CloudProviderId = "github" | "gitee" | "webdav";
 const GITHUB_PAT_NEW_URL = "https://github.com/settings/personal-access-tokens/new";
 const GITEE_PAT_NEW_URL = "https://gitee.com/profile/personal_access_tokens/new";
 
-const PROVIDERS: Array<{ id: CloudProviderId; label: string; title: string; subtitle: string }> = [
+const PROVIDERS: Array<{
+  id: CloudProviderId;
+  label: string;
+  titleKey: MessageKey;
+  subtitleKey: MessageKey;
+}> = [
   {
     id: "github",
     label: "GitHub",
-    title: "连接 GitHub 仓库",
-    subtitle: "支持 Fine-grained PAT 读写，公开仓库留空自动以只读模式打开。",
+    titleKey: "cloud.githubTitle",
+    subtitleKey: "cloud.githubSubtitle",
   },
   {
     id: "gitee",
     label: "Gitee",
-    title: "连接 Gitee 仓库",
-    subtitle: "支持私人令牌读写，公开仓库留空自动以只读模式打开。",
+    titleKey: "cloud.giteeTitle",
+    subtitleKey: "cloud.giteeSubtitle",
   },
   {
     id: "webdav",
     label: "WebDAV",
-    title: "连接 WebDAV 服务",
-    subtitle:
-      "支持已开启跨域（CORS）的自建 WebDAV（如 AList、Nextcloud、DuFS、NAS 反代）；坚果云等公有网盘需经反代转发，或同步到本地后打开本地文件夹。",
+    titleKey: "cloud.webdavTitle",
+    subtitleKey: "cloud.webdavSubtitle",
   },
 ];
 
@@ -97,6 +102,7 @@ function CloudSwitchRow({
 }
 
 function CloudWorkspaceDialogBody() {
+  const { t } = useI18n();
   const { onCloudWorkspaceConnected } = useAppShellHandlers();
   const [provider, setProvider] = useState<CloudProviderId>("github");
 
@@ -208,21 +214,21 @@ function CloudWorkspaceDialogBody() {
       className="flex h-[min(84vh,560px)] w-[min(740px,94vw)] max-w-[740px] flex-row gap-0 overflow-hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-sheet)] p-0 shadow-[var(--ui-shadow-lg)] max-sm:h-[min(88vh,640px)] max-sm:flex-col"
     >
       <DialogTitle id="cloud-ws-title" className="sr-only">
-        连接云端笔记仓库
+        {t("cloud.dialogTitle")}
       </DialogTitle>
       <DialogDescription id="cloud-ws-desc" className="sr-only">
-        支持 GitHub、Gitee 仓库与标准 WebDAV 服务，凭据仅保存在当前浏览器本地。
+        {t("cloud.dialogDesc")}
       </DialogDescription>
 
       {/* 左侧来源导航栏（与设置中心统一） */}
       <aside className="flex w-[196px] shrink-0 flex-col border-r border-[color-mix(in_srgb,var(--ui-border)_80%,transparent)] bg-[color-mix(in_srgb,var(--ui-panel)_62%,var(--ui-card))] p-3 select-none max-sm:w-full max-sm:border-r-0 max-sm:border-b">
         <div className="mb-2 px-2.5 pt-1 text-[11.5px] font-medium text-[var(--ui-muted)]">
-          云端来源
+          {t("cloud.sourceTitle")}
         </div>
 
         <nav
           role="tablist"
-          aria-label="选择云端来源"
+          aria-label={t("cloud.sourceNavAria")}
           aria-orientation="vertical"
           className="flex flex-1 flex-col gap-0.5 max-sm:flex-row max-sm:overflow-x-auto"
         >
@@ -256,11 +262,9 @@ function CloudWorkspaceDialogBody() {
         <div className="mt-auto px-2 pt-3 text-[11px] leading-relaxed text-[var(--ui-muted)] max-sm:hidden">
           <p className="m-0 flex items-center gap-1 font-medium text-[var(--ui-text2)]">
             <Lock className="size-3 shrink-0" aria-hidden="true" />
-            <span>仅存本地浏览器</span>
+            <span>{t("cloud.localOnlyTitle")}</span>
           </p>
-          <p className="m-0 mt-0.5 opacity-85">
-            凭据保存在本机 IndexedDB，不经过任何第三方服务器。
-          </p>
+          <p className="m-0 mt-0.5 opacity-85">{t("cloud.localOnlyDesc")}</p>
         </div>
       </aside>
 
@@ -271,7 +275,7 @@ function CloudWorkspaceDialogBody() {
       >
         <DialogClose
           className="absolute top-3.5 right-3.5 z-10 inline-flex size-7 items-center justify-center rounded-full border border-[color-mix(in_srgb,var(--ui-border)_75%,transparent)] bg-[var(--ui-card)]/90 text-[var(--ui-muted)] shadow-xs transition-colors hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent)]/35"
-          aria-label="关闭"
+          aria-label={t("common.close")}
         >
           <X className="size-3.5" aria-hidden="true" />
         </DialogClose>
@@ -280,20 +284,20 @@ function CloudWorkspaceDialogBody() {
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-1 pr-8">
               <h2 className="m-0 text-[18px] leading-tight font-semibold tracking-tight text-[var(--ui-heading)]">
-                {activeMeta.title}
+                {t(activeMeta.titleKey)}
               </h2>
               <p className="m-0 text-[12.5px] leading-relaxed text-[var(--ui-muted)]">
-                {activeMeta.subtitle}
+                {t(activeMeta.subtitleKey)}
               </p>
             </div>
 
             {provider === "webdav" ? (
               <>
-                <SettingsGroupCard title="服务配置">
+                <SettingsGroupCard title={t("cloud.davSectionConfig")}>
                   <SettingsRow
-                    title="服务地址"
+                    title={t("cloud.davUrl")}
                     htmlFor="webdav-url-input"
-                    description="服务端需允许当前站点跨域访问（CORS）"
+                    description={t("cloud.davUrlDesc")}
                   >
                     <Input
                       id="webdav-url-input"
@@ -310,9 +314,9 @@ function CloudWorkspaceDialogBody() {
                     />
                   </SettingsRow>
                   <SettingsRow
-                    title="备注名称"
+                    title={t("cloud.davLabel")}
                     htmlFor="webdav-label-input"
-                    description="可选，默认显示域名与目录路径"
+                    description={t("cloud.davLabelDesc")}
                   >
                     <Input
                       id="webdav-label-input"
@@ -320,28 +324,32 @@ function CloudWorkspaceDialogBody() {
                       autoComplete="off"
                       value={davLabel}
                       onChange={(e) => setDavLabel(e.target.value)}
-                      placeholder="如 我的云端笔记"
+                      placeholder={t("cloud.davLabelPlaceholder")}
                       className={ROW_INPUT_CLASS}
                     />
                   </SettingsRow>
                 </SettingsGroupCard>
 
-                <SettingsGroupCard title="访问凭据与权限">
-                  <SettingsRow title="用户名" htmlFor="webdav-user-input" description="可选">
+                <SettingsGroupCard title={t("cloud.sectionAuth")}>
+                  <SettingsRow
+                    title={t("cloud.davUser")}
+                    htmlFor="webdav-user-input"
+                    description={t("cloud.optional")}
+                  >
                     <Input
                       id="webdav-user-input"
                       type="text"
                       autoComplete="off"
                       value={davUser}
                       onChange={(e) => setDavUser(e.target.value)}
-                      placeholder="账号或邮箱"
+                      placeholder={t("cloud.davUserPlaceholder")}
                       className={ROW_INPUT_CLASS}
                     />
                   </SettingsRow>
                   <SettingsRow
-                    title="密码 / 应用密码"
+                    title={t("cloud.davPass")}
                     htmlFor="webdav-pass-input"
-                    description="建议使用应用专用密码"
+                    description={t("cloud.davPassDesc")}
                   >
                     <Input
                       id="webdav-pass-input"
@@ -349,14 +357,14 @@ function CloudWorkspaceDialogBody() {
                       autoComplete="off"
                       value={davPass}
                       onChange={(e) => setDavPass(e.target.value)}
-                      placeholder="输入访问密码"
+                      placeholder={t("cloud.davPassPlaceholder")}
                       className={ROW_INPUT_CLASS}
                     />
                   </SettingsRow>
                   <CloudSwitchRow
                     id="webdav-readonly-toggle"
-                    title="只读模式"
-                    description="开启后仅浏览和导出，防止误改云端笔记"
+                    title={t("cloud.readOnlyTitle")}
+                    description={t("cloud.readOnlyDesc")}
                     checked={davReadOnly}
                     onChange={setDavReadOnly}
                   />
@@ -364,11 +372,11 @@ function CloudWorkspaceDialogBody() {
               </>
             ) : (
               <>
-                <SettingsGroupCard title="仓库位置">
+                <SettingsGroupCard title={t("cloud.gitSectionRepo")}>
                   <SettingsRow
-                    title="仓库地址"
+                    title={t("cloud.gitRepo")}
                     htmlFor="gh-repo-input"
-                    description="支持 owner/repo 或完整链接"
+                    description={t("cloud.gitRepoDesc")}
                   >
                     <Input
                       id="gh-repo-input"
@@ -382,15 +390,17 @@ function CloudWorkspaceDialogBody() {
                       }}
                       onBlur={(e) => tryAutofillFromUrl(e.target.value)}
                       placeholder={
-                        isGitee ? "owner/repo 或 gitee.com/..." : "owner/repo 或 github.com/..."
+                        isGitee
+                          ? t("cloud.gitRepoPlaceholderGitee")
+                          : t("cloud.gitRepoPlaceholderGh")
                       }
                       className={ROW_INPUT_CLASS}
                     />
                   </SettingsRow>
                   <SettingsRow
-                    title="分支"
+                    title={t("cloud.gitBranch")}
                     htmlFor="gh-branch-input"
-                    description="可选，默认读取仓库主分支"
+                    description={t("cloud.gitBranchDesc")}
                   >
                     <Input
                       id="gh-branch-input"
@@ -403,9 +413,9 @@ function CloudWorkspaceDialogBody() {
                     />
                   </SettingsRow>
                   <SettingsRow
-                    title="子目录"
+                    title={t("cloud.gitSubpath")}
                     htmlFor="gh-subpath-input"
-                    description="可选，仅挂载仓库内某个目录"
+                    description={t("cloud.gitSubpathDesc")}
                   >
                     <Input
                       id="gh-subpath-input"
@@ -413,17 +423,19 @@ function CloudWorkspaceDialogBody() {
                       autoComplete="off"
                       value={subpath}
                       onChange={(e) => setSubpath(e.target.value)}
-                      placeholder="如 notes/2026"
+                      placeholder={t("cloud.gitSubpathPlaceholder")}
                       className={ROW_INPUT_CLASS}
                     />
                   </SettingsRow>
                 </SettingsGroupCard>
 
-                <SettingsGroupCard title="访问凭据与权限">
+                <SettingsGroupCard title={t("cloud.sectionAuth")}>
                   <SettingsRow
                     title={
                       <span className="inline-flex items-center gap-2">
-                        <span>{isGitee ? "Gitee 私人令牌" : "GitHub Token"}</span>
+                        <span>
+                          {isGitee ? t("cloud.gitTokenLabelGitee") : t("cloud.gitTokenLabelGh")}
+                        </span>
                         <a
                           id="gh-token-help-link"
                           href={tokenHelpUrl}
@@ -431,17 +443,15 @@ function CloudWorkspaceDialogBody() {
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-[var(--ui-accent)] hover:underline"
                         >
-                          <span>{isGitee ? "获取令牌" : "获取 Token"}</span>
+                          <span>
+                            {isGitee ? t("cloud.gitTokenHelpGitee") : t("cloud.gitTokenHelpGh")}
+                          </span>
                           <ExternalLink className="size-3" aria-hidden="true" />
                         </a>
                       </span>
                     }
                     htmlFor="gh-token-input"
-                    description={
-                      isGitee
-                        ? "勾选 projects 权限可读写，留空仅只读公开库"
-                        : "仅勾选单个仓库 Contents 权限，留空仅只读公开库"
-                    }
+                    description={isGitee ? t("cloud.gitTokenDescGitee") : t("cloud.gitTokenDescGh")}
                   >
                     <Input
                       id="gh-token-input"
@@ -449,17 +459,19 @@ function CloudWorkspaceDialogBody() {
                       autoComplete="off"
                       value={token}
                       onChange={(e) => setToken(e.target.value)}
-                      placeholder={isGitee ? "私人令牌（可选）" : "Fine-grained PAT（可选）"}
+                      placeholder={
+                        isGitee
+                          ? t("cloud.gitTokenPlaceholderGitee")
+                          : t("cloud.gitTokenPlaceholderGh")
+                      }
                       className={ROW_INPUT_CLASS}
                     />
                   </SettingsRow>
                   <CloudSwitchRow
                     id="gh-readonly-toggle"
-                    title="只读模式"
+                    title={t("cloud.readOnlyTitle")}
                     description={
-                      token.trim()
-                        ? "开启后仅浏览和导出，防止误改云端笔记"
-                        : "未填写令牌时自动启用只读模式"
+                      token.trim() ? t("cloud.readOnlyDesc") : t("cloud.readOnlyNoTokenDesc")
                     }
                     checked={gitReadOnly || !token.trim()}
                     disabled={!token.trim()}
@@ -486,7 +498,7 @@ function CloudWorkspaceDialogBody() {
         {/* 底部固定操作栏 */}
         <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-[color-mix(in_srgb,var(--ui-border)_72%,transparent)] bg-[color-mix(in_srgb,var(--ui-panel)_35%,var(--ui-sheet))] px-7 py-3.5 max-sm:px-4">
           <span className="text-[11.5px] text-[var(--ui-muted)] max-sm:hidden">
-            默认按 Ctrl+S 手动提交，可在设置中开启自动保存
+            {t("cloud.footerHint")}
           </span>
           <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-end">
             <Button
@@ -496,16 +508,16 @@ function CloudWorkspaceDialogBody() {
               disabled={busy}
               onClick={() => setCloudWorkspaceOpen(false)}
             >
-              取消
+              {t("common.cancel")}
             </Button>
             <Button id="gh-connect-submit" type="submit" size="sm" disabled={busy}>
               {busy ? (
                 <>
                   <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                  <span>正在连接…</span>
+                  <span>{t("cloud.connecting")}</span>
                 </>
               ) : (
-                "连接并打开"
+                t("cloud.connectSubmit")
               )}
             </Button>
           </div>

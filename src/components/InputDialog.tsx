@@ -8,10 +8,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { settleInputModal, useDialogStore, type InputDialogOptions } from "@/store";
 
 function InputDialogBody({ options }: { options: InputDialogOptions }) {
+  const { t } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
 
@@ -85,10 +87,10 @@ function InputDialogBody({ options }: { options: InputDialogOptions }) {
       </div>
       <DialogFooter>
         <Button id="input-btn-cancel" variant="outline" onClick={() => settleInputModal(null)}>
-          取消
+          {t("common.cancel")}
         </Button>
         <Button id="input-btn-ok" onClick={submit}>
-          确定
+          {t("common.confirm")}
         </Button>
       </DialogFooter>
     </DialogContent>

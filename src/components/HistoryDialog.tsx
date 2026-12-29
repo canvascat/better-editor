@@ -8,12 +8,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useDialogStore } from "@/store";
 import { handleHistoryDialogClosed, runHistoryAction, selectHistoryByTs } from "@/ui/historyDialog";
 import { DiffViewer } from "./DiffViewer";
 
 export function HistoryDialog() {
+  const { t, locale } = useI18n();
   const history = useDialogStore((s) => s.history);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -48,7 +50,7 @@ export function HistoryDialog() {
         }}
       >
         <DialogHeader className="flex-row items-center justify-between space-y-0">
-          <DialogTitle id="hist-title">版本时光机</DialogTitle>
+          <DialogTitle id="hist-title">{t("history.title")}</DialogTitle>
           <Button
             type="button"
             variant="ghost"
@@ -57,7 +59,7 @@ export function HistoryDialog() {
             disabled={busy}
             onClick={() => handleHistoryDialogClosed()}
           >
-            关闭
+            {t("common.close")}
           </Button>
         </DialogHeader>
 
@@ -93,9 +95,10 @@ export function HistoryDialog() {
                     void selectHistoryByTs(targetSnap.ts);
                   }}
                 >
-                  <span>{new Date(snap.ts).toLocaleString()}</span>
+                  <span>{new Date(snap.ts).toLocaleString(locale)}</span>
                   <span className="m-0 text-[11px] leading-[1.6] text-muted-foreground">
-                    {(snap.size / 1024).toFixed(1)} KB{idx === 0 ? " · 最新" : ""}
+                    {(snap.size / 1024).toFixed(1)} KB
+                    {idx === 0 ? t("history.latestSuffix") : ""}
                   </span>
                 </button>
               );
@@ -113,9 +116,7 @@ export function HistoryDialog() {
         <Separator />
 
         <DialogFooter className="flex-row items-center justify-between gap-2 sm:justify-between">
-          <span className="text-xs text-muted-foreground">
-            红色为旧版本删除，绿色为当前新增。恢复前会自动备份当前稿。
-          </span>
+          <span className="text-xs text-muted-foreground">{t("history.legend")}</span>
           <div className="flex items-center gap-2">
             <Button
               id="btn-hist-clear"
@@ -123,14 +124,14 @@ export function HistoryDialog() {
               disabled={actionsDisabled}
               onClick={() => void runHistoryAction("clear")}
             >
-              清空历史
+              {t("history.clearBtn")}
             </Button>
             <Button
               id="btn-hist-restore"
               disabled={actionsDisabled || identical}
               onClick={() => void runHistoryAction("restore")}
             >
-              恢复此版本
+              {t("history.restoreBtn")}
             </Button>
           </div>
         </DialogFooter>
