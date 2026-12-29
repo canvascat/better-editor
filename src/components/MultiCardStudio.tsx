@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Download, FolderArchive } from "lucide-react";
+import { CardSkinPicker } from "@/components/CardSkinPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -13,7 +14,7 @@ import {
   renderMultiCardPngBytes,
   type MultiCardMode,
 } from "@/services/multiCard";
-import { SKINS, type SkinId } from "@/styles/skins";
+import type { SkinId } from "@/styles/skins";
 import { getMultiCardSnapshot } from "@/ui/publishDialog";
 
 export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }) {
@@ -118,113 +119,141 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
   }
 
   return (
-    <div className="grid min-h-0 flex-1 gap-3 overflow-auto sm:grid-cols-[1fr_296px]">
-      <div className="flex flex-col gap-2 sm:overflow-auto">
-        <p className="text-xs text-muted-foreground">
-          每页 900 × 1200。图片、表格和公式等内容会用文字提示替代。
-        </p>
-        <label className="flex flex-col gap-1 text-sm">
-          分页方式
-          <NativeSelect
-            value={mode}
-            disabled={busy}
-            onChange={(e) => {
-              setMode(e.target.value as MultiCardMode);
-              setIndex(0);
-            }}
+    <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_312px]">
+      <div className="flex min-h-0 flex-col gap-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-0.5">
+          <div className="divide-y divide-[color-mix(in_srgb,var(--ui-border)_68%,transparent)] rounded-xl border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)]">
+            <label className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
+              <span className="text-[13px] font-normal text-[var(--ui-text)]">分页方式</span>
+              <NativeSelect
+                value={mode}
+                disabled={busy}
+                onChange={(e) => {
+                  setMode(e.target.value as MultiCardMode);
+                  setIndex(0);
+                }}
+              >
+                <NativeSelectOption value="auto">自动分页</NativeSelectOption>
+                <NativeSelectOption value="heading">每个二级标题另起一页</NativeSelectOption>
+                <NativeSelectOption value="hr">每条分隔线另起一页</NativeSelectOption>
+              </NativeSelect>
+            </label>
+
+            <label className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
+              <span className="shrink-0 text-[13px] font-normal text-[var(--ui-text)]">署名</span>
+              <Input
+                value={author}
+                disabled={busy}
+                placeholder="选填，显示在卡片底部"
+                onChange={(e) => setAuthor(e.target.value)}
+                className="max-w-[240px] bg-[var(--ui-sheet)] text-[13px] max-sm:max-w-none"
+              />
+            </label>
+
+            <label className="flex min-h-[52px] cursor-pointer items-center justify-between gap-4 px-4 py-2.5">
+              <span className="flex flex-col gap-0.5">
+                <span className="text-[13px] font-normal text-[var(--ui-text)]">添加封面页</span>
+                <small className="text-[11.5px] text-[var(--ui-muted)]">
+                  首页自动展示文档标题与署名
+                </small>
+              </span>
+              <Switch
+                checked={cover}
+                disabled={busy}
+                onCheckedChange={(value) => {
+                  setCover(value);
+                  setIndex(0);
+                }}
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-col gap-2.5 rounded-xl border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)] p-4">
+            <span className="text-[12px] font-medium text-[var(--ui-text2)]">卡片风格</span>
+            <CardSkinPicker value={skin} disabled={busy} onChange={(next) => setSkin(next)} />
+          </div>
+
+          <p className="m-0 px-1 text-[11.5px] leading-relaxed text-[var(--ui-muted)]">
+            图片、表格和公式会自动转换为文字占位提示。
+          </p>
+          {progress && (
+            <p role="status" className="m-0 px-1 text-xs font-medium text-[var(--ui-accent)]">
+              {progress}
+            </p>
+          )}
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2 pt-0.5">
+          <Button
+            size="sm"
+            className="h-9 flex-1"
+            disabled={busy || !total}
+            onClick={() => void output("zip")}
           >
-            <NativeSelectOption value="auto">自动分页</NativeSelectOption>
-            <NativeSelectOption value="heading">每个二级标题另起一页</NativeSelectOption>
-            <NativeSelectOption value="hr">每条分隔线另起一页</NativeSelectOption>
-          </NativeSelect>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          卡片风格
-          <NativeSelect
-            value={skin}
-            disabled={busy}
-            onChange={(e) => setSkin(e.target.value as SkinId)}
-          >
-            {SKINS.map((s) => (
-              <NativeSelectOption key={s.id} value={s.id}>
-                {s.name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          署名
-          <Input value={author} disabled={busy} onChange={(e) => setAuthor(e.target.value)} />
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <Switch
-            checked={cover}
-            disabled={busy}
-            onCheckedChange={(value) => {
-              setCover(value);
-              setIndex(0);
-            }}
-          />
-          加封面
-        </label>
-        <div className="flex flex-wrap gap-2">
+            <FolderArchive className="size-3.5" aria-hidden="true" />
+            保存全部 ZIP
+          </Button>
           <Button
             size="sm"
             variant="outline"
+            className="h-9"
             disabled={busy || !total}
             onClick={() => void output("copy")}
           >
+            <Copy className="size-3.5" aria-hidden="true" />
             复制本页
           </Button>
           <Button
             size="sm"
             variant="outline"
+            className="h-9"
             disabled={busy || !total}
             onClick={() => void output("png")}
           >
+            <Download className="size-3.5" aria-hidden="true" />
             保存本页
           </Button>
-          <Button size="sm" disabled={busy || !total} onClick={() => void output("zip")}>
-            保存全部 ZIP
-          </Button>
         </div>
-        {progress && (
-          <p role="status" className="text-xs text-muted-foreground">
-            {progress}
-          </p>
-        )}
       </div>
-      <div className="flex min-h-0 flex-col items-center gap-2">
-        {total ? (
-          <canvas
-            ref={canvas}
-            aria-label="图文卡片预览"
-            className="min-h-0 max-w-full flex-1 object-contain"
-          />
-        ) : (
-          <p>暂无可生成卡片的内容</p>
-        )}
-        <div className="flex items-center gap-2">
+
+      <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-xl border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[color-mix(in_srgb,var(--ui-panel)_68%,var(--ui-bg))] p-4">
+        <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+          {total ? (
+            <canvas
+              ref={canvas}
+              aria-label="图文卡片预览"
+              className="h-auto max-h-full w-auto max-w-full rounded-lg shadow-[0_12px_28px_rgba(0,0,0,0.16)]"
+            />
+          ) : (
+            <p className="m-0 text-xs text-[var(--ui-muted)]">暂无可生成卡片的内容</p>
+          )}
+        </div>
+        <div className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)] p-1 shadow-xs">
           <Button
             size="icon-sm"
-            variant="outline"
+            variant="ghost"
             aria-label="上一页"
+            className="rounded-full"
             onClick={() => setIndex(page - 1)}
             disabled={!page}
           >
-            <ChevronLeft />
+            <ChevronLeft className="size-3.5" />
           </Button>
-          <span aria-live="polite" className="text-xs tabular-nums">
+          <span
+            aria-live="polite"
+            className="min-w-[56px] text-center text-xs font-medium text-[var(--ui-text2)] tabular-nums"
+          >
             {total ? page + 1 : 0} / {total}
           </span>
           <Button
             size="icon-sm"
-            variant="outline"
+            variant="ghost"
             aria-label="下一页"
+            className="rounded-full"
             onClick={() => setIndex(page + 1)}
             disabled={page + 1 >= total}
           >
-            <ChevronRight />
+            <ChevronRight className="size-3.5" />
           </Button>
         </div>
       </div>
