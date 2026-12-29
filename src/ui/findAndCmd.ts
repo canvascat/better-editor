@@ -104,6 +104,7 @@ export interface FindCmdDeps {
   openFileByPath: (path: string) => Promise<unknown>;
   pickFolder: () => Promise<void>;
   createBrowserWorkspace?: () => Promise<void> | void;
+  openWelcomeWorkspace?: () => Promise<void> | void;
   exportBrowserWorkspaceToLocal?: () => Promise<void> | void;
   openCloudWorkspace?: () => void;
 }
@@ -576,6 +577,15 @@ export function collectCommands(): CmdEntry[] {
             title: "创建工作区",
             sub: "直接保存在当前浏览器中，无需连接本地文件夹，实时自动保存",
             run: () => void d().createBrowserWorkspace?.(),
+          } satisfies CmdEntry,
+        ]
+      : []),
+    ...(d().openWelcomeWorkspace
+      ? [
+          {
+            title: "打开「欢迎使用」内置文档",
+            sub: "切换或重新生成浏览器内「欢迎使用」示例文档工作区",
+            run: () => void d().openWelcomeWorkspace?.(),
           } satisfies CmdEntry,
         ]
       : []),

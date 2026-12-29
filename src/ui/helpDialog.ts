@@ -32,6 +32,7 @@ export interface HelpDialogDeps {
   openCmdPalette: (query?: string) => void;
   openHistoryDialog: () => void;
   openUpdateDialog: (force?: boolean) => Promise<void>;
+  openWelcomeWorkspace?: () => Promise<void> | void;
 }
 
 export interface HelpCard {
@@ -357,6 +358,16 @@ const HELP_GROUPS: Record<HelpGroup, HelpCard[]> = {
       try: () => {
         closeHelpDialog();
         d().openHistoryDialog();
+      },
+      tryLabel: "打开",
+    },
+    {
+      icon: "file",
+      name: "内置「欢迎使用」文档",
+      desc: "打开浏览器内预置的欢迎与排版指南文件夹；即便之前关闭或删过，也能一键重新找回。",
+      try: () => {
+        closeHelpDialog();
+        void d().openWelcomeWorkspace?.();
       },
       tryLabel: "打开",
     },

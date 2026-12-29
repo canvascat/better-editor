@@ -10,7 +10,9 @@ import { createSaveController } from "@/app/saveController";
 import { createTabController } from "@/app/tabController";
 import { createEventBus } from "@/core/eventBus";
 import { initFileTree } from "@/ui/fileTree";
+import { collectCommands, initFindAndCmd } from "@/ui/findAndCmd";
 import { flushReactUpdate } from "@/ui/reactMount";
+import { WELCOME_WORKSPACE_ID } from "@/ui/welcome";
 
 beforeEach(() => {
   storage._resetMemoryStorageForTests();
@@ -211,5 +213,117 @@ describe("创建工作区 UI 与控制器交互", () => {
 
     await vi.advanceTimersByTimeAsync(2);
     expect(writeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("删除欢迎工作区后可通过 openWelcomeWorkspace 重新生成打开，且命令面板包含对应入口", async () => {
+    const showToast = vi.fn();
+    const openWelcomeWorkspace = vi.fn(async () => {});
+    mountApp();
+    initFileTree({
+      pauseFileChanges: async () => null,
+      clearTabDraft: () => {},
+      onSessionChange: () => {},
+      getTabs: () => [],
+      getActiveTab: () => null,
+      getActiveTabId: () => "",
+      activateTabFresh: () => {},
+      createTab: () => ({}) as never,
+      renderTabBar: () => {},
+      refreshExternalBanner: () => {},
+      openFileByPath: async () => null,
+      pickFolder: async () => {},
+      toggleSidebar: () => {},
+      switchSidebarPane: () => {},
+      showToast,
+      showConfirmDialog: async () => "cancel",
+      retainWatch: () => {},
+      releaseWatch: async () => {},
+      revealSearchHit: () => {},
+    });
+
+    // 确保先存在再删除
+    await workspaceManager.ensureWelcomeBrowserWorkspace();
+    await workspaceManager.removeRecentWorkspace(WELCOME_WORKSPACE_ID);
+    expect(await storage.getWorkspaceRecord(WELCOME_WORKSPACE_ID)).toBeNull();
+
+    const tabCtrl = createTabController({
+      bus: createEventBus(),
+      blueEd: { editor: { state: { doc: { eq: () => true } } } } as never,
+      richScroll: document.createElement("div"),
+      primarySource: document.createElement("textarea"),
+      splitSource: document.createElement("textarea"),
+      usesSource: () => false,
+      usesSplit: () => false,
+      isLargeFile: () => false,
+      isRawComposing: () => false,
+      getSoftLineBreaks: () => false,
+      flushSplit: () => true,
+      updateSplitControls: () => {},
+      getPendingSplit: () => undefined,
+      isRightOnly: () => false,
+      richSnapshot: () => ({ markdown: "", blockLines: [] }),
+      enterLarge: () => {},
+      reconcileEdit: () => {},
+      stopAuto: () => {},
+      triggerAuto: () => {},
+      scheduleAuto: () => {},
+      canAutoSave: () => false,
+      enqueueSave: async () => true,
+      finishSnapshot: async () => {},
+      clearTabDraft: () => {},
+      withDocLoadingDelay: async (t) => t(),
+      holdDocLoading: () => () => {},
+      waitForNextPaint: async () => {},
+      needsComplexPrompt: () => false,
+      chooseComplexityOnce: async () => "rich",
+      toggleSidebar: () => {},
+      switchSidebarPane: () => {},
+      showToast,
+    });
+
+    await tabCtrl.openWelcomeWorkspace();
+    expect(await storage.getWorkspaceRecord(WELCOME_WORKSPACE_ID)).not.toBeNull();
+    expect(workspaceStore.getState().workspaceDir).toBe("/欢迎使用");
+    expect(showToast).toHaveBeenCalledWith("已打开内置「欢迎使用」工作区");
+
+    initFindAndCmd({
+      getEditorHost: () =>
+        ({
+          editor: { state: { doc: {}, selection: { eq: () => true } } },
+          getHeadings: () => [],
+          scrollToPos: vi.fn(),
+          showFindMatch: vi.fn(),
+        }) as never,
+      isSourceMode: () => false,
+      isLargeFile: () => false,
+      getSettings: () => ({}),
+      showToast,
+      toggleSidebar: vi.fn(),
+      switchSidebarPane: vi.fn(),
+      toggleSplitPane: vi.fn(),
+      toggleSourceMode: vi.fn(),
+      toggleImmersive: vi.fn(),
+      togglePeek: vi.fn(),
+      setImmersiveWing: vi.fn(),
+      resetSplitRatio: vi.fn(),
+      setFocusMode: vi.fn(),
+      isFocusMode: () => false,
+      setTypewriterMode: vi.fn(),
+      isTypewriterMode: () => false,
+      stepEditorFontSize: vi.fn(),
+      resetEditorFontSize: vi.fn(),
+      toggleEditorFullWidth: vi.fn(),
+      resetSidebarAndEditorWidths: vi.fn(),
+      runCnTypography: vi.fn(),
+      copySelectionAsMarkdown: vi.fn(async () => {}),
+      openFileByPath: vi.fn(async () => {}),
+      pickFolder: vi.fn(async () => {}),
+      openWelcomeWorkspace,
+    });
+
+    const cmd = collectCommands().find((entry) => entry.title === "打开「欢迎使用」内置文档");
+    expect(cmd).toBeDefined();
+    cmd!.run();
+    expect(openWelcomeWorkspace).toHaveBeenCalledTimes(1);
   });
 });

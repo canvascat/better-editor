@@ -323,6 +323,7 @@ export const bridge = {
   openRecentWorkspace: (id: string) => workspaceManager.openRecentWorkspace(id),
   removeRecentWorkspace: (id: string) => workspaceManager.removeRecentWorkspace(id),
   createBrowserWorkspace: (name?: string) => workspaceManager.createBrowserWorkspace(name),
+  ensureWelcomeBrowserWorkspace: () => workspaceManager.ensureWelcomeBrowserWorkspace(),
   exportBrowserWorkspaceToLocalFolder: () => workspaceManager.exportBrowserWorkspaceToLocalFolder(),
   connectGitHubWorkspace: (config: import("./workspaceProvider").GitHubWorkspaceConfig) =>
     workspaceManager.connectGitHubWorkspace(config),

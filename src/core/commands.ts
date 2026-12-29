@@ -21,6 +21,7 @@ export interface AppCommandMap {
   // 工作区
   "workspace.pickFolder": () => Promise<void>;
   "workspace.createBrowser": () => Promise<void>;
+  "workspace.openWelcome": () => Promise<void>;
   "workspace.exportBrowserToLocal": () => Promise<void>;
   "workspace.openCloud": () => void;
   "workspace.closeFolder": () => void;
