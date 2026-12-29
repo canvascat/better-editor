@@ -6,10 +6,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useI18n } from "@/i18n";
 import { closeConflictDialog, useDialogStore } from "@/store";
 import { DiffViewer } from "./DiffViewer";
 
 export function ConflictDialog() {
+  const { t } = useI18n();
   const conflict = useDialogStore((s) => s.conflict);
   if (!conflict.open) return null;
 
@@ -31,11 +33,11 @@ export function ConflictDialog() {
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[var(--diff-del)]" />
-            红色：磁盘上的外部版本
+            {t("conflict.legendOld")}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[var(--diff-add)]" />
-            绿色：你当前未保存的修改
+            {t("conflict.legendNew")}
           </span>
         </div>
 
@@ -46,12 +48,10 @@ export function ConflictDialog() {
         />
 
         <DialogFooter className="flex-row items-center justify-between gap-2 sm:justify-between">
-          <span className="text-xs text-muted-foreground">
-            选择「加载磁盘版本」会用磁盘内容替换当前正文（可按 Ctrl+Z 撤销）。
-          </span>
+          <span className="text-xs text-muted-foreground">{t("conflict.hint")}</span>
           <div className="flex items-center gap-2">
             <Button variant="outline" onClick={() => closeConflictDialog()}>
-              保留我的修改
+              {t("conflict.keepMine")}
             </Button>
             <Button
               id="conflict-btn-load"
@@ -61,7 +61,7 @@ export function ConflictDialog() {
                 onLoad?.();
               }}
             >
-              加载磁盘版本
+              {t("conflict.loadDisk")}
             </Button>
           </div>
         </DialogFooter>

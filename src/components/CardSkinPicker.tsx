@@ -1,5 +1,6 @@
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { SKINS, migrateSkinId, type SkinId } from "@/styles/skins";
+import { getSkinDesc, getSkinDisplayName, SKINS, migrateSkinId, type SkinId } from "@/styles/skins";
 
 export interface CardSkinPickerProps {
   value: SkinId;
@@ -10,6 +11,7 @@ export interface CardSkinPickerProps {
 }
 
 export function CardSkinPicker({ value, onChange, disabled, id, className }: CardSkinPickerProps) {
+  const { t, locale } = useI18n();
   const safeSkin = migrateSkinId(value);
 
   return (
@@ -17,10 +19,11 @@ export function CardSkinPicker({ value, onChange, disabled, id, className }: Car
       id={id}
       className={cn("card-skin-picker grid grid-cols-3 gap-1.5", className)}
       role="radiogroup"
-      aria-label="卡片风格"
+      aria-label={t("publish.cardSkinLabel")}
     >
       {SKINS.map((s) => {
         const active = s.id === safeSkin;
+        const displayName = getSkinDisplayName(s, locale);
         return (
           <button
             key={s.id}
@@ -35,7 +38,7 @@ export function CardSkinPicker({ value, onChange, disabled, id, className }: Car
             data-card-skin={s.id}
             role="radio"
             aria-checked={active}
-            title={`${s.name} · ${s.desc}`}
+            title={`${displayName} · ${getSkinDesc(s)}`}
             onClick={() => onChange(s.id)}
           >
             <span
@@ -44,7 +47,7 @@ export function CardSkinPicker({ value, onChange, disabled, id, className }: Car
                 background: `linear-gradient(135deg, ${s.preview.bg} 52%, ${s.preview.accent} 52%)`,
               }}
             />
-            <span className="truncate">{s.name}</span>
+            <span className="truncate">{displayName}</span>
           </button>
         );
       })}

@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { closeCmdPaletteModal, useDialogStore } from "@/store";
 import { collectCommands, type CmdEntry } from "@/ui/findAndCmd";
@@ -19,6 +20,7 @@ function CommandPaletteBody({
   initialQuery: string;
   onClose: () => void;
 }) {
+  const { t, locale } = useI18n();
   const [query, setQuery] = useState(initialQuery);
   const [selected, setSelected] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -27,12 +29,15 @@ function CommandPaletteBody({
   const previewActiveRef = useRef(false);
   const executedRef = useRef(false);
 
-  const allCommands = useMemo<CmdEntry[]>(() => collectCommands(), []);
+  const allCommands = useMemo<CmdEntry[]>(() => collectCommands(), [locale]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q
       ? allCommands.filter(
-          (c) => c.title.toLowerCase().includes(q) || c.sub.toLowerCase().includes(q),
+          (c) =>
+            c.title.toLowerCase().includes(q) ||
+            c.sub.toLowerCase().includes(q) ||
+            (c.keywords ? c.keywords.toLowerCase().includes(q) : false),
         )
       : allCommands.slice(0, 37);
   }, [allCommands, query]);
@@ -82,14 +87,14 @@ function CommandPaletteBody({
     <DialogContent
       id="cmd-dialog"
       hideClose
-      aria-label="万能命令面板"
+      aria-label={t("cmd.title")}
       className="top-[22%] max-w-xl translate-y-0 gap-0 overflow-hidden p-0"
       onOpenAutoFocus={(e) => {
         e.preventDefault();
         inputRef.current?.focus();
       }}
     >
-      <DialogTitle className="sr-only">万能命令面板</DialogTitle>
+      <DialogTitle className="sr-only">{t("cmd.title")}</DialogTitle>
       <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
         <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <input
@@ -97,7 +102,7 @@ function CommandPaletteBody({
           id="cmd-input"
           type="search"
           autoComplete="off"
-          placeholder="输入命令、文件名或皮肤名（实时预览）…"
+          placeholder={t("cmd.placeholder")}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -126,7 +131,7 @@ function CommandPaletteBody({
       <ul id="cmd-list" className="max-h-[340px] overflow-y-auto p-1.5">
         {!filtered.length ? (
           <li className="empty-tip py-8 text-center text-xs text-muted-foreground">
-            无匹配命令或文件
+            {t("cmd.empty")}
           </li>
         ) : (
           filtered.map((entry, idx) => (
@@ -165,9 +170,9 @@ function CommandPaletteBody({
       </ul>
 
       <div className="flex items-center justify-between border-t border-border bg-secondary/40 px-3.5 py-1.5 text-[11px] text-muted-foreground">
-        <span>↑↓ 选择 · Enter 执行 · Esc 取消并还原预览</span>
+        <span>{t("cmd.footerHint")}</span>
         <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={onClose}>
-          关闭
+          {t("common.close")}
         </Button>
       </div>
     </DialogContent>

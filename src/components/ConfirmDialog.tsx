@@ -8,9 +8,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useI18n } from "@/i18n";
 import { settleConfirmModal, useDialogStore } from "@/store";
 
 export function ConfirmDialog() {
+  const { t } = useI18n();
   const confirm = useDialogStore((s) => s.confirm);
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
   const primaryBtnRef = useRef<HTMLButtonElement>(null);
@@ -56,7 +58,7 @@ export function ConfirmDialog() {
             variant="outline"
             onClick={() => settleConfirmModal("cancel")}
           >
-            {options.cancelText || "取消"}
+            {options.cancelText || t("common.cancel")}
           </Button>
           <Button
             id="confirm-btn-compare"
@@ -68,7 +70,7 @@ export function ConfirmDialog() {
               onCompare?.();
             }}
           >
-            查看对比
+            {t("common.viewDiff")}
           </Button>
           <Button
             id="confirm-btn-secondary"
@@ -76,7 +78,7 @@ export function ConfirmDialog() {
             className={options.secondaryText ? undefined : "hidden"}
             onClick={() => settleConfirmModal("secondary")}
           >
-            {options.secondaryText || "不保存"}
+            {options.secondaryText || t("common.dontSave")}
           </Button>
           <Button
             ref={primaryBtnRef}

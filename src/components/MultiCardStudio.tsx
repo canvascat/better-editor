@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { useI18n } from "@/i18n";
 import { bridge } from "@/services/bridge";
 import {
   buildMultiCardFileName,
@@ -35,6 +36,7 @@ import { getMultiCardSnapshot } from "@/ui/publishDialog";
 import { APP_NAME } from "@/appInfo";
 
 export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }) {
+  const { t } = useI18n();
   const [snapshot] = useState(getMultiCardSnapshot);
   const [skin, setSkin] = useState(initialSkin);
   const [mode, setMode] = useState<MultiCardMode>("auto");
@@ -129,7 +131,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
     if (!plan || !total || !snapshot || busy) return;
     const current = () => mounted.current && snapshot.isCurrent();
     if (!current()) {
-      snapshot.showToast("文档已切换，请重新打开发布窗口");
+      snapshot.showToast(t("multiCard.toastDocChanged"));
       return;
     }
     setBusy(true);
@@ -140,7 +142,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
         await navigator.clipboard.write([
           new ClipboardItem({ "image/png": new Blob([bytes], { type: "image/png" }) }),
         ]);
-        if (current()) snapshot.showToast("已复制这一页");
+        if (current()) snapshot.showToast(t("multiCard.toastCopied"));
         return;
       }
       if (kind === "png") {
@@ -150,12 +152,12 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
           buildMultiCardFileName(plan.title, page, total),
           bytes,
           {
-            description: "PNG 图片",
+            description: t("multiCard.descPng"),
             mime: "image/png",
             extensions: ["png"],
           },
         );
-        if (saved && current()) snapshot.showToast("这一页已保存");
+        if (saved && current()) snapshot.showToast(t("multiCard.toastSaved"));
         return;
       }
       const { zipSync } = await import("fflate");
@@ -163,10 +165,10 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
       let size = 0;
       for (let i = 0; i < total; i++) {
         if (!current()) return;
-        setProgress(`正在生成第 ${i + 1} / ${total} 页`);
+        setProgress(t("multiCard.progressPage", { current: i + 1, total }));
         const bytes = await renderMultiCardPngBytes(plan, i, skinStyle.skin);
         size += bytes.byteLength;
-        if (size > 128 * 1024 * 1024) throw new Error("图片太多，请分段导出");
+        if (size > 128 * 1024 * 1024) throw new Error(t("multiCard.errTooLarge"));
         files[buildMultiCardFileName(plan.title, i, total)] = bytes;
       }
       if (!current()) return;
@@ -174,18 +176,20 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
         multiCardFolderName(plan.title, 1) + ".zip",
         zipSync(files, { level: 0 }),
         {
-          description: "ZIP 压缩包",
+          description: t("multiCard.descZip"),
           mime: "application/zip",
           extensions: ["zip"],
         },
       );
-      if (saved && current()) snapshot.showToast("全部卡片已保存");
+      if (saved && current()) snapshot.showToast(t("multiCard.toastAllSaved"));
     } catch (err) {
       if (current())
         snapshot.showToast(
           kind === "copy"
-            ? "复制图片失败，可以保存 PNG"
-            : `保存卡片失败（${err instanceof Error ? err.message : String(err)}）`,
+            ? t("multiCard.toastCopyFailed")
+            : t("multiCard.toastSaveFailed", {
+                err: err instanceof Error ? err.message : String(err),
+              }),
         );
     } finally {
       if (mounted.current) {
@@ -197,10 +201,10 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
 
   const noticeParts: string[] = [];
   if (prepared?.failedImageCount) {
-    noticeParts.push(`${prepared.failedImageCount} 张图片无法读取，已使用占位提示`);
+    noticeParts.push(t("multiCard.noticeFailedImages", { count: prepared.failedImageCount }));
   }
   if (prepared?.diagramFallbackCount) {
-    noticeParts.push(`${prepared.diagramFallbackCount} 张流程图未画出，已保留源码`);
+    noticeParts.push(t("multiCard.noticeFailedDiagrams", { count: prepared.diagramFallbackCount }));
   }
 
   return (
@@ -213,7 +217,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
                 htmlFor="multi-card-mode"
                 className="text-[13px] font-normal text-[var(--ui-text)]"
               >
-                分页方式
+                {t("multiCard.modeLabel")}
               </Label>
               <Select
                 value={mode}
@@ -228,20 +232,22 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value="auto">自动分页</SelectItem>
-                    <SelectItem value="heading">每个二级标题另起一页</SelectItem>
-                    <SelectItem value="hr">每条分隔线另起一页</SelectItem>
+                    <SelectItem value="auto">{t("multiCard.modeAuto")}</SelectItem>
+                    <SelectItem value="heading">{t("multiCard.modeHeading")}</SelectItem>
+                    <SelectItem value="hr">{t("multiCard.modeHr")}</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
             </div>
 
             <label className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
-              <span className="shrink-0 text-[13px] font-normal text-[var(--ui-text)]">署名</span>
+              <span className="shrink-0 text-[13px] font-normal text-[var(--ui-text)]">
+                {t("multiCard.authorLabel")}
+              </span>
               <Input
                 value={author}
                 disabled={busy}
-                placeholder="选填，显示在卡片底部"
+                placeholder={t("multiCard.authorPlaceholder")}
                 onChange={(e) => setAuthor(e.target.value)}
                 className="max-w-[240px] bg-[var(--ui-sheet)] text-[13px] max-sm:max-w-none"
               />
@@ -249,9 +255,11 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
 
             <label className="flex min-h-[52px] cursor-pointer items-center justify-between gap-4 px-4 py-2.5">
               <span className="flex flex-col gap-0.5">
-                <span className="text-[13px] font-normal text-[var(--ui-text)]">添加封面页</span>
+                <span className="text-[13px] font-normal text-[var(--ui-text)]">
+                  {t("multiCard.coverLabel")}
+                </span>
                 <small className="text-[11.5px] text-[var(--ui-muted)]">
-                  首页自动展示文档标题与署名
+                  {t("multiCard.coverDesc")}
                 </small>
               </span>
               <Switch
@@ -266,7 +274,9 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
           </div>
 
           <div className="flex flex-col gap-2.5 rounded-xl border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)] p-4">
-            <span className="text-[12px] font-medium text-[var(--ui-text2)]">卡片风格</span>
+            <span className="text-[12px] font-medium text-[var(--ui-text2)]">
+              {t("multiCard.skinLabel")}
+            </span>
             <CardSkinPicker
               value={skin}
               disabled={busy || preparing}
@@ -275,11 +285,12 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
           </div>
 
           <p className="m-0 px-1 text-[11.5px] leading-relaxed text-[var(--ui-muted)]">
-            支持正文排版、代码块、表格、公式、流程图与本地图片；无法跨域的外链图片会自动占位。
+            {t("multiCard.supportNote")}
           </p>
           {noticeParts.length > 0 && (
             <p role="status" className="m-0 px-1 text-[11.5px] text-amber-600 dark:text-amber-400">
-              {noticeParts.join("；")}。
+              {noticeParts.join(t("multiCard.noticeJoin"))}
+              {t("multiCard.noticeEnd")}
             </p>
           )}
           {progress && (
@@ -297,7 +308,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
             onClick={() => void output("zip")}
           >
             <FolderArchive className="size-3.5" aria-hidden="true" />
-            保存全部 ZIP
+            {t("multiCard.saveZip")}
           </Button>
           <Button
             size="sm"
@@ -307,7 +318,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
             onClick={() => void output("copy")}
           >
             <Copy className="size-3.5" aria-hidden="true" />
-            复制本页
+            {t("multiCard.copyPage")}
           </Button>
           <Button
             size="sm"
@@ -317,7 +328,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
             onClick={() => void output("png")}
           >
             <Download className="size-3.5" aria-hidden="true" />
-            保存本页
+            {t("multiCard.savePage")}
           </Button>
         </div>
       </div>
@@ -330,11 +341,11 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
           {preparing ? (
             <div role="status" className="flex items-center gap-2 text-xs text-[var(--ui-muted)]">
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              <span>正在排版卡片与图表…</span>
+              <span>{t("multiCard.preparing")}</span>
             </div>
           ) : currentPage && plan ? (
             <div
-              aria-label="图文卡片预览"
+              aria-label={t("multiCard.previewAria")}
               className="shrink-0 overflow-hidden rounded-lg shadow-[0_12px_28px_rgba(0,0,0,0.16)]"
               style={{
                 width: Math.round(MULTI_CARD_WIDTH * previewScale),
@@ -363,14 +374,14 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
               </div>
             </div>
           ) : (
-            <p className="m-0 text-xs text-[var(--ui-muted)]">暂无可生成卡片的内容</p>
+            <p className="m-0 text-xs text-[var(--ui-muted)]">{t("multiCard.empty")}</p>
           )}
         </div>
         <div className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)] p-1 shadow-xs">
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="上一页"
+            aria-label={t("multiCard.prevPage")}
             className="rounded-full"
             onClick={() => setIndex(page - 1)}
             disabled={preparing || !page}
@@ -386,7 +397,7 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="下一页"
+            aria-label={t("multiCard.nextPage")}
             className="rounded-full"
             onClick={() => setIndex(page + 1)}
             disabled={preparing || page + 1 >= total}

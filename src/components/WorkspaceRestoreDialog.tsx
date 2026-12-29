@@ -9,9 +9,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useI18n } from "@/i18n";
 import { closeWorkspaceRestoreModal, setWorkspaceRestoreBusy, useDialogStore } from "@/store";
 
 export function WorkspaceRestoreDialog() {
+  const { t } = useI18n();
   const state = useDialogStore((s) => s.workspaceRestore);
   const resumeBtnRef = useRef<HTMLButtonElement>(null);
   const { open, workspace, busy, onResume, onPickOther } = state;
@@ -61,10 +63,10 @@ export function WorkspaceRestoreDialog() {
         <DialogHeader>
           <DialogTitle id="ws-restore-title" className="flex items-center gap-2">
             <FolderOpen className="size-4 shrink-0 text-[var(--ui-accent)]" aria-hidden="true" />
-            <span>恢复上次文件夹</span>
+            <span>{t("restore.title")}</span>
           </DialogTitle>
           <DialogDescription id="ws-restore-message" className="pt-1 leading-relaxed break-all">
-            上次打开的文件夹为「{workspace.name}」，浏览器重启后需点击一次授权以恢复读写。
+            {t("restore.message", { name: workspace.name })}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="flex-wrap">
@@ -74,7 +76,7 @@ export function WorkspaceRestoreDialog() {
             disabled={busy}
             onClick={() => closeWorkspaceRestoreModal()}
           >
-            暂不恢复
+            {t("restore.cancel")}
           </Button>
           <Button
             id="ws-restore-btn-other"
@@ -82,7 +84,7 @@ export function WorkspaceRestoreDialog() {
             disabled={busy}
             onClick={handlePickOther}
           >
-            选择其他文件夹
+            {t("restore.pickOther")}
           </Button>
           <Button
             ref={resumeBtnRef}
@@ -90,7 +92,7 @@ export function WorkspaceRestoreDialog() {
             disabled={busy}
             onClick={handleResume}
           >
-            {busy ? "正在恢复…" : `恢复「${workspace.name}」`}
+            {busy ? t("restore.busy") : t("restore.resume", { name: workspace.name })}
           </Button>
         </DialogFooter>
       </DialogContent>

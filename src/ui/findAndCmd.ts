@@ -11,10 +11,11 @@ import {
 import { insertMermaid, MERMAID_EXAMPLE } from "../editor/mermaidInsert";
 import { LARGE_FILE_BYTES, utf8Bytes } from "./largeFile";
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
+import { t } from "../i18n";
 import { openCmdPaletteModal } from "../store/dialogStore";
 import { sourceMirror } from "./sourceMirror";
 import { bridge, isMac, wasSettingsLoadFailed, type AppSettings } from "../services/bridge";
-import { SKINS, getSkinMeta } from "../styles/skins";
+import { SKINS, getSkinDesc, getSkinDisplayName, getSkinMeta } from "../styles/skins";
 import { $ } from "./dom";
 import { hitIndexForLine } from "./tabSafety";
 import {
@@ -149,7 +150,7 @@ function findLarge(term: string, step: number, start?: number) {
     ? [{ from: match.index, to: match.index + match[0].length, text: match[0] }]
     : [];
   findIdx = match ? 0 : -1;
-  $("find-count").textContent = match ? "已找到" : "未找到";
+  $("find-count").textContent = match ? t("cmd.findFound") : t("cmd.findNotFound");
   if (match) selectSourceRange(match.index, match.index + match[0].length);
 }
 
@@ -531,6 +532,8 @@ export interface CmdEntry {
   sub: string;
   kbd?: string;
   swatch?: string;
+  /** 双语搜索关键词（保证英文界面搜中文或英文都能命中） */
+  keywords?: string;
   preview?: () => void;
   run: () => void;
 }
@@ -574,8 +577,9 @@ export function collectCommands(): CmdEntry[] {
     ...(d().createBrowserWorkspace
       ? [
           {
-            title: "创建工作区",
-            sub: "直接保存在当前浏览器中，无需连接本地文件夹，实时自动保存",
+            title: t("cmd.createWorkspace.title"),
+            sub: t("cmd.createWorkspace.sub"),
+            keywords: "创建工作区 浏览器 create workspace browser",
             run: () => void d().createBrowserWorkspace?.(),
           } satisfies CmdEntry,
         ]
@@ -583,8 +587,9 @@ export function collectCommands(): CmdEntry[] {
     ...(d().openWelcomeWorkspace
       ? [
           {
-            title: "打开「欢迎使用」内置文档",
-            sub: "切换或重新生成浏览器内「欢迎使用」示例文档工作区",
+            title: t("cmd.openWelcome.title"),
+            sub: t("cmd.openWelcome.sub"),
+            keywords: "欢迎使用 内置文档 welcome docs guide",
             run: () => void d().openWelcomeWorkspace?.(),
           } satisfies CmdEntry,
         ]
@@ -594,8 +599,9 @@ export function collectCommands(): CmdEntry[] {
     d().exportBrowserWorkspaceToLocal
       ? [
           {
-            title: "导出工作区到本地文件夹",
-            sub: "把当前浏览器工作区的文档与图片完整复制到本地文件夹",
+            title: t("cmd.exportBrowserWs.title"),
+            sub: t("cmd.exportBrowserWs.sub"),
+            keywords: "导出 工作区 本地 export workspace local folder",
             run: () => void d().exportBrowserWorkspaceToLocal?.(),
           } satisfies CmdEntry,
         ]
@@ -603,9 +609,10 @@ export function collectCommands(): CmdEntry[] {
     ...(fsSupported
       ? [
           {
-            title: "打开本地文件夹",
-            sub: "选择工作区文件夹开始读写文档与本地图片",
+            title: t("cmd.openFolder.title"),
+            sub: t("cmd.openFolder.sub"),
             kbd: "Ctrl+O / Alt+O",
+            keywords: "打开 本地 文件夹 open local folder",
             run: () => void d().pickFolder(),
           } satisfies CmdEntry,
         ]
@@ -613,50 +620,63 @@ export function collectCommands(): CmdEntry[] {
     ...(d().openCloudWorkspace
       ? [
           {
-            title: "连接云端仓库 (GitHub / Gitee / WebDAV)",
-            sub: "打开云端笔记仓库，支持只读模式与可选自动保存",
+            title: t("cmd.openCloud.title"),
+            sub: t("cmd.openCloud.sub"),
             kbd: formatActionShortcut("openCloudWorkspace", cs) || undefined,
+            keywords: "云端 仓库 github gitee webdav cloud repo",
             run: () => d().openCloudWorkspace?.(),
           } satisfies CmdEntry,
         ]
       : []),
     {
-      title: "一稿多发：公众号 / 知乎 / 掘金",
-      sub: "全内联样式一键复制",
+      title: t("cmd.publish.title"),
+      sub: t("cmd.publish.sub"),
       kbd: formatActionShortcut("openPublish", cs) || undefined,
+      keywords: "一稿多发 公众号 知乎 掘金 发布 publish wechat zhihu juejin",
       run: () => openPublishDialog("wechat"),
     },
     {
-      title: "小红书 / 朋友圈金句卡片",
-      sub: "2x 高清分享图生成器",
+      title: t("cmd.card.title"),
+      sub: t("cmd.card.sub"),
+      keywords: "小红书 朋友圈 金句 卡片 quote card share",
       run: () => openPublishDialog("card"),
     },
     {
-      title: "导出 Word 文档 (.docx)",
-      sub: "内置生成，无需安装 Pandoc",
+      title: t("cmd.exportDocx.title"),
+      sub: t("cmd.exportDocx.sub"),
+      keywords: "导出 word docx export",
       run: () => void handleExportDocx(),
     },
-    { title: "导出单文件 HTML", sub: "本地图片内嵌为单文件", run: () => void handleExportHtml() },
     {
-      title: "导出 Markdown 副本 (.md)",
-      sub: "下载独立 Markdown 文件便于分享",
+      title: t("cmd.exportHtml.title"),
+      sub: t("cmd.exportHtml.sub"),
+      keywords: "导出 html 网页 export single file",
+      run: () => void handleExportHtml(),
+    },
+    {
+      title: t("cmd.exportMd.title"),
+      sub: t("cmd.exportMd.sub"),
+      keywords: "导出 markdown md 副本 export copy",
       run: () => void handleExportMarkdown(),
     },
     {
-      title: "打印 / 导出 PDF (.pdf)",
-      sub: "调用系统打印面板，选择「另存为 PDF」",
+      title: t("cmd.exportPdf.title"),
+      sub: t("cmd.exportPdf.sub"),
       kbd: formatShortcutCombo("Mod+P"),
+      keywords: "打印 pdf 导出 print export",
       run: () => void handleExportPdf(),
     },
     {
-      title: "打开设置中心",
-      sub: "皮肤、字号、自定义 CSS 与界面偏好",
+      title: t("cmd.openSettings.title"),
+      sub: t("cmd.openSettings.sub"),
       kbd: "Ctrl+,",
+      keywords: "设置 偏好 settings preferences",
       run: () => void openSettingsDialog(),
     },
     {
-      title: "隐藏 / 显示顶部「发布 / 导出」按钮",
-      sub: "隐藏后仍可用 Ctrl+Shift+C 或本面板打开发布台",
+      title: t("cmd.togglePublishBtn.title"),
+      sub: t("cmd.togglePublishBtn.sub"),
+      keywords: "隐藏 显示 发布 导出 按钮 publish export button",
       run: () => {
         const show = settings.showPublishButton === false;
         applyShowPublishButton(show);
@@ -664,132 +684,146 @@ export function collectCommands(): CmdEntry[] {
       },
     },
     {
-      title: "在底栏显示预计阅读时间",
-      sub: settings.showReadingTime === false ? "点击显示" : "点击隐藏",
+      title: t("cmd.toggleReadingTime.title"),
+      sub: settings.showReadingTime === false ? t("cmd.clickToShow") : t("cmd.clickToHide"),
+      keywords: "底栏 阅读时间 reading time",
       run: () => setReadingTime(settings.showReadingTime === false),
     },
     {
-      title: "单回车直接换行",
+      title: t("cmd.toggleSoftBreaks.title"),
       sub:
         settings.softLineBreaks === false
-          ? "标准 Markdown · 软换行 · 点击开启"
-          : "Typora · 软换行 · 点击关闭",
+          ? t("cmd.toggleSoftBreaks.subOff")
+          : t("cmd.toggleSoftBreaks.subOn"),
+      keywords: "回车 换行 软换行 line break typora",
       run: () => setSoftLineBreaks(d().getSettings().softLineBreaks === false),
     },
     {
-      title: "启用 / 关闭 MDX 组件支持",
-      sub:
-        settings.enableMdx === false
-          ? "已关闭 · 点击开启 .mdx 组件渲染与快捷插入"
-          : "已开启 · 点击关闭，按普通 Markdown 打开 .mdx",
+      title: t("cmd.toggleMdx.title"),
+      sub: settings.enableMdx === false ? t("cmd.toggleMdx.subOff") : t("cmd.toggleMdx.subOn"),
+      keywords: "mdx 组件 jsx component",
       run: () => setEnableMdx(d().getSettings().enableMdx === false),
     },
     {
-      title: "打开 MDX 示例文档",
-      sub: "在新标签页打开独立的 MDX 组件与语法示例",
+      title: t("cmd.openMdxExample.title"),
+      sub: t("cmd.openMdxExample.sub"),
+      keywords: "mdx 示例 example",
       run: () => d().openMdxExample?.(),
     },
     ...(fsSupported
       ? [
           {
-            title: "自动保存",
+            title: t("cmd.autoSave.title"),
             sub: wasSettingsLoadFailed()
-              ? "设置读取失败，本次暂停"
+              ? t("cmd.autoSave.subFailed")
               : settings.autoSave === false
-                ? "点击开启"
-                : "点击关闭",
+                ? t("cmd.clickToEnable")
+                : t("cmd.clickToDisable"),
+            keywords: "自动保存 auto save",
             run: () => setAutoSave(settings.autoSave === false),
           } satisfies CmdEntry,
         ]
       : []),
     {
-      title: "重置自定义 CSS（恢复默认外观）",
-      sub: "清除外部主题与内联 CSS，防止写坏无法恢复",
+      title: t("cmd.resetCss.title"),
+      sub: t("cmd.resetCss.sub"),
+      keywords: "重置 自定义 css 主题 reset appearance",
       run: () => resetCustomAppearance(),
     },
     {
-      title: "插入 Mermaid 流程图",
-      sub: "图表 · flowchart",
+      title: t("cmd.insertMermaid.title"),
+      sub: t("cmd.insertMermaid.sub"),
+      keywords: "插入 mermaid 流程图 图表 insert diagram flowchart",
       run: insertAtOpening,
     },
     ...(d().isMdxActive?.()
       ? MDX_COMPONENT_ITEMS.map(
           (item) =>
             ({
-              title: `插入 ${item.title} (${item.kbd})`,
+              title: t("cmd.insertMdxPrefix", { title: item.title, kbd: item.kbd }),
               sub: item.desc,
+              keywords: `mdx insert 插入 ${item.title} ${item.id}`,
               run: () => insertMdxAtOpening(item.id),
             }) satisfies CmdEntry,
         )
       : []),
     {
-      title: "中文排版一键修正",
-      sub: "自动加空格/全角标点，支持 Ctrl+Z 撤回",
+      title: t("cmd.cnTypo.title"),
+      sub: t("cmd.cnTypo.sub"),
       kbd: formatActionShortcut("cnTypography", cs) || undefined,
+      keywords: "中文 排版 空格 标点 cjk typography polish",
       run: () => d().runCnTypography(),
     },
     {
-      title: "设为一级标题",
-      sub: "H1 · 标题开头按 Backspace 可逐级退回",
+      title: t("cmd.heading1.title"),
+      sub: t("cmd.headingSub", { level: 1 }),
       kbd: formatShortcutCombo("Mod+Alt+1"),
+      keywords: "一级标题 h1 heading 1",
       run: () => changeHeading(1),
     },
     {
-      title: "设为二级标题",
-      sub: "H2 · 标题开头按 Backspace 可逐级退回",
+      title: t("cmd.heading2.title"),
+      sub: t("cmd.headingSub", { level: 2 }),
       kbd: formatShortcutCombo("Mod+Alt+2"),
+      keywords: "二级标题 h2 heading 2",
       run: () => changeHeading(2),
     },
     {
-      title: "设为三级标题",
-      sub: "H3 · 标题开头按 Backspace 可逐级退回",
+      title: t("cmd.heading3.title"),
+      sub: t("cmd.headingSub", { level: 3 }),
       kbd: formatShortcutCombo("Mod+Alt+3"),
+      keywords: "三级标题 h3 heading 3",
       run: () => changeHeading(3),
     },
     {
-      title: "设为四级标题",
-      sub: "H4 · 标题开头按 Backspace 可逐级退回",
+      title: t("cmd.heading4.title"),
+      sub: t("cmd.headingSub", { level: 4 }),
       kbd: formatShortcutCombo("Mod+Alt+4"),
+      keywords: "四级标题 h4 heading 4",
       run: () => changeHeading(4),
     },
     {
-      title: "设为五级标题",
-      sub: "H5 · 标题开头按 Backspace 可逐级退回",
+      title: t("cmd.heading5.title"),
+      sub: t("cmd.headingSub", { level: 5 }),
       kbd: formatShortcutCombo("Mod+Alt+5"),
+      keywords: "五级标题 h5 heading 5",
       run: () => changeHeading(5),
     },
     {
-      title: "设为六级标题",
-      sub: "H6 · 标题开头按 Backspace 可逐级退回",
+      title: t("cmd.heading6.title"),
+      sub: t("cmd.headingSub", { level: 6 }),
       kbd: formatShortcutCombo("Mod+Alt+6"),
+      keywords: "六级标题 h6 heading 6",
       run: () => changeHeading(6),
     },
     {
-      title: "转为正文段落",
-      sub: "取消标题级别，恢复普通正文样式",
+      title: t("cmd.paragraph.title"),
+      sub: t("cmd.paragraph.sub"),
       kbd: formatShortcutCombo("Mod+Alt+0"),
+      keywords: "正文 段落 paragraph body",
       run: () => changeHeading(0),
     },
     {
-      title: "引用块",
-      sub: "把当前段落或选中的几段话变成引用，再执行一次取消",
+      title: t("cmd.blockquote.title"),
+      sub: t("cmd.blockquote.sub"),
       kbd: formatShortcutCombo("Mod+Shift+B"),
+      keywords: "引用块 blockquote quote",
       run: () => toggleBlockquoteFromPalette(),
     },
     {
-      title: fsSupported ? "搜索整个文件夹" : "搜索当前工作区",
-      sub: fsSupported ? "在当前文件夹中查找文字" : "在当前云端仓库中查找文字",
+      title: fsSupported ? t("cmd.searchFolder.title") : t("cmd.searchWorkspace.title"),
+      sub: fsSupported ? t("cmd.searchFolder.sub") : t("cmd.searchWorkspace.sub"),
       kbd: formatActionShortcut("searchWorkspace", cs) || undefined,
+      keywords: "搜索 文件夹 工作区 search folder workspace",
       run: () => {
         d().toggleSidebar(true, false);
         d().switchSidebarPane("search", { persist: false, autoFocus: true });
       },
     },
     {
-      title: fsSupported ? "关闭当前文件夹" : "关闭当前工作区",
-      sub: fsSupported
-        ? "收起文件树与文件夹搜索，不影响已打开的文档"
-        : "收起文件树与工作区搜索，不影响已打开的文档",
+      title: fsSupported ? t("cmd.closeFolder.title") : t("cmd.closeWorkspace.title"),
+      sub: fsSupported ? t("cmd.closeFolder.sub") : t("cmd.closeWorkspace.sub"),
+      keywords: "关闭 文件夹 工作区 close folder workspace",
       run: () => {
         const hadWorkspace = hasWorkspaceDir();
         closeWorkspaceDir();
@@ -804,121 +838,155 @@ export function collectCommands(): CmdEntry[] {
         );
       },
     },
-    { title: "版本时光机", sub: "查看历史快照与红绿对比", run: () => void openHistoryDialog() },
     {
-      title: "切换左右分屏对照",
-      sub: "实时 Markdown 源码或阅读预览",
+      title: t("cmd.history.title"),
+      sub: t("cmd.history.sub"),
+      keywords: "版本 时光机 历史 快照 version history snapshot",
+      run: () => void openHistoryDialog(),
+    },
+    {
+      title: t("cmd.split.title"),
+      sub: t("cmd.split.sub"),
       kbd: formatActionShortcut("toggleSplit", cs) || undefined,
+      keywords: "左右 分屏 对照 split view",
       run: () => d().toggleSplitPane(),
     },
     {
-      title: "切换源码视图",
-      sub: "所见即所得 ↔ 纯净源码",
+      title: t("cmd.source.title"),
+      sub: t("cmd.source.sub"),
       kbd: formatActionShortcut("toggleSource", cs) || undefined,
+      keywords: "源码 视图 source markdown raw",
       run: () => d().toggleSourceMode(),
     },
     {
-      title: "切换沉浸模式",
-      sub: "收起侧栏，居中写作",
+      title: t("cmd.immersive.title"),
+      sub: t("cmd.immersive.sub"),
       kbd: formatActionShortcut("toggleImmersive", cs) || undefined,
+      keywords: "沉浸 模式 immersive mode",
       run: d().toggleImmersive,
     },
     {
-      title: "大纲目录",
-      sub: "按章节或段落跳转",
+      title: t("cmd.outline.title"),
+      sub: t("cmd.outline.sub"),
       kbd: formatActionShortcut("toggleOutline", cs) || undefined,
+      keywords: "大纲 目录 outline toc",
       run: d().togglePeek,
     },
     {
       title:
-        normalizeOutlineDock(settings.outlineDock) === "right" ? "大纲收回左侧" : "大纲停靠到右侧",
+        normalizeOutlineDock(settings.outlineDock) === "right"
+          ? t("cmd.dockLeft.title")
+          : t("cmd.dockRight.title"),
       sub:
         normalizeOutlineDock(settings.outlineDock) === "right"
-          ? "移回左侧栏并显示大纲，空间不够时也会取消自动停靠"
-          : "把大纲移到正文右边，一边看文件或搜索一边看章节",
+          ? t("cmd.dockLeft.sub")
+          : t("cmd.dockRight.sub"),
+      keywords: "大纲 停靠 左侧 右侧 dock outline",
       run: () =>
         d().setOutlineDock?.(
           normalizeOutlineDock(settings.outlineDock) === "right" ? "left" : "right",
         ),
     },
     {
-      title: "沉浸背景：晨雾",
-      sub: "让两侧的柔光融入纸面",
+      title: t("cmd.wingMist.title"),
+      sub: t("cmd.wingMist.sub"),
+      keywords: "沉浸 晨雾 背景 mist wing",
       run: () => d().setImmersiveWing("mist"),
     },
     {
-      title: "沉浸背景：书案",
-      sub: "让纸张边缘落下一层浅影",
+      title: t("cmd.wingDesk.title"),
+      sub: t("cmd.wingDesk.sub"),
+      keywords: "沉浸 书案 背景 desk wing",
       run: () => d().setImmersiveWing("desk"),
     },
-    { title: "重置分屏为左右等宽", sub: "也可以双击分屏中线", run: d().resetSplitRatio },
     {
-      title: "切换专注模式",
-      sub: "高亮当前段落，其余柔化淡出",
+      title: t("cmd.resetSplit.title"),
+      sub: t("cmd.resetSplit.sub"),
+      keywords: "重置 分屏 等宽 reset split ratio",
+      run: d().resetSplitRatio,
+    },
+    {
+      title: t("cmd.focus.title"),
+      sub: t("cmd.focus.sub"),
+      keywords: "专注 模式 focus mode",
       run: () => d().setFocusMode(!d().isFocusMode()),
     },
     {
-      title: "切换打字机模式",
-      sub: "当前输入行保持屏幕居中",
+      title: t("cmd.typewriter.title"),
+      sub: t("cmd.typewriter.sub"),
+      keywords: "打字机 模式 typewriter mode",
       run: () => d().setTypewriterMode(!d().isTypewriterMode()),
     },
     {
-      title: "放大正文字号",
-      sub: "也可按住 Ctrl 向上滚动鼠标滚轮",
+      title: t("cmd.fontInc.title"),
+      sub: t("cmd.fontInc.sub"),
       kbd: "Ctrl++",
+      keywords: "放大 字号 increase font zoom in",
       run: () => d().stepEditorFontSize(1),
     },
     {
-      title: "缩小正文字号",
-      sub: "也可按住 Ctrl 向下滚动鼠标滚轮",
+      title: t("cmd.fontDec.title"),
+      sub: t("cmd.fontDec.sub"),
       kbd: "Ctrl+-",
+      keywords: "缩小 字号 decrease font zoom out",
       run: () => d().stepEditorFontSize(-1),
     },
     {
-      title: "重置正文字号为默认",
-      sub: "将正文字号恢复为 15.5",
+      title: t("cmd.fontReset.title"),
+      sub: t("cmd.fontReset.sub"),
       kbd: "Ctrl+0",
+      keywords: "重置 字号 reset font size",
       run: () => d().resetEditorFontSize(),
     },
     {
-      title: "切换正文全宽 / 标准版心",
-      sub: "看宽表格或大屏阅读时铺满可用宽度",
+      title: t("cmd.fullWidth.title"),
+      sub: t("cmd.fullWidth.sub"),
+      keywords: "全宽 版心 full width",
       run: () => d().toggleEditorFullWidth(),
     },
     {
-      title: "重置侧栏与正文宽度",
-      sub: "恢复默认侧栏和适中版心，退出全宽",
+      title: t("cmd.resetWidths.title"),
+      sub: t("cmd.resetWidths.sub"),
+      keywords: "重置 侧栏 正文 宽度 reset width",
       run: () => d().resetSidebarAndEditorWidths(),
     },
     {
-      title: "检查离线版本更新",
-      sub: "点击底部版本号也可随时检查",
+      title: t("cmd.checkUpdate.title"),
+      sub: t("cmd.checkUpdate.sub"),
+      keywords: "检查 更新 版本 check update",
       run: () => void openUpdateDialog(true),
     },
     {
-      title: "使用说明与快捷键速查 (F1)",
-      sub: "4 类核心功能大白话说明，关键词秒查",
+      title: t("cmd.help.title"),
+      sub: t("cmd.help.sub"),
       kbd: "F1",
+      keywords: "帮助 说明 快捷键 help guide shortcuts",
       run: () => openHelpDialog(),
     },
     {
-      title: "复制选区为 Markdown",
-      sub: `输出选区的精确 Markdown 源码；仅源码模式下响应 ${formatShortcutCombo("Mod+Alt+C")}，富文本正文里该键被代码块快捷键占用`,
+      title: t("cmd.copyMd.title"),
+      sub: t("cmd.copyMd.sub", { shortcut: formatShortcutCombo("Mod+Alt+C") }),
       kbd: formatActionShortcut("copyMarkdown", cs) || undefined,
+      keywords: "复制 markdown 选区 copy selection",
       run: () => void d().copySelectionAsMarkdown(),
     },
     {
-      title: "一键切换浅色 / 深色",
-      sub: `当前偏好：${getSkinMeta(getLightSkin()).name} ↔ ${getSkinMeta(getDarkSkin()).name}`,
+      title: t("cmd.toggleLightDark.title"),
+      sub: t("cmd.toggleLightDark.sub", {
+        light: getSkinDisplayName(getSkinMeta(getLightSkin())),
+        dark: getSkinDisplayName(getSkinMeta(getDarkSkin())),
+      }),
       kbd: formatActionShortcut("toggleLightDark", cs) || undefined,
+      keywords: "浅色 深色 暗黑 模式 切换 light dark theme",
       run: () => toggleLightDarkSkin(),
     },
     {
-      title: "切换跟随系统明暗",
+      title: t("cmd.toggleSystemTheme.title"),
       sub:
         themeMode === "system"
-          ? "当前已开启跟随系统，点击切为固定模式"
-          : "开启后随系统深浅外观自动切换皮肤",
+          ? t("cmd.toggleSystemTheme.subOn")
+          : t("cmd.toggleSystemTheme.subOff"),
+      keywords: "跟随系统 明暗 外观 system appearance",
       run: () => {
         if (getThemeMode() === "system") {
           const tone = getSkinMeta(document.documentElement.dataset.skin || settings.skin).tone;
@@ -935,8 +1003,12 @@ export function collectCommands(): CmdEntry[] {
   // 追加 6 套新版内置皮肤（支持悬停 / 键盘实时预览）
   for (const s of SKINS) {
     base.push({
-      title: `皮肤：${s.name}（${s.enName}）`,
-      sub: `${s.tone === "dark" ? "深色" : "浅色"} · ${s.desc}`,
+      title: t("cmd.skinTitle", { name: getSkinDisplayName(s), enName: s.enName }),
+      sub: t("cmd.skinSub", {
+        tone: s.tone === "dark" ? t("cmd.skinToneDark") : t("cmd.skinToneLight"),
+        desc: getSkinDesc(s),
+      }),
+      keywords: `皮肤 主题 skin theme ${s.name} ${s.enName}`,
       swatch: `linear-gradient(135deg, ${s.preview.bg} 50%, ${s.preview.accent} 50%)`,
       preview: () => previewBuiltInSkin(s.id),
       run: () => applySkin(s.id),
@@ -946,8 +1018,9 @@ export function collectCommands(): CmdEntry[] {
   // 追加已加载的外部自定义主题
   for (const theme of getCustomThemes()) {
     base.push({
-      title: `自定义主题：${theme.name}`,
-      sub: `外部 CSS 主题 (${theme.id}.css)`,
+      title: t("cmd.customThemeTitle", { name: theme.name }),
+      sub: t("cmd.customThemeSub", { id: theme.id }),
+      keywords: `自定义 主题 custom theme ${theme.name} ${theme.id}`,
       swatch: "var(--ui-accent)",
       preview: () => void previewCustomTheme(theme.id),
       run: () => void activateCustomTheme(theme.id),
@@ -957,8 +1030,9 @@ export function collectCommands(): CmdEntry[] {
   // 追加当前文档标题快速跳转
   for (const h of host.getHeadings()) {
     base.push({
-      title: `跳转到：${h.text}`,
-      sub: `大纲 H${h.level}`,
+      title: t("cmd.jumpHeadingTitle", { text: h.text }),
+      sub: t("cmd.jumpHeadingSub", { level: h.level }),
+      keywords: `跳转 大纲 jump outline ${h.text}`,
       run: () => host.scrollToPos(h.pos),
     });
   }
@@ -966,8 +1040,9 @@ export function collectCommands(): CmdEntry[] {
   // 追加当前工作区文件快速打开
   for (const f of getWorkspaceFilesFlat()) {
     base.push({
-      title: `打开文件：${f.name}`,
+      title: t("cmd.openFileTitle", { name: f.name }),
       sub: f.path,
+      keywords: `打开 文件 open file ${f.name} ${f.path}`,
       run: () => void d().openFileByPath(f.path),
     });
   }
