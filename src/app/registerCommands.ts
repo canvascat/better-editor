@@ -22,6 +22,7 @@ export interface AppCommandHandlersDeps {
   openMdxExample: () => void;
   pickFolder: () => Promise<void>;
   createBrowserWorkspace: () => Promise<void>;
+  openWelcomeWorkspace: () => Promise<void>;
   exportBrowserWorkspaceToLocal: () => Promise<void>;
   openCloudWorkspace: () => void;
   closeFolder: () => void;
@@ -66,6 +67,7 @@ export function createAppCommands(deps: AppCommandHandlersDeps): AppCommands {
     // 工作区
     "workspace.pickFolder": () => deps.pickFolder(),
     "workspace.createBrowser": () => deps.createBrowserWorkspace(),
+    "workspace.openWelcome": () => deps.openWelcomeWorkspace(),
     "workspace.exportBrowserToLocal": () => deps.exportBrowserWorkspaceToLocal(),
     "workspace.openCloud": () => deps.openCloudWorkspace(),
     "workspace.closeFolder": () => deps.closeFolder(),
@@ -138,6 +140,7 @@ export function buildHelpDialogDeps(
       void commands.execute("dialog.openHistory");
     },
     openUpdateDialog: (force) => commands.execute("dialog.openUpdate", force),
+    openWelcomeWorkspace: () => commands.execute("workspace.openWelcome"),
   };
 }
 
@@ -181,6 +184,7 @@ export function buildFindCmdDeps(commands: AppCommands, host: FindCmdHostDeps): 
     openFileByPath: (filePath) => commands.execute("file.openByPath", filePath),
     pickFolder: () => commands.execute("workspace.pickFolder"),
     createBrowserWorkspace: () => commands.execute("workspace.createBrowser"),
+    openWelcomeWorkspace: () => commands.execute("workspace.openWelcome"),
     exportBrowserWorkspaceToLocal: () => commands.execute("workspace.exportBrowserToLocal"),
     openCloudWorkspace: () => commands.execute("workspace.openCloud"),
   };

@@ -31,6 +31,7 @@ import {
 } from "../store";
 import { showConfirmDialog, showInputDialog } from "../ui/dialogs";
 import { $ } from "../ui/dom";
+import { WELCOME_MD_TITLE } from "../ui/welcome";
 import {
   invalidateExternalReload,
   isExternalProbePending,
@@ -1000,6 +1001,19 @@ export function createTabController(deps: TabControllerDeps) {
     }
   }
 
+  async function openWelcomeWorkspace(): Promise<void> {
+    try {
+      const meta = await bridge.ensureWelcomeBrowserWorkspace();
+      await openWorkspaceFolder(meta.rootPath, { persist: false });
+      deps.toggleSidebar(true, false);
+      deps.switchSidebarPane("files", { persist: false, autoFocus: false });
+      await openFileByPath(`${meta.rootPath}/${WELCOME_MD_TITLE}`).catch(() => null);
+      deps.showToast(`已打开内置「${meta.name}」工作区`);
+    } catch (err) {
+      deps.showToast(`打开欢迎工作区失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   async function exportBrowserWorkspaceToLocal(): Promise<void> {
     if (bridge.getActiveWorkspaceKind() !== "browser") {
       deps.showToast("当前不是浏览器工作区");
@@ -1121,6 +1135,7 @@ export function createTabController(deps: TabControllerDeps) {
     closeCurrentFolder,
     pickAndOpenFolder,
     createBrowserWorkspaceDialog,
+    openWelcomeWorkspace,
     exportBrowserWorkspaceToLocal,
     openCloudWorkspaceDialog,
     openRecentWorkspaceById,
