@@ -3,6 +3,9 @@ import * as browserFs from "../browserFs";
 import * as storage from "../pwaStorage";
 import * as workspaceManager from "../workspaceManager";
 import { isCloudWorkspaceKind } from "../workspaceProvider";
+import { WELCOME_WORKSPACE_ID } from "../../ui/welcome";
+import { APP_NAME } from "../../appInfo";
+import { PROJECT_REPO_URL } from "../../ui/projectShare";
 
 class MockBroadcastChannel {
   static instances: MockBroadcastChannel[] = [];
@@ -294,5 +297,52 @@ describe("browserFs & workspaceManager 浏览器内工作区", () => {
     const res = await workspaceManager.exportBrowserWorkspaceToLocalFolder();
     expect(res).toEqual({ fileCount: 1, dirName: "导出备份" });
     expect(new TextDecoder().decode(written.get("子目录/hello.md"))).toBe("导出正文");
+  });
+
+  it("首次启动自动创建「欢迎使用」内置工作区并保留用户修改，关闭或删除后不强制复活", async () => {
+    const check = await workspaceManager.checkSavedWorkspace();
+    expect(check.status).toBe("granted");
+    if (check.status !== "granted") return;
+    expect(check.id).toBe(WELCOME_WORKSPACE_ID);
+    expect(check.rootPath).toBe("/欢迎使用");
+
+    const list = await workspaceManager.listDir(check.rootPath);
+    const names = list.files.map((f) => f.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "欢迎体验.md",
+        "MDX 示例.mdx",
+        "语法与排版指南.md",
+        "发布与导出指南.md",
+      ]),
+    );
+
+    const welcomePath = `${check.rootPath}/欢迎体验.md`;
+    const welcomeDoc = await workspaceManager.readTextFile(welcomePath);
+    expect(welcomeDoc.content).toContain(APP_NAME);
+    expect(welcomeDoc.content).toContain(PROJECT_REPO_URL);
+    expect(welcomeDoc.content).not.toContain("{{APP_NAME}}");
+    expect(welcomeDoc.content).not.toContain("{{PROJECT_REPO_URL}}");
+
+    // 用户修改内置文档后刷新，保留修改不被覆盖
+    await workspaceManager.writeTextFile(welcomePath, "# 我的修改", "LF", {
+      saveMode: "manual",
+      expectedFingerprint: welcomeDoc.fingerprint,
+    });
+    browserFs.deactivate();
+    workspaceManager._resetWorkspaceManagerForTests();
+    const reopened = await workspaceManager.checkSavedWorkspace();
+    expect(reopened.status).toBe("granted");
+    expect((await workspaceManager.readTextFile(welcomePath)).content).toBe("# 我的修改");
+
+    // 关闭工作区后再次检查不强行打开
+    await workspaceManager.clearSavedWorkspaceSelection();
+    browserFs.deactivate();
+    workspaceManager._resetWorkspaceManagerForTests();
+    expect((await workspaceManager.checkSavedWorkspace()).status).toBe("none");
+
+    // 删除工作区后再次检查不强制重建
+    await workspaceManager.removeRecentWorkspace(WELCOME_WORKSPACE_ID);
+    expect((await workspaceManager.checkSavedWorkspace()).status).toBe("none");
   });
 });

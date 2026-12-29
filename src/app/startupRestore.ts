@@ -40,7 +40,7 @@ import {
   type ReadResult,
 } from "../ui/session";
 import type { SidebarOptions, SidebarPane } from "../ui/sidebarState";
-import { WELCOME_MD, WELCOME_MD_TITLE } from "../ui/welcome";
+import { WELCOME_MD, WELCOME_MD_TITLE, WELCOME_WORKSPACE_ID } from "../ui/welcome";
 import { DOC_EXT_RE } from "../utils/docExt";
 import type { DraftTab } from "./saveController";
 
@@ -141,8 +141,16 @@ export function createStartupRestoreController(deps: StartupRestoreDeps) {
     }
 
     const target = chooseActiveTab(getTabs(), null, previous?.activePath);
-    if (target) await deps.activateTabInteractive(target.id);
-    else deps.createTab({ title: WELCOME_MD_TITLE, content: WELCOME_MD });
+    if (target) {
+      await deps.activateTabInteractive(target.id);
+    } else if (savedWs.status === "granted" && savedWs.id === WELCOME_WORKSPACE_ID) {
+      const opened = await deps
+        .openFileByPath(`${savedWs.rootPath}/${WELCOME_MD_TITLE}`)
+        .catch(() => null);
+      if (!opened) deps.createTab({ title: WELCOME_MD_TITLE, content: WELCOME_MD });
+    } else {
+      deps.createTab({ title: WELCOME_MD_TITLE, content: WELCOME_MD });
+    }
     if (!hasWorkspaceDir()) void refreshFileTree();
     void deps.refreshRecentWorkspaces();
     summarizeRestoreSkips(results);

@@ -108,6 +108,7 @@ const STORE_DRAFTS = "drafts";
 const STORE_BROWSER_ENTRIES = "browser_entries";
 
 const META_LAST_WS_ID = "lastWorkspaceId";
+const META_WELCOME_SEEDED = "welcomeWorkspaceSeeded";
 const HISTORY_MAX_COUNT = 50;
 const HISTORY_AUTO_THROTTLE_MS = 60_000;
 
@@ -268,6 +269,32 @@ export async function getLastWorkspaceRecord(): Promise<WorkspaceRecord | null> 
     | WorkspaceRecord
     | undefined;
   return ws ?? null;
+}
+
+export async function isWelcomeWorkspaceSeeded(): Promise<boolean> {
+  if (!hasIndexedDb()) {
+    return memMeta.get(META_WELCOME_SEEDED) === true;
+  }
+  const db = await openDb();
+  const tx = db.transaction(STORE_META, "readonly");
+  const row = (await reqToPromise(tx.objectStore(STORE_META).get(META_WELCOME_SEEDED))) as
+    | { value?: boolean }
+    | undefined;
+  return row?.value === true;
+}
+
+export async function markWelcomeWorkspaceSeeded(seeded = true): Promise<void> {
+  if (!hasIndexedDb()) {
+    if (seeded) memMeta.set(META_WELCOME_SEEDED, true);
+    else memMeta.delete(META_WELCOME_SEEDED);
+    return;
+  }
+  const db = await openDb();
+  const tx = db.transaction(STORE_META, "readwrite");
+  const store = tx.objectStore(STORE_META);
+  if (seeded) store.put({ key: META_WELCOME_SEEDED, value: true });
+  else store.delete(META_WELCOME_SEEDED);
+  await txDone(tx);
 }
 
 // ---------- 版本时光机（History） ----------

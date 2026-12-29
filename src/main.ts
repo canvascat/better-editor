@@ -128,7 +128,7 @@ import {
   initUpdateDialog,
   openUpdateDialog,
 } from "./ui/updateDialog";
-import { WELCOME_MDX, WELCOME_MDX_TITLE } from "./ui/welcome";
+import { WELCOME_MDX, WELCOME_MDX_TITLE, WELCOME_WORKSPACE_ID } from "./ui/welcome";
 import { isMdxPath } from "./utils/docExt";
 
 // ---------- 共享状态 ----------
@@ -807,6 +807,14 @@ function openMdxExampleTab(): void {
   if (!isMdxEnabled()) {
     setEnableMdx(true);
     showToast("已启用 MDX 组件支持，正在打开示例文档");
+  }
+  const activeWs = bridge.getActiveWorkspace();
+  if (activeWs?.id === WELCOME_WORKSPACE_ID) {
+    const examplePath = `${activeWs.rootPath}/${WELCOME_MDX_TITLE}`;
+    void openFileByPath(examplePath).then((opened) => {
+      if (!opened) createTab({ title: WELCOME_MDX_TITLE, content: WELCOME_MDX });
+    });
+    return;
   }
   const existing = getTabs().find((t) => !t.path && t.title === WELCOME_MDX_TITLE);
   if (existing) {

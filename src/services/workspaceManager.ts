@@ -7,6 +7,7 @@ import * as standaloneFiles from "./standaloneFiles";
 import * as storage from "./pwaStorage";
 import * as webdavFs from "./webdavFs";
 import * as webFs from "./webFs";
+import { BUILTIN_WELCOME_DOCS, WELCOME_WORKSPACE_ID, WELCOME_WORKSPACE_NAME } from "../ui/welcome";
 import type {
   ActiveWorkspaceMeta,
   GiteeWorkspaceConfig,
@@ -75,6 +76,18 @@ export async function createBrowserWorkspace(name?: string): Promise<ActiveWorks
   return meta;
 }
 
+export async function ensureWelcomeBrowserWorkspace(): Promise<ActiveWorkspaceMeta> {
+  const prev = activeProvider;
+  const meta = await browserFs.ensureWelcomeBrowserWorkspace(BUILTIN_WELCOME_DOCS, {
+    id: WELCOME_WORKSPACE_ID,
+    name: WELCOME_WORKSPACE_NAME,
+  });
+  if (prev !== providers.browser) prev.deactivate();
+  activeProvider = providers.browser;
+  pendingKind = null;
+  return meta;
+}
+
 export async function exportBrowserWorkspaceToLocalFolder(): Promise<{
   fileCount: number;
   dirName: string;
@@ -117,7 +130,17 @@ export async function connectWebDavWorkspace(
 
 export async function checkSavedWorkspace(): Promise<webFs.SavedWorkspaceCheck> {
   const record = await storage.getLastWorkspaceRecord().catch(() => null);
-  if (!record) return { status: "none" };
+  if (!record) {
+    const [seeded, existingRecords] = await Promise.all([
+      storage.isWelcomeWorkspaceSeeded().catch(() => false),
+      storage.listWorkspaceRecords().catch(() => []),
+    ]);
+    if (!seeded && existingRecords.length === 0) {
+      const meta = await ensureWelcomeBrowserWorkspace();
+      return { status: "granted", id: meta.id, name: meta.name, rootPath: meta.rootPath };
+    }
+    return { status: "none" };
+  }
   if (record.kind === "browser") {
     const meta = await browserFs.openWorkspaceRecord(record);
     activateProvider("browser");
