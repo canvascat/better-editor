@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import * as multiCard from "@/services/multiCard";
 import * as publish from "@/services/publish";
 import { dialogStore } from "@/store/dialogStore";
 import { closePublishDialog, initPublishDialog, openPublishDialog } from "@/ui/publishDialog";
@@ -145,5 +146,64 @@ describe("PublishDialog (React + shadcn/ui)", () => {
     expect(dialogStore.getState().publish.open).toBe(false);
     expect(dialogStore.getState().publish.previewHtml).toBe("");
     expect(document.getElementById("publish-dialog")).toBeNull();
+  });
+
+  it("syncs hidden select elements when clicking visible platform and theme controls", () => {
+    setupPublishDialog();
+    openPublishDialog("wechat");
+    const platformSelect = document.getElementById("pub-platform") as HTMLSelectElement;
+    const themeSelect = document.getElementById("pub-theme") as HTMLSelectElement;
+
+    flushReactUpdate(() => {
+      document.querySelector<HTMLButtonElement>('[data-pub-platform="zhihu"]')!.click();
+    });
+    expect(platformSelect.value).toBe("zhihu");
+    expect(dialogStore.getState().publish.platform).toBe("zhihu");
+
+    flushReactUpdate(() => {
+      document.querySelector<HTMLButtonElement>('[data-pub-theme="tech"]')!.click();
+    });
+    expect(themeSelect.value).toBe("tech");
+    expect(dialogStore.getState().publish.themeKey).toBe("tech");
+  });
+
+  it("renders unified card skin picker in multi-card studio and switches skin", async () => {
+    vi.spyOn(multiCard, "renderMultiCardPage").mockImplementation(() => {});
+    setupPublishDialog();
+    openPublishDialog("card");
+
+    const multiBtn = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+      (btn) => btn.textContent?.trim() === "多页图文",
+    )!;
+    flushReactUpdate(() => {
+      multiBtn.click();
+    });
+
+    await vi.waitFor(() => {
+      const multiPane = document.getElementById("pub-pane-card")!;
+      const pickers = multiPane.querySelectorAll('[role="radiogroup"][aria-label="卡片风格"]');
+      expect(pickers.length).toBe(2);
+    });
+
+    const multiPane = document.getElementById("pub-pane-card")!;
+    const pickers = multiPane.querySelectorAll('[role="radiogroup"][aria-label="卡片风格"]');
+    const multiPicker = pickers[0];
+    const duskBtn = multiPicker.querySelector<HTMLButtonElement>('[data-card-skin="dusk"]')!;
+    flushReactUpdate(() => {
+      duskBtn.click();
+    });
+    expect(duskBtn.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("renders all five export format entries in the export pane", () => {
+    setupPublishDialog();
+    openPublishDialog("export");
+    const exportPane = document.getElementById("pub-pane-export")!;
+    expect(document.getElementById("btn-export-docx")).not.toBeNull();
+    expect(document.getElementById("btn-export-pdf")).not.toBeNull();
+    expect(document.getElementById("btn-export-html")).not.toBeNull();
+    expect(document.getElementById("btn-export-md")).not.toBeNull();
+    expect(exportPane.textContent).toContain("EPUB 电子书");
+    expect(exportPane.textContent).toContain("导出 EPUB");
   });
 });

@@ -3425,14 +3425,14 @@ input[type="checkbox"]:focus-visible {
   width: 100%;
   max-width: 100%;
   min-height: 100%;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: var(--ui-radius-md);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  border-radius: 10px;
   background: #fff;
   color: #1f2937;
   padding: 26px 30px;
   box-shadow:
-    0 1px 3px #10203914,
-    0 10px 20px -8px #10203926;
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    0 8px 24px -10px rgba(15, 23, 42, 0.14);
   transition:
     max-width 200ms ease,
     border-radius 200ms ease,
