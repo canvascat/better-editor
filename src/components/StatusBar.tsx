@@ -11,13 +11,18 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { useViewStore } from "@/store/useStore";
+import { isMac } from "@/services/bridge";
+import { useDialogStore, useViewStore } from "@/store/useStore";
+import { getSkinDisplayName, getSkinMeta } from "@/styles/skins";
+import { fmtVer } from "@/ui/updateDialog";
 import { WritingPreferencesPopover } from "./WritingPreferences";
 
 const STATUS_ACTIVE_CLASS = "[&.active]:bg-accent [&.active]:text-accent-foreground";
 
 function StatusMetrics() {
+  const { t } = useI18n();
   const wordsText = useViewStore((s) => s.wordsText);
   const wordsTitle = useViewStore((s) => s.wordsTitle);
   const readTimeText = useViewStore((s) => s.readTimeText);
@@ -39,7 +44,7 @@ function StatusMetrics() {
         {readTimeText}
       </span>
       <SplitSyncControls />
-      <span id="stat-perf" className="hidden" title="文档加载与渲染耗时">
+      <span id="stat-perf" className="hidden" title={t("status.perfTitle")}>
         {perfText}
       </span>
     </>
@@ -47,6 +52,7 @@ function StatusMetrics() {
 }
 
 function SplitSyncControls() {
+  const { t } = useI18n();
   const displaySplit = useViewStore((s) => s.displaySplit);
   const splitSyncScroll = useViewStore((s) => s.splitSyncScroll);
   return (
@@ -62,18 +68,19 @@ function SplitSyncControls() {
         variant="ghost"
         size="sm"
         className={cn(STATUS_ACTIVE_CLASS, splitSyncScroll && "active")}
-        aria-label="同步滚动"
+        aria-label={t("status.syncScroll")}
         aria-pressed={splitSyncScroll}
-        title={splitSyncScroll ? "关闭同步滚动" : "开启同步滚动"}
+        title={splitSyncScroll ? t("status.syncScrollDisable") : t("status.syncScrollEnable")}
       >
         <ArrowUpDown className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
-        <span>同步滚动</span>
+        <span>{t("status.syncScroll")}</span>
       </Button>
     </span>
   );
 }
 
 function WidthPopoverControl() {
+  const { t } = useI18n();
   const open = useViewStore((s) => s.widthPopoverOpen);
   return (
     <div className="width-control relative flex items-center">
@@ -85,11 +92,11 @@ function WidthPopoverControl() {
         aria-haspopup="dialog"
         aria-controls="width-popover"
         aria-expanded={open}
-        aria-label="写作偏好"
-        title="写作偏好"
+        aria-label={t("status.writingPrefs")}
+        title={t("status.writingPrefs")}
       >
         <SlidersHorizontal className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
-        <span id="btn-width-label">写作偏好</span>
+        <span id="btn-width-label">{t("status.writingPrefs")}</span>
       </Button>
       <div
         id="width-popover"
@@ -98,7 +105,7 @@ function WidthPopoverControl() {
           !open && "hidden",
         )}
         role="dialog"
-        aria-label="写作偏好"
+        aria-label={t("status.writingPrefs")}
       >
         <WritingPreferencesPopover />
       </div>
@@ -107,6 +114,13 @@ function WidthPopoverControl() {
 }
 
 export const StatusBar = memo(function StatusBar() {
+  const { t, locale } = useI18n();
+  const appVersion = useDialogStore((s) => s.settings.appVersion);
+  const settingsShortcut = isMac() ? "⌘," : "Ctrl+,";
+  const versionLabel = appVersion ? fmtVer(appVersion) : "v—";
+  const activeSkinMeta = getSkinMeta(
+    typeof document !== "undefined" ? document.documentElement.dataset.skin : undefined,
+  );
   return (
     <footer
       id="statusbar"
@@ -118,8 +132,8 @@ export const StatusBar = memo(function StatusBar() {
           variant="ghost"
           size="sm"
           className="size-7 p-0"
-          title="设置中心 (Ctrl+,)"
-          aria-label="设置中心"
+          title={t("status.settingsTitle", { shortcut: settingsShortcut })}
+          aria-label={t("status.settings")}
         >
           <Settings className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
         </Button>
@@ -128,8 +142,8 @@ export const StatusBar = memo(function StatusBar() {
           variant="ghost"
           size="sm"
           className="size-7 p-0"
-          title="功能说明与快捷键速查 (F1)"
-          aria-label="功能说明"
+          title={t("status.helpTitle")}
+          aria-label={t("status.help")}
         >
           <CircleHelp className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
         </Button>
@@ -138,9 +152,13 @@ export const StatusBar = memo(function StatusBar() {
           variant="ghost"
           size="sm"
           className="version-badge relative pl-3.5 font-mono text-[11px] tabular-nums before:absolute before:top-1/2 before:left-[5px] before:-mt-[2.5px] before:size-[5px] before:rounded-full before:bg-border before:content-[''] [&.has-update]:before:bg-primary [&.has-update]:before:shadow-[0_0_0_3px_var(--ui-accent-soft)]"
-          title="当前版本 · 点击检查在线更新"
+          title={
+            appVersion
+              ? t("status.versionTitleWithVer", { version: versionLabel })
+              : t("status.versionTitle")
+          }
         >
-          v—
+          {versionLabel}
         </Button>
         <span className="h-3.5 w-px bg-[var(--ui-border)]" aria-hidden="true" />
         <StatusMetrics />
@@ -151,10 +169,10 @@ export const StatusBar = memo(function StatusBar() {
           variant="ghost"
           size="sm"
           className={STATUS_ACTIVE_CLASS}
-          title="版本时光机：写作时定期留档，手动保存和关闭时保留最新版本，可对比和恢复"
+          title={t("status.historyTitle")}
         >
           <History className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
-          <span>时光机</span>
+          <span>{t("status.history")}</span>
         </Button>
         <WidthPopoverControl />
         <Button
@@ -162,8 +180,8 @@ export const StatusBar = memo(function StatusBar() {
           variant="ghost"
           size="sm"
           className="theme-toggle-btn size-7 p-0"
-          title="一键切换浅色 / 深色模式"
-          aria-label="切换浅色或深色模式"
+          title={t("status.themeToggleTitle")}
+          aria-label={t("status.themeToggleAria")}
         >
           <Moon className="ui-ico" size={13} strokeWidth={1.75} aria-hidden="true" />
         </Button>
@@ -175,49 +193,52 @@ export const StatusBar = memo(function StatusBar() {
             className="skin-pill"
             aria-haspopup="true"
             aria-expanded="false"
-            title="切换界面皮肤与明暗模式"
+            title={t("status.skinPillTitle")}
           >
             <span
               id="skin-dot"
               className="skin-dot size-2 shrink-0 rounded-full bg-[var(--ui-accent)] shadow-[0_0_0_1px_var(--ui-border2)]"
               aria-hidden="true"
             />
-            <span id="skin-label">青瓷</span>
+            <span id="skin-label">{getSkinDisplayName(activeSkinMeta, locale)}</span>
           </Button>
           <div
             id="skin-popover"
             className="skin-popover absolute right-0 bottom-[calc(100%+8px)] z-[95] max-h-[calc(100vh-84px)] w-[324px] overflow-y-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border2)] bg-[var(--ui-float)] p-2.5 [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)] [box-shadow:var(--ui-inner-highlight),var(--ui-shadow-md)] hidden"
             role="dialog"
-            aria-label="界面皮肤调色盘"
+            aria-label={t("status.skinPaletteLabel")}
           >
             <div className="skin-pop-head flex items-center justify-between gap-2">
               <span className="text-xs font-semibold whitespace-nowrap text-[var(--ui-text2)]">
-                界面皮肤
+                {t("status.skinPaletteTitle")}
               </span>
-              <ToggleGroup aria-label="明暗模式" className="theme-mode-group w-fit">
+              <ToggleGroup
+                aria-label={t("status.themeModeLabel")}
+                className="theme-mode-group w-fit"
+              >
                 <ToggleGroupItem
                   className="mode-btn h-6 px-2"
                   data-theme-mode="light"
-                  title="浅色模式"
+                  title={t("status.themeLightTitle")}
                 >
                   <Sun className="ui-ico" size={12} strokeWidth={1.75} aria-hidden="true" />
-                  <span>浅色</span>
+                  <span>{t("status.themeLight")}</span>
                 </ToggleGroupItem>
                 <ToggleGroupItem
                   className="mode-btn h-6 px-2"
                   data-theme-mode="dark"
-                  title="深色模式"
+                  title={t("status.themeDarkTitle")}
                 >
                   <Moon className="ui-ico" size={12} strokeWidth={1.75} aria-hidden="true" />
-                  <span>深色</span>
+                  <span>{t("status.themeDark")}</span>
                 </ToggleGroupItem>
                 <ToggleGroupItem
                   className="mode-btn h-6 px-2"
                   data-theme-mode="system"
-                  title="跟随系统深浅色"
+                  title={t("status.themeSystemTitle")}
                 >
                   <Monitor className="ui-ico" size={12} strokeWidth={1.75} aria-hidden="true" />
-                  <span>跟随</span>
+                  <span>{t("status.themeSystem")}</span>
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>

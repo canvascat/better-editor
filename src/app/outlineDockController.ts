@@ -3,6 +3,7 @@
 import { APP_ID } from "../appInfo";
 import type { AppEventBus } from "../core/eventBus";
 import type { createBlueEditor } from "../editor/createEditor";
+import { getResolvedLocale, t } from "../i18n";
 import { bridge, wasSettingsLoadFailed } from "../services/bridge";
 import { countDocumentWords } from "../services/typography";
 import {
@@ -449,11 +450,11 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     const tab = getActiveTab();
     if (tab?.largeFileMode) {
       setStatusMetrics({
-        wordsText: "大文件 · 源码 · 手动保存",
+        wordsText: t("status.largeFileWords"),
         wordsTitle:
           tab.diskBytes != null
-            ? `磁盘大小 ${(tab.diskBytes / 1e6).toFixed(1)} MB`
-            : `${deps.primarySource.textLength} 个字符`,
+            ? t("status.diskSize", { mb: (tab.diskBytes / 1e6).toFixed(1) })
+            : t("status.charCount", { count: deps.primarySource.textLength }),
         readTimeText: "",
       });
       renderOutline();
@@ -464,9 +465,9 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
       : deps.blueEd.editor.getText();
     const { chars, minutes } = countDocumentWords(plain);
     setStatusMetrics({
-      wordsText: `${chars.toLocaleString()} 字`,
+      wordsText: t("status.wordsCount", { count: chars.toLocaleString(getResolvedLocale()) }),
       wordsTitle: "",
-      readTimeText: `预计阅读 ${minutes} 分钟`,
+      readTimeText: t("status.readingTime", { minutes }),
     });
     if (isOutlineVisible()) {
       renderOutline();

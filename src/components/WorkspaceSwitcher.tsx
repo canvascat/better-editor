@@ -3,6 +3,7 @@ import { BookOpen, Check, ChevronsUpDown, Cloud, FolderOpen, History, X } from "
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useI18n } from "@/i18n";
 import { bridge, isMac, type RecentWorkspaceItem } from "@/services/bridge";
 import { useWorkspaceStore } from "@/store/useStore";
 import { basename } from "@/ui/paths";
@@ -14,6 +15,7 @@ interface SwitcherItem extends RecentWorkspaceItem {
 }
 
 export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const workspaceDir = useWorkspaceStore((s) => s.workspaceDir);
   const workspaceName = useWorkspaceStore((s) => s.workspaceName);
@@ -36,8 +38,8 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
   const currentName = workspaceDir
     ? workspaceName || basename(workspaceDir) || workspaceDir
     : fsSupported
-      ? "未打开文件夹"
-      : "未连接云端仓库";
+      ? t("workspace.noFolder")
+      : t("workspace.noCloud");
   const openShortcut = isMac() ? "⌘O" : "Ctrl+O";
   const isCloudCurrent = Boolean(workspaceDir && workspaceKind && workspaceKind !== "local");
 
@@ -89,15 +91,22 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
           id="btn-workspace-switcher"
           variant="ghost"
           className="h-8 w-full min-w-0 justify-between px-2 text-left text-[13.5px] font-semibold"
-          aria-label={workspaceDir ? `切换工作区：${currentName}` : "打开或切换工作区"}
+          aria-label={
+            workspaceDir
+              ? t("workspace.switchLabel", { name: currentName })
+              : t("workspace.openOrSwitchLabel")
+          }
           title={
             workspaceDir
               ? workspaceSubtitle
-                ? `${currentName}（${workspaceSubtitle}）`
+                ? t("workspace.titleWithSubtitle", {
+                    name: currentName,
+                    subtitle: workspaceSubtitle,
+                  })
                 : currentName
               : fsSupported
-                ? "打开或切换本地文件夹 / 云端仓库 (Ctrl+O / Alt+O)"
-                : "连接或切换云端仓库"
+                ? t("workspace.openLocalOrCloudTitle")
+                : t("workspace.openCloudSwitcherTitle")
           }
         >
           {isCloudCurrent && workspaceKind && (
@@ -115,7 +124,7 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
               id="workspace-readonly-badge"
               className="shrink-0 rounded-full bg-[var(--ui-hover)] px-1.5 py-0.5 text-[10px] leading-none font-medium text-[var(--ui-muted)]"
             >
-              只读
+              {t("workspace.readOnly")}
             </span>
           )}
           <ChevronsUpDown
@@ -130,19 +139,23 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
         align="start"
         sideOffset={6}
         className="w-[264px] rounded-xl border border-[var(--ui-border2)] bg-[var(--ui-float)] p-1.5 text-[var(--ui-text)] [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)] [box-shadow:var(--ui-inner-highlight),var(--ui-shadow-md)]"
-        aria-label="工作区切换菜单"
+        aria-label={t("workspace.menuLabel")}
       >
         <div className="flex items-center gap-1.5 px-2.5 pt-1 pb-1.5 text-[12px] text-[var(--ui-muted)]">
           <History className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-          <span>最近工作区</span>
+          <span>{t("workspace.recentTitle")}</span>
         </div>
 
         <div className="flex max-h-[240px] flex-col gap-0.5 overflow-y-auto pb-1">
           {items.length === 0 ? (
-            <div className="px-2.5 py-2 text-[12px] text-[var(--ui-muted)]">暂无历史工作区</div>
+            <div className="px-2.5 py-2 text-[12px] text-[var(--ui-muted)]">
+              {t("workspace.recentEmpty")}
+            </div>
           ) : (
             items.map((item) => {
-              const itemTitle = item.subtitle ? `${item.name}（${item.subtitle}）` : item.name;
+              const itemTitle = item.subtitle
+                ? t("workspace.titleWithSubtitle", { name: item.name, subtitle: item.subtitle })
+                : item.name;
               return item.isCurrent ? (
                 <button
                   key={item.id}
@@ -162,11 +175,11 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
                   <span className="min-w-0 flex-1 truncate">{item.name}</span>
                   {item.readOnly && (
                     <span className="shrink-0 rounded bg-[color-mix(in_srgb,var(--ui-text)_8%,transparent)] px-1 py-0.5 text-[9.5px] leading-none font-normal text-[var(--ui-muted)]">
-                      只读
+                      {t("workspace.readOnly")}
                     </span>
                   )}
                   <span className="shrink-0 text-[11.5px] font-normal text-[var(--ui-muted)]">
-                    当前
+                    {t("workspace.current")}
                   </span>
                 </button>
               ) : (
@@ -188,7 +201,7 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
                     <span className="min-w-0 flex-1 truncate">{item.name}</span>
                     {item.readOnly && (
                       <span className="shrink-0 rounded bg-[color-mix(in_srgb,var(--ui-text)_8%,transparent)] px-1 py-0.5 text-[9.5px] leading-none font-normal text-[var(--ui-muted)]">
-                        只读
+                        {t("workspace.readOnly")}
                       </span>
                     )}
                   </button>
@@ -197,11 +210,15 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
                     variant="ghost"
                     size="icon-sm"
                     data-remove-recent-ws={item.id}
-                    title={item.kind === "browser" ? "删除该工作区" : "从历史工作区移除"}
+                    title={
+                      item.kind === "browser"
+                        ? t("workspace.deleteBrowserWorkspace")
+                        : t("workspace.removeFromRecent")
+                    }
                     aria-label={
                       item.kind === "browser"
-                        ? `删除工作区 ${item.name}`
-                        : `从历史工作区移除 ${item.name}`
+                        ? t("workspace.deleteBrowserWorkspaceAria", { name: item.name })
+                        : t("workspace.removeFromRecentAria", { name: item.name })
                     }
                     className="mr-1 size-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                     onClick={(e) => {
@@ -227,15 +244,15 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
             id="btn-create-workspace"
             variant="ghost"
             className="w-full justify-start text-left"
-            aria-label="创建工作区"
-            title="创建浏览器内工作区，实时保存，无需连接本地文件夹"
+            aria-label={t("workspace.create")}
+            title={t("workspace.createTitle")}
             onClick={() => {
               setOpen(false);
               onCreateBrowserWorkspace();
             }}
           >
             <BookOpen className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <span className="min-w-0 flex-1">创建工作区…</span>
+            <span className="min-w-0 flex-1">{t("workspace.createEllipsis")}</span>
           </Button>
 
           {fsSupported && (
@@ -243,15 +260,15 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
               id="btn-open-folder"
               variant="ghost"
               className="w-full justify-start text-left"
-              aria-label="打开本地文件夹"
-              title="打开本地文件夹 (Ctrl+O / Alt+O)"
+              aria-label={t("workspace.openFolderAria")}
+              title={t("workspace.openFolderTitle")}
               onClick={() => {
                 setOpen(false);
                 onPickFolder();
               }}
             >
               <FolderOpen className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span className="min-w-0 flex-1">打开文件夹…</span>
+              <span className="min-w-0 flex-1">{t("workspace.openFolderEllipsis")}</span>
               <Kbd variant="plain" className="shrink-0">
                 {openShortcut}
               </Kbd>
@@ -262,15 +279,15 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
             id="btn-open-cloud"
             variant="ghost"
             className="w-full justify-start text-left"
-            aria-label="连接云端仓库"
-            title="连接 GitHub 等云端笔记仓库"
+            aria-label={t("workspace.openCloudAria")}
+            title={t("workspace.openCloudTitle")}
             onClick={() => {
               setOpen(false);
               onOpenCloudWorkspace();
             }}
           >
             <Cloud className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <span className="min-w-0 flex-1">连接云端仓库…</span>
+            <span className="min-w-0 flex-1">{t("workspace.openCloudEllipsis")}</span>
           </Button>
 
           {workspaceDir && (
@@ -278,15 +295,19 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
               id="btn-close-folder"
               variant="ghost"
               className="w-full justify-start text-left"
-              aria-label={fsSupported ? "关闭当前文件夹" : "关闭当前工作区"}
-              title={fsSupported ? "关闭当前文件夹" : "关闭当前工作区"}
+              aria-label={
+                fsSupported ? t("workspace.closeFolderAria") : t("workspace.closeWorkspaceAria")
+              }
+              title={
+                fsSupported ? t("workspace.closeFolderAria") : t("workspace.closeWorkspaceAria")
+              }
               onClick={() => {
                 setOpen(false);
                 onCloseFolder();
               }}
             >
               <X className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span className="min-w-0 flex-1">关闭工作区</span>
+              <span className="min-w-0 flex-1">{t("workspace.close")}</span>
             </Button>
           )}
 
@@ -295,7 +316,7 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
               id="workspace-fs-unsupported-hint"
               className="mt-1 rounded-lg bg-[color-mix(in_srgb,var(--ui-text)_4%,transparent)] px-2.5 py-2 text-[11.5px] leading-relaxed text-[var(--ui-muted)]"
             >
-              当前浏览器不支持读写本地文件夹，如需编辑本地文件，请使用桌面端 Chrome / Edge。
+              {t("workspace.fsUnsupportedHint")}
             </div>
           )}
         </div>

@@ -1,6 +1,7 @@
 // 桥接层：纯 Chromium PWA 实现（File System Access API + IndexedDB + localStorage）
 
 import { APP_ID, APP_NAME, APP_VERSION } from "../appInfo";
+import type { LocalePreference } from "../i18n";
 import type { SkinId, ThemeMode } from "../styles/skins";
 import { fileUrlToLocalPath, resolveLocalPath } from "../ui/paths";
 import { checkedFile, outputBytes } from "../ui/largeFile";
@@ -104,6 +105,8 @@ export interface CustomThemeMeta {
 }
 
 export interface AppSettings {
+  /** 界面语言偏好：跟随系统 / 简体中文 / English（默认 zh-CN） */
+  locale?: LocalePreference;
   autoSave?: boolean;
   /** 云端仓库是否自动保存（默认 false，手动 Ctrl+S 提交） */
   cloudAutoSave?: boolean;

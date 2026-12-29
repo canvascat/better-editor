@@ -2,6 +2,7 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useI18n, type MessageKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useSettingsStore, useViewStore } from "@/store/useStore";
 import {
@@ -29,21 +30,33 @@ import {
 
 export type PreferencesSurface = "dialog" | "popover";
 
-const LINE_HEIGHT_PRESETS: { value: number; dialogLabel: string; popoverLabel: string }[] = [
-  { value: 1.65, dialogLabel: "紧凑 1.65", popoverLabel: "紧凑" },
-  { value: 1.82, dialogLabel: "标准 1.82", popoverLabel: "标准" },
-  { value: 2.0, dialogLabel: "宽松 2.0", popoverLabel: "宽松" },
+const LINE_HEIGHT_PRESETS: { value: number; dialogKey: MessageKey; popoverKey: MessageKey }[] = [
+  {
+    value: 1.65,
+    dialogKey: "settings.typo.lhCompactDialog",
+    popoverKey: "settings.typo.lhCompactPopover",
+  },
+  {
+    value: 1.82,
+    dialogKey: "settings.typo.lhStandardDialog",
+    popoverKey: "settings.typo.lhStandardPopover",
+  },
+  {
+    value: 2.0,
+    dialogKey: "settings.typo.lhRelaxedDialog",
+    popoverKey: "settings.typo.lhRelaxedPopover",
+  },
 ];
 
-const WIDTH_PRESETS: { value: number; label: string }[] = [
-  { value: 680, label: "紧凑" },
-  { value: 780, label: "适中" },
-  { value: 1080, label: "宽敞" },
+const WIDTH_PRESETS: { value: number; labelKey: MessageKey }[] = [
+  { value: 680, labelKey: "settings.typo.widthCompact" },
+  { value: 780, labelKey: "settings.typo.widthMedium" },
+  { value: 1080, labelKey: "settings.typo.widthWide" },
 ];
 
-function widthLabel(width: number, fullWidth: boolean): string {
-  if (fullWidth) return "全宽";
-  return WIDTH_PRESETS.find((p) => p.value === width)?.label ?? "自定义";
+function widthLabelKey(width: number, fullWidth: boolean): MessageKey {
+  if (fullWidth) return "settings.typo.widthFull";
+  return WIDTH_PRESETS.find((p) => p.value === width)?.labelKey ?? "settings.typo.widthCustom";
 }
 
 const FONT_VAL_CLASS =
@@ -62,6 +75,7 @@ export function WritingModePreferences({
   titleId?: string;
   extraRows?: ReactNode;
 }) {
+  const { t } = useI18n();
   const focusMode = useViewStore((s) => s.focusMode);
   const typewriterMode = useViewStore((s) => s.typewriterMode);
   const softLineBreaks = useSettingsStore((s) => s.settings.softLineBreaks !== false);
@@ -104,59 +118,59 @@ export function WritingModePreferences({
             id="set-focus-mode"
             inputRef={focusRef}
             defaultChecked={focusMode}
-            title="专注模式"
-            description="淡化当前段落以外的文字"
+            title={t("settings.writing.focusMode")}
+            description={t("settings.writing.focusModeDesc")}
           />
           <SettingsToggle
             id="set-typewriter-mode"
             inputRef={typewriterRef}
             defaultChecked={typewriterMode}
-            title="打字机模式"
-            description="让输入行保持在屏幕中央"
+            title={t("settings.writing.typewriterMode")}
+            description={t("settings.writing.typewriterModeDesc")}
           />
           <SettingsToggle
             id="set-soft-line-breaks"
             inputRef={softBreaksRef}
             defaultChecked={softLineBreaks}
-            title="单回车直接换行"
-            description="和 Typora 一样，段落里按一次回车就换行显示。关闭后按标准 Markdown 合并成一段。富文本里按 Shift+Enter 始终换行。"
+            title={t("settings.writing.softBreaks")}
+            description={t("settings.writing.softBreaksDesc")}
           />
         </>
       ) : (
         <>
           <SettingsSwitchRow
             id="btn-focus"
-            title="专注模式"
-            description="淡化当前段落以外的文字"
+            title={t("settings.writing.focusMode")}
+            description={t("settings.writing.focusModeDesc")}
             checked={focusMode}
             onCheckedChange={handleFocusModeChange}
           />
           <SettingsSwitchRow
             id="btn-typewriter"
-            title="打字机模式"
-            description="让输入行保持在屏幕中央"
+            title={t("settings.writing.typewriterMode")}
+            description={t("settings.writing.typewriterModeDesc")}
             checked={typewriterMode}
             onCheckedChange={handleTypewriterModeChange}
           />
           <SettingsSwitchRow
             id="btn-soft-line-breaks"
-            title="单回车直接换行"
-            description="按原文逐行显示"
+            title={t("settings.writing.softBreaks")}
+            description={t("settings.writing.softBreaksPopoverDesc")}
             checked={softLineBreaks}
             onCheckedChange={setSoftLineBreaks}
           />
         </>
       )}
 
-      <SettingsRow title="沉浸两翼" compact={!isDialog} className="wing-choice">
-        <ToggleGroup aria-label="沉浸两翼" className="w-fit">
+      <SettingsRow title={t("settings.writing.wing")} compact={!isDialog} className="wing-choice">
+        <ToggleGroup aria-label={t("settings.writing.wing")} className="w-fit">
           <ToggleGroupItem
             data-wing="mist"
             active={wing === "mist"}
             aria-pressed={wing === "mist"}
             onClick={() => handleImmersiveWingChange("mist")}
           >
-            晨雾
+            {t("settings.writing.wingMist")}
           </ToggleGroupItem>
           <ToggleGroupItem
             data-wing="desk"
@@ -164,7 +178,7 @@ export function WritingModePreferences({
             aria-pressed={wing === "desk"}
             onClick={() => handleImmersiveWingChange("desk")}
           >
-            书案
+            {t("settings.writing.wingDesk")}
           </ToggleGroupItem>
         </ToggleGroup>
       </SettingsRow>
@@ -183,6 +197,7 @@ export function TypographyPreferences({
   title?: string;
   titleId?: string;
 }) {
+  const { t } = useI18n();
   const editorFontSize = useSettingsStore((s) => s.editorFontSize);
   const editorLineHeight = useSettingsStore((s) => s.editorLineHeight);
   const editorWidth = useSettingsStore((s) => s.editorWidth);
@@ -234,13 +249,13 @@ export function TypographyPreferences({
     };
   }, [isDialog]);
 
-  const widthText = widthLabel(editorWidth, editorFullWidth);
+  const widthText = t(widthLabelKey(editorWidth, editorFullWidth));
   const fontText = formatSettingsFontSize(editorFontSize);
 
   return (
     <SettingsGroupCard title={title} titleId={titleId} compact={!isDialog}>
       {isDialog ? (
-        <SettingsRow title="编辑区默认字号" htmlFor="set-font-size">
+        <SettingsRow title={t("settings.typo.fontSizeDialog")} htmlFor="set-font-size">
           <div className="font-row flex items-center gap-2.5">
             <Slider
               id="set-font-size"
@@ -250,7 +265,7 @@ export function TypographyPreferences({
               step={0.5}
               defaultValue={editorFontSize}
               className="w-[136px] max-sm:w-[110px]"
-              aria-label="编辑区字号"
+              aria-label={t("settings.typo.fontSizeAria")}
             />
             <span id="set-font-size-val" className={FONT_VAL_CLASS}>
               {fontText}
@@ -261,20 +276,20 @@ export function TypographyPreferences({
               size="sm"
               onClick={handleEditorFontSizeReset}
             >
-              恢复默认
+              {t("common.restoreDefault")}
             </Button>
           </div>
         </SettingsRow>
       ) : (
-        <SettingsRow title="正文字号" compact>
+        <SettingsRow title={t("settings.typo.fontSizePopover")} compact>
           <div className="font-stepper flex items-center gap-1.5">
             <Button
               id="pop-font-dec"
               variant="outline"
               size="sm"
               className={STEP_BTN_CLASS}
-              title="减小字号 (Ctrl+-)"
-              aria-label="减小字号"
+              title={t("settings.typo.fontDecTitle")}
+              aria-label={t("settings.typo.fontDecAria")}
               onClick={() => handleEditorFontSizeStep(-1)}
             >
               A-
@@ -290,8 +305,8 @@ export function TypographyPreferences({
               variant="outline"
               size="sm"
               className={STEP_BTN_CLASS}
-              title="增大字号 (Ctrl+=)"
-              aria-label="增大字号"
+              title={t("settings.typo.fontIncTitle")}
+              aria-label={t("settings.typo.fontIncAria")}
               onClick={() => handleEditorFontSizeStep(1)}
             >
               A+
@@ -301,17 +316,29 @@ export function TypographyPreferences({
               variant="outline"
               size="sm"
               className="h-7 px-2 text-[11.5px]"
-              title="恢复默认字号"
+              title={t("settings.typo.fontResetTitle")}
               onClick={handleEditorFontSizeReset}
             >
-              重置
+              {t("common.reset")}
             </Button>
           </div>
         </SettingsRow>
       )}
 
-      <SettingsRow title={isDialog ? "正文默认行距" : "正文行距"} compact={!isDialog}>
-        <ToggleGroup aria-label={isDialog ? "正文默认行距" : "正文行距预设"} className="w-fit">
+      <SettingsRow
+        title={
+          isDialog ? t("settings.typo.lineHeightDialog") : t("settings.typo.lineHeightPopover")
+        }
+        compact={!isDialog}
+      >
+        <ToggleGroup
+          aria-label={
+            isDialog
+              ? t("settings.typo.lineHeightAriaDialog")
+              : t("settings.typo.lineHeightAriaPopover")
+          }
+          className="w-fit"
+        >
           {LINE_HEIGHT_PRESETS.map((preset) => {
             const active = Math.abs(preset.value - editorLineHeight) < 0.005;
             return (
@@ -325,7 +352,7 @@ export function TypographyPreferences({
                 active={active}
                 onClick={() => handleEditorLineHeightSelect(preset.value)}
               >
-                {isDialog ? preset.dialogLabel : preset.popoverLabel}
+                {isDialog ? t(preset.dialogKey) : t(preset.popoverKey)}
               </ToggleGroupItem>
             );
           })}
@@ -333,13 +360,13 @@ export function TypographyPreferences({
       </SettingsRow>
 
       <SettingsRow
-        title={isDialog ? "正文版心宽度" : "正文版心"}
+        title={isDialog ? t("settings.typo.widthDialog") : t("settings.typo.widthPopover")}
         htmlFor={isDialog ? "set-editor-width" : "pop-editor-width"}
         compact={!isDialog}
         stacked
       >
         <div className="flex w-full items-center gap-2">
-          <ToggleGroup aria-label="正文版心预设" className="w-full">
+          <ToggleGroup aria-label={t("settings.typo.widthPresetAria")} className="w-full">
             {WIDTH_PRESETS.map((preset) => {
               const active = !editorFullWidth && editorWidth === preset.value;
               return (
@@ -351,7 +378,7 @@ export function TypographyPreferences({
                   aria-pressed={active}
                   onClick={() => handleEditorWidthPreset(preset.value)}
                 >
-                  {preset.label}
+                  {t(preset.labelKey)}
                 </ToggleGroupItem>
               );
             })}
@@ -367,7 +394,9 @@ export function TypographyPreferences({
             defaultValue={editorWidth}
             disabled={isDialog && editorFullWidth}
             className="min-w-0 flex-1"
-            aria-label={isDialog ? "正文版心宽度" : "自定义正文版心宽度"}
+            aria-label={
+              isDialog ? t("settings.typo.widthAriaDialog") : t("settings.typo.widthAriaPopover")
+            }
           />
           <span
             id={isDialog ? "set-editor-width-val" : "pop-editor-width-val"}
@@ -382,7 +411,7 @@ export function TypographyPreferences({
               size="sm"
               onClick={handleEditorWidthReset}
             >
-              恢复默认
+              {t("common.restoreDefault")}
             </Button>
           )}
         </div>
@@ -394,13 +423,13 @@ export function TypographyPreferences({
           inputRef={fullWidthRef}
           compact
           defaultChecked={editorFullWidth}
-          title="铺满全宽"
-          description="看宽表格或大屏阅读时推荐"
+          title={t("settings.typo.fullWidth")}
+          description={t("settings.typo.fullWidthDesc")}
         />
       ) : (
         <SettingsSwitchRow
           id="pop-full-width"
-          title="铺满全宽"
+          title={t("settings.typo.fullWidth")}
           checked={editorFullWidth}
           onCheckedChange={handleEditorFullWidthChange}
         />
@@ -410,12 +439,13 @@ export function TypographyPreferences({
 }
 
 export function WritingPreferencesPopover() {
+  const { t } = useI18n();
   return (
     <div className="flex flex-col gap-3">
-      <WritingModePreferences surface="popover" title="写作偏好" />
-      <TypographyPreferences surface="popover" title="排版与版心" />
+      <WritingModePreferences surface="popover" title={t("status.writingPrefs")} />
+      <TypographyPreferences surface="popover" title={t("settings.typo.section")} />
       <span className="width-pop-tip block px-1 text-[11px] leading-relaxed text-[var(--ui-muted)]">
-        宽屏下按 F11 进入沉浸，单栏留白处可见两翼。
+        {t("settings.typo.popoverTip")}
       </span>
     </div>
   );

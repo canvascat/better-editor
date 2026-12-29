@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
   bridge,
@@ -20,6 +21,7 @@ interface ImageHostSettingsPanelProps {
 }
 
 export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPanelProps) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<ImageHostSettings>(() => normalizeImageHostSettings(value));
   const [testing, setTesting] = useState(false);
   const [testStatus, setTestStatus] = useState<{ ok: boolean; message: string } | null>(null);
@@ -71,8 +73,10 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[13px] font-medium text-[var(--ui-text)]">图床服务</span>
-        <ToggleGroup aria-label="图床服务类型" className="w-fit">
+        <span className="text-[13px] font-medium text-[var(--ui-text)]">
+          {t("settings.imageHost.service")}
+        </span>
+        <ToggleGroup aria-label={t("settings.imageHost.typeAria")} className="w-fit">
           <ToggleGroupItem
             data-image-host-kind="github"
             active={draft.kind === "github"}
@@ -85,7 +89,7 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
             active={draft.kind === "s3"}
             onClick={() => setKind("s3")}
           >
-            S3 对象存储
+            {t("settings.imageHost.s3")}
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
@@ -94,7 +98,7 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             <Label htmlFor="img-host-gh-repo" className="text-[12px] text-[var(--ui-text2)]">
-              仓库（owner/repo）
+              {t("settings.imageHost.ghRepo")}
             </Label>
             <Input
               id="img-host-gh-repo"
@@ -107,7 +111,7 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="img-host-gh-branch" className="text-[12px] text-[var(--ui-text2)]">
-              分支
+              {t("settings.imageHost.ghBranch")}
             </Label>
             <Input
               id="img-host-gh-branch"
@@ -120,7 +124,7 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="img-host-gh-prefix" className="text-[12px] text-[var(--ui-text2)]">
-              路径前缀
+              {t("settings.imageHost.ghPrefix")}
             </Label>
             <Input
               id="img-host-gh-prefix"
@@ -147,14 +151,14 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
           </div>
           <div className="flex flex-col gap-1 sm:col-span-2">
             <Label htmlFor="img-host-gh-url" className="text-[12px] text-[var(--ui-text2)]">
-              自定义访问域名或模板（可选）
+              {t("settings.imageHost.ghUrl")}
             </Label>
             <Input
               id="img-host-gh-url"
               type="text"
               value={draft.github.customUrlTemplate}
               onChange={(e) => patchGitHub({ customUrlTemplate: e.target.value })}
-              placeholder="留空默认 GitHub Raw，或填 https://cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}"
+              placeholder={t("settings.imageHost.ghUrlPlaceholder")}
               className="h-8"
             />
           </div>
@@ -228,7 +232,7 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="img-host-s3-public" className="text-[12px] text-[var(--ui-text2)]">
-              自定义公开访问域名（可选）
+              {t("settings.imageHost.s3Public")}
             </Label>
             <Input
               id="img-host-s3-public"
@@ -241,7 +245,7 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="img-host-s3-prefix" className="text-[12px] text-[var(--ui-text2)]">
-              路径前缀
+              {t("settings.imageHost.ghPrefix")}
             </Label>
             <Input
               id="img-host-s3-prefix"
@@ -257,7 +261,7 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
               htmlFor="img-host-s3-path-style"
               className="text-[12.5px] font-normal text-[var(--ui-text2)]"
             >
-              路径风格地址（Cloudflare R2 / MinIO 推荐开启，OSS / COS 可关闭）
+              {t("settings.imageHost.s3PathStyle")}
             </Label>
             <Switch
               id="img-host-s3-path-style"
@@ -273,7 +277,7 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
           htmlFor="img-host-fallback-local"
           className="text-[12.5px] font-normal text-[var(--ui-text2)]"
         >
-          上传失败或离线时自动改存到工作区目录
+          {t("settings.imageHost.fallbackLocal")}
         </Label>
         <Switch
           id="img-host-fallback-local"
@@ -284,7 +288,7 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
 
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <Button id="btn-image-host-save" type="button" size="sm" onClick={handleSave}>
-          保存配置
+          {t("common.saveConfig")}
         </Button>
         <Button
           id="btn-image-host-test"
@@ -295,7 +299,7 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
           onClick={() => void handleTest()}
         >
           {testing && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-          {testing ? "测试中…" : "测试上传"}
+          {testing ? t("settings.imageHost.testing") : t("settings.imageHost.test")}
         </Button>
         {testStatus && (
           <span
@@ -312,9 +316,13 @@ export function ImageHostSettingsPanel({ value, openSeq }: ImageHostSettingsPane
       </div>
 
       <p className="m-0 text-[11.5px] leading-relaxed text-[var(--ui-muted)]">
-        密钥仅保存在当前浏览器本地，建议为对象存储创建仅含单桶写权限的子密钥；浏览器直传 S3
-        需在存储桶 CORS 中允许 <code>PUT</code> 方法及 <code>Authorization</code>、
-        <code>x-amz-*</code> 请求头。
+        {t("settings.imageHost.securityTipBefore")}
+        <code>PUT</code>
+        {t("settings.imageHost.securityTipMid1")}
+        <code>Authorization</code>
+        {t("settings.imageHost.securityTipMid2")}
+        <code>x-amz-*</code>
+        {t("settings.imageHost.securityTipAfter")}
       </p>
     </div>
   );

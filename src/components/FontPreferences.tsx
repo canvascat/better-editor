@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
   FOLLOW_THEME_FONT,
@@ -14,24 +15,29 @@ import { useSettingsStore } from "@/store/useStore";
 import { handleFontChoice, notifyFontListError } from "@/ui/settingsDialog";
 import { SettingsGroupCard, SettingsRow } from "./SettingsPrimitives";
 
-const FONT_ROWS: { role: FontRole; id: string; title: string; description: string }[] = [
+const FONT_ROWS: {
+  role: FontRole;
+  id: string;
+  titleKey: "settings.fonts.ui" | "settings.fonts.editor" | "settings.fonts.code";
+  descKey: "settings.fonts.uiDesc" | "settings.fonts.editorDesc" | "settings.fonts.codeDesc";
+}[] = [
   {
     role: "ui",
     id: "set-ui-font",
-    title: "界面字体",
-    description: "菜单、侧栏和设置中心使用的字体",
+    titleKey: "settings.fonts.ui",
+    descKey: "settings.fonts.uiDesc",
   },
   {
     role: "editor",
     id: "set-editor-font",
-    title: "编辑器字体",
-    description: "正文、预览、导出和打印使用的字体",
+    titleKey: "settings.fonts.editor",
+    descKey: "settings.fonts.editorDesc",
   },
   {
     role: "code",
     id: "set-code-font",
-    title: "代码字体",
-    description: "代码块、源码和导出代码使用的等宽字体",
+    titleKey: "settings.fonts.code",
+    descKey: "settings.fonts.codeDesc",
   },
 ];
 
@@ -45,6 +51,7 @@ function currentFont(
 }
 
 function FontPicker({ id, role, value }: { id: string; role: FontRole; value: string }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [families, setFamilies] = useState<string[]>([]);
@@ -95,15 +102,19 @@ function FontPicker({ id, role, value }: { id: string; role: FontRole; value: st
           className="h-8 max-w-[220px] justify-between gap-2 px-2.5 text-xs font-normal"
           style={value ? { fontFamily: `"${value.replace(/"/g, '\\"')}"` } : undefined}
         >
-          <span className="truncate">{value || "跟随主题"}</span>
+          <span className="truncate">{value || t("settings.fonts.followTheme")}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="z-[60] w-[260px] p-2">
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={role === "code" ? "搜索等宽字体" : "搜索本机字体"}
-          aria-label={role === "code" ? "搜索等宽字体" : "搜索本机字体"}
+          placeholder={
+            role === "code" ? t("settings.fonts.searchMono") : t("settings.fonts.searchLocal")
+          }
+          aria-label={
+            role === "code" ? t("settings.fonts.searchMono") : t("settings.fonts.searchLocal")
+          }
           className="mb-2 h-8 text-xs"
         />
         <div className="max-h-56 overflow-y-auto">
@@ -115,18 +126,22 @@ function FontPicker({ id, role, value }: { id: string; role: FontRole; value: st
             )}
             onClick={() => choose(FOLLOW_THEME_FONT)}
           >
-            跟随主题
+            {t("settings.fonts.followTheme")}
           </button>
           {loading && (
-            <p className="m-0 px-2 py-2 text-[11.5px] text-[var(--ui-muted)]">正在读取本机字体…</p>
+            <p className="m-0 px-2 py-2 text-[11.5px] text-[var(--ui-muted)]">
+              {t("settings.fonts.loading")}
+            </p>
           )}
           {!loading && loaded && families.length === 0 && (
             <p className="m-0 px-2 py-2 text-[11.5px] text-[var(--ui-muted)]">
-              {role === "code" ? "没有读到等宽字体" : "没有读到本机字体"}
+              {role === "code" ? t("settings.fonts.emptyMono") : t("settings.fonts.emptyLocal")}
             </p>
           )}
           {!loading && loaded && families.length > 0 && options.length === 0 && (
-            <p className="m-0 px-2 py-2 text-[11.5px] text-[var(--ui-muted)]">没有匹配的字体</p>
+            <p className="m-0 px-2 py-2 text-[11.5px] text-[var(--ui-muted)]">
+              {t("settings.fonts.noMatch")}
+            </p>
           )}
           {options.map((name) => (
             <button
@@ -149,15 +164,16 @@ function FontPicker({ id, role, value }: { id: string; role: FontRole; value: st
 }
 
 export function FontPreferences() {
+  const { t } = useI18n();
   const settings = useSettingsStore((s) => s.settings);
 
   return (
-    <SettingsGroupCard title="字体" titleId="set-sec-fonts">
+    <SettingsGroupCard title={t("settings.fonts.section")} titleId="set-sec-fonts">
       {FONT_ROWS.map((row) => (
         <SettingsRow
           key={row.role}
-          title={row.title}
-          description={row.description}
+          title={t(row.titleKey)}
+          description={t(row.descKey)}
           htmlFor={row.id}
         >
           <FontPicker id={row.id} role={row.role} value={currentFont(row.role, settings)} />

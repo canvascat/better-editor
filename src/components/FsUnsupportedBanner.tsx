@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Info, X } from "lucide-react";
 import { APP_ID } from "@/appInfo";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n";
 import { bridge } from "@/services/bridge";
 import { useWorkspaceStore } from "@/store/useStore";
 import { useAppShellHandlers } from "./appShellHandlers";
@@ -25,6 +26,7 @@ function writeDismissed(): void {
 }
 
 export function FsUnsupportedBanner() {
+  const { t } = useI18n();
   const workspaceDir = useWorkspaceStore((s) => s.workspaceDir);
   const { onOpenCloudWorkspace } = useAppShellHandlers();
   const [dismissed, setDismissed] = useState(readDismissed);
@@ -45,8 +47,7 @@ export function FsUnsupportedBanner() {
     >
       <Info className="size-3.5 shrink-0 text-[var(--ui-muted)]" aria-hidden="true" />
       <span id="fs-unsupported-banner-text" className="min-w-0 flex-1">
-        当前浏览器不支持读写本地文件夹，已隐藏本地文件编辑功能。如需编辑本地文件，请使用桌面端最新版
-        Chrome / Edge；当前仍可连接云端仓库或直接写作导出。
+        {t("banner.fsUnsupportedText")}
       </span>
       <span className="flex shrink-0 items-center gap-1.5">
         <Button
@@ -56,15 +57,15 @@ export function FsUnsupportedBanner() {
           className="h-6 px-2 text-[11.5px]"
           onClick={onOpenCloudWorkspace}
         >
-          连接云端仓库
+          {t("banner.connectCloud")}
         </Button>
         <Button
           id="btn-fs-banner-dismiss"
           size="icon-sm"
           variant="ghost"
           className="size-6"
-          aria-label="关闭提示"
-          title="关闭提示"
+          aria-label={t("banner.dismiss")}
+          title={t("banner.dismiss")}
           onClick={handleDismiss}
         >
           <X className="size-3.5" aria-hidden="true" />

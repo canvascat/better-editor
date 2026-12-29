@@ -10,7 +10,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { isMac } from "@/services/bridge";
 import { useViewStore } from "@/store/useStore";
 import { useAppShellHandlers } from "./appShellHandlers";
 import { TabBar } from "./TabBar";
@@ -18,6 +20,7 @@ import { TabBar } from "./TabBar";
 const TOOLBAR_ACTIVE_CLASS = "[&.active]:bg-accent [&.active]:text-accent-foreground";
 
 function SidebarToggleButton() {
+  const { t } = useI18n();
   const sidebarOpen = useViewStore((s) => s.sidebarOpen);
   return (
     <Button
@@ -25,8 +28,8 @@ function SidebarToggleButton() {
       variant="ghost"
       size="icon-sm"
       className={cn(TOOLBAR_ACTIVE_CLASS, sidebarOpen && "active")}
-      title="切换侧栏 (Ctrl+B)"
-      aria-label="切换侧栏"
+      title={t("topbar.toggleSidebarTitle")}
+      aria-label={t("topbar.toggleSidebar")}
     >
       <PanelLeft className="ui-ico" size={16} strokeWidth={1.75} aria-hidden="true" />
     </Button>
@@ -34,6 +37,7 @@ function SidebarToggleButton() {
 }
 
 function ModeToggleButtons() {
+  const { t } = useI18n();
   const displaySplit = useViewStore((s) => s.displaySplit);
   const displaySource = useViewStore((s) => s.displaySource);
   const immersiveMode = useViewStore((s) => s.immersiveMode);
@@ -44,8 +48,8 @@ function ModeToggleButtons() {
         variant="ghost"
         size="icon-sm"
         className={cn(TOOLBAR_ACTIVE_CLASS, displaySplit && "active")}
-        title="分屏对照：所见即所得配源码，源码模式配预览 (Ctrl+\)"
-        aria-label="左右分屏"
+        title={t("topbar.splitTitle")}
+        aria-label={t("topbar.split")}
         aria-pressed={displaySplit}
       >
         <Columns2 className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -55,9 +59,9 @@ function ModeToggleButtons() {
         variant="ghost"
         size="icon-sm"
         className={TOOLBAR_ACTIVE_CLASS}
-        title={immersiveMode ? "退出沉浸模式 (F11)" : "切换沉浸模式 (F11)"}
+        title={immersiveMode ? t("topbar.immersiveExitTitle") : t("topbar.immersiveEnterTitle")}
         aria-keyshortcuts="F11"
-        aria-label={immersiveMode ? "退出沉浸" : "沉浸"}
+        aria-label={immersiveMode ? t("topbar.immersiveExit") : t("topbar.immersive")}
         aria-pressed={immersiveMode}
       >
         <Maximize2 className="ui-ico" size={15} strokeWidth={1.7} aria-hidden="true" />
@@ -67,8 +71,8 @@ function ModeToggleButtons() {
         variant="ghost"
         size="icon-sm"
         className={cn(TOOLBAR_ACTIVE_CLASS, displaySource && "active")}
-        title="切换源码视图 (Ctrl+/)"
-        aria-label="源码视图"
+        title={t("topbar.sourceTitle")}
+        aria-label={t("topbar.source")}
         aria-pressed={displaySource}
       >
         <Code className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -78,7 +82,10 @@ function ModeToggleButtons() {
 }
 
 export function TopBar() {
+  const { t } = useI18n();
   const { onActivateTab, onCloseTab } = useAppShellHandlers();
+  const mac = isMac();
+  const outlineShortcut = mac ? "⌘J" : "Ctrl+J";
 
   return (
     <header
@@ -92,21 +99,21 @@ export function TopBar() {
           variant="ghost"
           size="sm"
           className={TOOLBAR_ACTIVE_CLASS}
-          title="大纲目录 (Ctrl+J)"
-          aria-label="大纲目录"
+          title={t("topbar.outlineMenuTitle", { shortcut: outlineShortcut })}
+          aria-label={t("topbar.outlineMenu")}
           aria-haspopup="menu"
           aria-keyshortcuts="Control+J Meta+J"
           aria-expanded="false"
           aria-controls="immersive-peek-host"
         >
           <ListTree className="ui-ico" size={15} strokeWidth={1.7} aria-hidden="true" />
-          <span id="chapter-name">大纲目录</span>
-          <Kbd>Ctrl+J</Kbd>
+          <span id="chapter-name">{t("topbar.outlineMenu")}</span>
+          <Kbd>{outlineShortcut}</Kbd>
         </Button>
         <div
           id="tabbar"
           role="tablist"
-          aria-label="打开的文档"
+          aria-label={t("topbar.openDocs")}
           className="flex min-w-0 items-center gap-1 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <TabBar onActivate={onActivateTab} onClose={onCloseTab} />
@@ -116,8 +123,8 @@ export function TopBar() {
           variant="ghost"
           size="icon-sm"
           className={cn(TOOLBAR_ACTIVE_CLASS, "shrink-0")}
-          title="新建标签页 (Alt+N / Ctrl+N)"
-          aria-label="新建标签页"
+          title={t("topbar.newTabTitle")}
+          aria-label={t("topbar.newTab")}
         >
           <Plus className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
         </Button>
@@ -129,8 +136,8 @@ export function TopBar() {
           variant="ghost"
           size="icon-sm"
           className={TOOLBAR_ACTIVE_CLASS}
-          aria-label="命令面板"
-          title="命令面板 (Ctrl+K 或 Ctrl+Shift+P)"
+          aria-label={t("topbar.cmdPalette")}
+          title={mac ? t("topbar.cmdPaletteTitleMac") : t("topbar.cmdPaletteTitle")}
         >
           <Command className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
         </Button>
@@ -140,8 +147,8 @@ export function TopBar() {
           variant="ghost"
           size="icon-sm"
           className={TOOLBAR_ACTIVE_CLASS}
-          aria-label="发布 / 导出"
-          title="发布 / 导出：一稿多发与导出 (Ctrl+Shift+C)"
+          aria-label={t("topbar.publish")}
+          title={t("topbar.publishTitle")}
         >
           <Upload className="ui-ico" size={15} strokeWidth={1.75} aria-hidden="true" />
         </Button>
