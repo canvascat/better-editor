@@ -78,6 +78,7 @@ export default defineConfig({
     __APP_REPO_URL__: JSON.stringify(APP_REPO_URL),
   },
   lint: {
+    ignorePatterns: [".agents/**"],
     options: { typeAware: true, typeCheck: true },
   },
   staged: {
