@@ -2238,8 +2238,13 @@ export async function buildPrintHtml(
     });
   await embedDiagramSvgs(host, "print", Date.now());
   host.querySelectorAll("table, col, th, td").forEach((el) => {
+    const isCell = el.tagName === "TH" || el.tagName === "TD";
+    const align = isCell ? (el as HTMLElement).style.textAlign.trim().toLowerCase() : "";
     el.removeAttribute("width");
     el.removeAttribute("style");
+    if (isCell && (align === "left" || align === "center" || align === "right")) {
+      (el as HTMLElement).style.textAlign = align;
+    }
   });
 
   // 把图片内嵌成 data URI（兼容原始相对路径与 asset:// URL）

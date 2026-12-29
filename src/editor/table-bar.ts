@@ -61,6 +61,7 @@ export class TableToolbarController {
     btn.title = title;
     btn.innerHTML = `${iconSvg(icon, 13)}<span>${label}</span>`;
     btn.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
       e.preventDefault();
       this.resetDeleteConfirm();
       run();
@@ -123,6 +124,7 @@ export class TableToolbarController {
     delTableBtn.title = "删除整个表格";
     delTableBtn.innerHTML = `${iconSvg("trash", 13)}<span>删表</span>`;
     delTableBtn.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
       e.preventDefault();
       const target = this.selectedTable();
       if (!target) {
