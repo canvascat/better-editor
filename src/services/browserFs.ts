@@ -417,6 +417,71 @@ export async function openWorkspaceRecord(
   return activate({ id: updated.id, name, rootPath });
 }
 
+export async function ensureWelcomeBrowserWorkspace(
+  docs: ReadonlyArray<{ relPath: string; content: string }>,
+  opts: { id?: string; name?: string } = {},
+): Promise<ActiveWorkspaceMeta> {
+  const id = opts.id || "browser-welcome";
+  const name = sanitizeRootName(opts.name || "欢迎使用");
+  const existing = await storage.getWorkspaceRecord(id).catch(() => null);
+  if (existing && existing.kind === "browser") {
+    return openWorkspaceRecord(existing);
+  }
+
+  const rootPath = `/${name}`;
+  const now = Date.now();
+  const record: storage.BrowserWorkspaceRecord = {
+    id,
+    kind: "browser",
+    name,
+    rootPath,
+    updatedAt: now,
+  };
+  await storage.saveWorkspaceRecord(record);
+
+  const dirPaths = new Set<string>();
+  const toPut: storage.BrowserEntryRecord[] = [];
+  for (const doc of docs) {
+    const cleanRel = normalizeVirtualPath(doc.relPath).replace(/^\/+/, "");
+    if (!cleanRel) continue;
+    const parts = cleanRel.split("/");
+    for (let i = 1; i < parts.length; i++) {
+      dirPaths.add(parts.slice(0, i).join("/"));
+    }
+    const content = doc.content.replace(/\r\n/g, "\n");
+    const rawBytes = textToBytes(content, "LF");
+    const fingerprint = await computeFingerprint(rawBytes);
+    toPut.push({
+      key: storage.makeBrowserEntryKey(id, cleanRel),
+      spaceId: id,
+      relPath: cleanRel,
+      kind: "file",
+      content,
+      eol: "LF",
+      encoding: "utf8",
+      fingerprint,
+      size: rawBytes.byteLength,
+      updatedAt: now,
+    });
+  }
+
+  for (const dirRel of dirPaths) {
+    toPut.push({
+      key: storage.makeBrowserEntryKey(id, dirRel),
+      spaceId: id,
+      relPath: dirRel,
+      kind: "dir",
+      size: 0,
+      updatedAt: now,
+    });
+  }
+  if (toPut.length) await storage.putBrowserEntries(toPut);
+  await storage.markWelcomeWorkspaceSeeded(true);
+  await storage.setLastWorkspaceId(id);
+  void navigator.storage?.persist?.().catch(() => false);
+  return activate({ id, name, rootPath });
+}
+
 export async function deleteBrowserWorkspace(id: string): Promise<void> {
   if (activeWs?.id === id) {
     deactivate();
