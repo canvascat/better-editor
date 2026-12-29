@@ -9,6 +9,8 @@ import {
   buildPlatformHtml,
   buildPrintHtml,
   buildStandaloneHtml,
+  consumeLastHtmlMissingImages,
+  consumeLastPrintMissingImages,
   copyRichHtml,
   exportDocxBytes,
   type PlatformArticle,
@@ -449,11 +451,16 @@ async function printSnapshot(tab: PublishDocument): Promise<void> {
   try {
     // 整个准备阶段共用一个 10 秒超时：构建打印稿、插入快照到所有图片解码完成，任何一步卡住都能及时收尾。
     prepareTimer = window.setTimeout(() => abort("timeout"), PRINT_PREPARE_TIMEOUT_MS);
+    consumeLastPrintMissingImages();
     const html = await Promise.race([
       buildPrintHtml(tab.title, tab.markdown, tab.filePath, tab.editorDom, ...exportExtraArgs(tab)),
       cancelled,
     ]);
     if (aborted || runId !== printRunSeq) return;
+    const missingImages = consumeLastPrintMissingImages();
+    if (missingImages > 0) {
+      d().showToast(`有 ${missingImages} 张本地图片未能嵌入，已继续准备打印`);
+    }
     const page = new DOMParser().parseFromString(html, "text/html");
     const next = document.createElement("section");
     next.id = "publish-print";
@@ -575,18 +582,26 @@ export async function handleExportHtml(): Promise<void> {
   const tab = exportDocument();
   const defName = tab.title.replace(/\.[^.]+$/, "") + ".html";
   try {
+    consumeLastHtmlMissingImages();
     const html = await buildStandaloneHtml(
       tab.title,
       tab.markdown,
       tab.filePath,
       ...exportExtraArgs(tab),
     );
+    const missingImages = consumeLastHtmlMissingImages();
     const saved = await bridge.exportBinaryFile(defName, new TextEncoder().encode(html), {
       description: "HTML 网页",
       mime: "text/html",
       extensions: ["html"],
     });
-    if (saved) d().showToast("单文件 HTML 导出完成");
+    if (saved) {
+      d().showToast(
+        missingImages > 0
+          ? `单文件 HTML 导出完成（有 ${missingImages} 张本地图片未能嵌入）`
+          : "单文件 HTML 导出完成",
+      );
+    }
   } catch (err) {
     d().showToast(`导出 HTML 失败: ${String(err)}`);
   }

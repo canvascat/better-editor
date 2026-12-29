@@ -2010,6 +2010,23 @@ const mdxExportCss = `
   .mdx-ui-qrcode-img { display: block; max-width: 100%; height: auto; margin: 0; image-rendering: pixelated; }
   .mdx-ui-qrcode-error { font-size: 12.5px; color: #64748b; }`;
 
+let lastHtmlMissingImages = 0;
+let lastPrintMissingImages = 0;
+
+/** 消费上一次单文件 HTML 导出未能嵌入的本地图片数量（保持 buildStandaloneHtml 签名不变） */
+export function consumeLastHtmlMissingImages(): number {
+  const count = lastHtmlMissingImages;
+  lastHtmlMissingImages = 0;
+  return count;
+}
+
+/** 消费上一次打印 / PDF 导出未能嵌入的本地图片数量（保持 buildPrintHtml 签名不变） */
+export function consumeLastPrintMissingImages(): number {
+  const count = lastPrintMissingImages;
+  lastPrintMissingImages = 0;
+  return count;
+}
+
 export async function buildStandaloneHtml(
   title: string,
   markdown: string,
@@ -2017,6 +2034,7 @@ export async function buildStandaloneHtml(
   softLineBreaks?: boolean,
   mdx?: boolean,
 ): Promise<string> {
+  lastHtmlMissingImages = 0;
   const useMdx = mdx ?? isMdxPath(docPath || title);
   const host = document.createElement("div");
   host.innerHTML = markdownToCleanHtml(markdown, {
@@ -2036,13 +2054,19 @@ export async function buildStandaloneHtml(
   const imgs = [...host.querySelectorAll("img")];
   await Promise.all(
     imgs.map(async (img) => {
-      const local = resolveLocalFilePath(img.getAttribute("src") || "", docPath);
-      if (!local) return;
+      const src = (img.getAttribute("src") || "").trim();
+      if (!src || /^(?:data:|https?:|blob:|asset:)/i.test(src)) return;
+      const local = resolveLocalFilePath(src, docPath);
+      if (!local) {
+        lastHtmlMissingImages++;
+        return;
+      }
       try {
         const res = await bridge.readImageBase64(local);
         img.setAttribute("src", `data:${res.mime};base64,${res.base64}`);
       } catch {
-        // 读取不到保留原引用
+        // 读取不到保留原引用并记录缺失数
+        lastHtmlMissingImages++;
       }
     }),
   );
@@ -2178,6 +2202,7 @@ export async function buildPrintHtml(
   mdx?: boolean,
 ): Promise<string> {
   const useMdx = mdx ?? isMdxPath(docPath || title);
+  lastPrintMissingImages = 0;
   const host = document.createElement("div");
   let useMarkdown = !editorDom;
   if (editorDom) {
@@ -2251,8 +2276,9 @@ export async function buildPrintHtml(
   const imgs = [...host.querySelectorAll("img")];
   await Promise.all(
     imgs.map(async (img) => {
-      const src = img.getAttribute("src") || "";
+      const src = (img.getAttribute("src") || "").trim();
       if (!src || /^data:/i.test(src)) return;
+      const isRemoteHttp = /^https?:\/\//i.test(src) && !/^https?:\/\/asset\.localhost/i.test(src);
       const local = resolveLocalFilePath(src, docPath);
       if (local) {
         try {
@@ -2266,19 +2292,28 @@ export async function buildPrintHtml(
       if (/^(?:blob:|https?:\/\/asset\.localhost|asset:)/i.test(src)) {
         try {
           const r = await fetch(src);
-          if (!r.ok) return;
-          const blob = await r.blob();
-          const dataUrl = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onerror = reader.onabort = () =>
-              reject(reader.error ?? new Error("图片读取已中止"));
-            reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
-            reader.readAsDataURL(blob);
-          });
-          if (dataUrl) img.setAttribute("src", dataUrl);
+          if (r.ok) {
+            const blob = await r.blob();
+            const dataUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onerror = reader.onabort = () =>
+                reject(reader.error ?? new Error("图片读取已中止"));
+              reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+              reader.readAsDataURL(blob);
+            });
+            if (dataUrl) {
+              img.setAttribute("src", dataUrl);
+              return;
+            }
+          }
         } catch {
           // 忽略无法内联的图片
         }
+        if (local) lastPrintMissingImages++;
+        return;
+      }
+      if (!isRemoteHttp) {
+        lastPrintMissingImages++;
       }
     }),
   );
