@@ -65,6 +65,7 @@ export const zhCN = {
   "sidebar.searchLabelLocal": "全文件夹搜索",
   "sidebar.searchLabelWorkspace": "全工作区搜索",
   "sidebar.searchIdle": "输入关键词检索整个目录",
+  "sidebar.searchClear": "清空搜索",
   "sidebar.resizerLabel": "拖拽调整侧栏宽度（双击重置）",
   "sidebar.resizerTitle": "拖动调整侧栏宽度 · 双击重置默认",
 

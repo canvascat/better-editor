@@ -199,6 +199,7 @@ describe("App single-root shell", () => {
     });
     const emptyMenu = document.getElementById("tree-context-menu");
     expect(emptyMenu).not.toBeNull();
+    expect(emptyMenu!.querySelector('[role="group"]')).not.toBeNull();
     expect(emptyMenu!.querySelector('[data-tree-act="new-file"]')).not.toBeNull();
     expect(emptyMenu!.querySelector('[data-tree-act="rename"]')).toBeNull();
     expect(emptyMenu!.querySelector('[data-tree-act="delete"]')).toBeNull();
@@ -295,6 +296,7 @@ describe("App single-root shell", () => {
     expect(onRefreshRecentWorkspaces).toHaveBeenCalledTimes(1);
     const emptyMenu = document.getElementById("workspace-switcher-menu")!;
     expect(emptyMenu).not.toBeNull();
+    expect(emptyMenu.querySelector('[role="separator"]')).not.toBeNull();
     expect(emptyMenu.textContent).toContain("最近工作区");
     expect(emptyMenu.textContent).toContain("打开文件夹…");
     expect(emptyMenu.textContent).toContain("连接云端仓库…");
@@ -454,6 +456,29 @@ describe("App single-root shell", () => {
       paneFiles.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     });
     expect(document.getElementById("tree-context-menu")).toBeNull();
+  });
+
+  it("shows clear button inside sidebar search InputGroup and dispatches input on clear", () => {
+    mountApp();
+    const searchInput = document.getElementById("ws-search-input") as HTMLInputElement;
+    expect(searchInput).not.toBeNull();
+    expect(document.getElementById("btn-ws-search-clear")).toBeNull();
+
+    flushReactUpdate(() => {
+      searchInput.value = "hello";
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const clearBtn = document.getElementById("btn-ws-search-clear") as HTMLButtonElement;
+    expect(clearBtn).not.toBeNull();
+
+    const inputSpy = vi.fn();
+    searchInput.addEventListener("input", inputSpy);
+    flushReactUpdate(() => {
+      clearBtn.click();
+    });
+    expect(searchInput.value).toBe("");
+    expect(inputSpy).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("btn-ws-search-clear")).toBeNull();
   });
 
   it("switches CloudWorkspaceDialog between GitHub, Gitee, and WebDAV forms", () => {

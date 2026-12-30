@@ -67,6 +67,7 @@ export const enUS = {
   "sidebar.searchLabelLocal": "Search folder",
   "sidebar.searchLabelWorkspace": "Search workspace",
   "sidebar.searchIdle": "Enter keywords to search the folder",
+  "sidebar.searchClear": "Clear search",
   "sidebar.resizerLabel": "Drag to resize sidebar (double-click to reset)",
   "sidebar.resizerTitle": "Drag to resize sidebar · Double-click to reset",
 

@@ -2,6 +2,7 @@ import { Loader2, PanelLeftOpen } from "lucide-react";
 import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/toast";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/store/useStore";
@@ -53,16 +54,22 @@ const OutlineDock = memo(function OutlineDock() {
           {t("app.outlineTitle")}
         </h2>
         <span data-outline-count className="mr-auto text-xs text-muted-foreground" />
-        <Button
-          id="btn-outline-left"
-          variant="ghost"
-          size="icon-sm"
-          className="size-7 shrink-0 text-[var(--ui-text2)] hover:text-foreground"
-          title={t("app.outlineDockLeft")}
-          aria-label={t("app.outlineDockLeft")}
-        >
-          <PanelLeftOpen className="size-4" aria-hidden="true" />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                id="btn-outline-left"
+                variant="ghost"
+                size="icon-sm"
+                className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+                aria-label={t("app.outlineDockLeft")}
+              />
+            }
+          >
+            <PanelLeftOpen className="size-4" aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>{t("app.outlineDockLeft")}</TooltipContent>
+        </Tooltip>
       </div>
     </aside>
   );
@@ -70,7 +77,7 @@ const OutlineDock = memo(function OutlineDock() {
 
 export function App() {
   return (
-    <>
+    <TooltipProvider delay={300}>
       <div id="shell" className="flex h-full flex-col">
         <TopBar />
         <div id="workspace" className="flex min-h-0 flex-1">
@@ -85,6 +92,6 @@ export function App() {
         <Toaster />
       </div>
       <AppDialogs />
-    </>
+    </TooltipProvider>
   );
 }
