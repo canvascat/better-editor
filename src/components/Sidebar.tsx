@@ -57,7 +57,7 @@ function SidebarTabs() {
               aria-selected={active}
               tabIndex={active ? 0 : -1}
               className={cn(
-                "stab min-w-0 flex-1 px-0.5 data-[state=active]:bg-[var(--ui-sheet)] data-[state=active]:font-semibold data-[state=active]:text-[var(--ui-accent)] data-[state=active]:shadow-[0_1px_2px_var(--ui-border)]",
+                "stab min-w-0 flex-1 px-0.5 data-active:bg-[var(--ui-sheet)] data-active:font-semibold data-active:text-[var(--ui-accent)] data-active:shadow-[0_1px_2px_var(--ui-border)]",
                 active ? "active" : "hover:bg-[color-mix(in_srgb,var(--ui-sheet)_45%,transparent)]",
                 hiddenOutline && "hidden",
               )}
