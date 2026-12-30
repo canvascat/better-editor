@@ -107,6 +107,7 @@ import {
 import { matchesActionShortcut } from "./ui/shortcuts";
 import {
   DEFAULT_SIDEBAR_WIDTH,
+  isMobileDrawerViewport,
   normalizeOutlineDock,
   normalizeSidebarPane,
 } from "./ui/sidebarState";
@@ -1112,6 +1113,7 @@ async function bootstrap(): Promise<void> {
           else showToast(`已连接云端仓库「${meta.name}」`);
         });
       },
+      onCloseMobileSidebar: () => toggleSidebar(false, false),
     }),
   );
   setExternalBannerReactMode(true);
@@ -1198,7 +1200,7 @@ async function bootstrap(): Promise<void> {
   setSessionOwner(await bridge.sessionIsOwner().catch(() => false));
   await bootstrapAppearance();
 
-  if (settings.sidebar === false) toggleSidebar(false, false);
+  if (settings.sidebar === false || isMobileDrawerViewport()) toggleSidebar(false, false);
   switchSidebarPane(normalizeSidebarPane(settings.sidebarPane), {
     persist: false,
     autoFocus: false,

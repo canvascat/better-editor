@@ -68,6 +68,9 @@ export const zhCN = {
   "sidebar.searchClear": "清空搜索",
   "sidebar.resizerLabel": "拖拽调整侧栏宽度（双击重置）",
   "sidebar.resizerTitle": "拖动调整侧栏宽度 · 双击重置默认",
+  "sidebar.drawerLabel": "侧边栏导航",
+  "sidebar.closeDrawer": "关闭侧栏",
+  "sidebar.itemMoreActions": "{name} 更多操作",
 
   // Workspace switcher
   "workspace.noFolder": "未打开文件夹",

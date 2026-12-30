@@ -238,6 +238,49 @@ html.boot-sidebar-hidden #sidebar-resizer {
   flex: 1;
 }
 
+.tree-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-xs);
+  background: transparent;
+  color: var(--ui-muted);
+  flex-shrink: 0;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.tree-more-btn:hover,
+.tree-more-btn:focus-visible {
+  background: var(--ui-hover);
+  color: var(--ui-heading);
+  opacity: 1;
+}
+
+.tree-list li:hover .tree-more-btn,
+.tree-list li:focus-within .tree-more-btn,
+.tree-list li.ctx-target .tree-more-btn {
+  opacity: 1;
+}
+
+.tree-list li:has(.tree-inline-input) .tree-more-btn {
+  display: none;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .tree-more-btn {
+    opacity: 0.72;
+  }
+}
+
 /* 文件树原地新建/重命名输入框 */
 .tree-inline-input {
   width: 100%;
@@ -3174,16 +3217,8 @@ body.focus-mode.is-typing #statusbar:focus-within {
 }
 
 @media screen and (max-width: 610px) {
-  #workspace {
-    position: relative;
-  }
-  #sidebar {
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: min(260px, 85%);
-    z-index: 50;
-    background: var(--ui-desk);
-    box-shadow: var(--ui-shadow);
+  .tree-more-btn {
+    opacity: 0.72;
   }
   #sidebar-resizer,
   #split-resizer,

@@ -74,7 +74,8 @@ export type IconName =
   | "zoomOut"
   | "zoomIn"
   | "expand"
-  | "download";
+  | "download"
+  | "moreHorizontal";
 
 interface IconDef {
   body: string;
@@ -307,6 +308,9 @@ const ICON_DEFS: Record<IconName, IconDef> = {
   },
   filePlus: {
     body: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5"/><path d="M12 12v6M9 15h6"/>',
+  },
+  moreHorizontal: {
+    body: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   },
 };
 

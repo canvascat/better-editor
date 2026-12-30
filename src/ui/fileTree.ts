@@ -7,7 +7,7 @@ import { DOC_EXT_RE } from "../utils/docExt";
 import { iconSvg } from "../utils/icons";
 import type { ConfirmDialogOptions } from "./dialogs";
 import { $ } from "./dom";
-import type { SidebarPane, SidebarOptions } from "./sidebarState";
+import { isMobileDrawerViewport, type SidebarPane, type SidebarOptions } from "./sidebarState";
 import {
   basename,
   dirname,
@@ -507,7 +507,16 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
     await appendTreeNodes(tree, root, 0);
     if (!tree.current()) return;
     if (!tree.fragment.children.length) {
-      tree.fragment.append(emptyTip("这里还没有 Markdown 文件", "可以新建一篇笔记"));
+      const empty = emptyTip("这里还没有 Markdown 文件", "可以新建一篇笔记");
+      if (!workspaceStore.getState().workspaceReadOnly) {
+        const createBtn = document.createElement("button");
+        createBtn.id = "btn-empty-new-file";
+        styleAsButton(createBtn, { className: "ws-open-btn mt-1 w-full justify-center" });
+        createBtn.textContent = t("sidebar.newFile");
+        createBtn.addEventListener("click", () => void startInlineTreeCreate("file", root));
+        empty.append(createBtn);
+      }
+      tree.fragment.append(empty);
     }
   }
   setWorkspaceFilesFlat(tree.files);
@@ -540,6 +549,29 @@ async function appendTreeNodes(tree: TreeRefresh, dir: string, depth: number): P
     return;
   }
   const { dirs, files } = entries;
+  const readOnly = workspaceStore.getState().workspaceReadOnly;
+  const createMoreButton = (
+    targetDir: string,
+    itemPath: string,
+    itemName: string,
+    itemKind: "file" | "dir",
+  ): HTMLButtonElement => {
+    const moreBtn = document.createElement("button");
+    moreBtn.type = "button";
+    moreBtn.className = "tree-more-btn";
+    moreBtn.dataset.treeMore = itemPath;
+    const moreLabel = t("sidebar.itemMoreActions", { name: itemName });
+    moreBtn.setAttribute("aria-label", moreLabel);
+    moreBtn.setAttribute("aria-haspopup", "menu");
+    moreBtn.title = moreLabel;
+    moreBtn.innerHTML = iconSvg("moreHorizontal", 14);
+    moreBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setTreeSelection(itemPath, itemKind);
+      openTreeActionMenu(moreBtn, targetDir, itemPath, itemKind);
+    });
+    return moreBtn;
+  };
   for (const item of dirs) {
     const expanded = workspaceStore.getState().expandedDirs.has(item.path);
     const li = document.createElement("li");
@@ -560,15 +592,16 @@ async function appendTreeNodes(tree: TreeRefresh, dir: string, depth: number): P
     name.className = "tree-name";
     name.textContent = item.name;
     li.append(tw, ico, name);
+    if (!readOnly) li.append(createMoreButton(item.path, item.path, item.name, "dir"));
 
     li.addEventListener("click", (e) => {
-      if ((e.target as HTMLElement | null)?.closest(".tree-inline-input")) return;
+      if ((e.target as HTMLElement | null)?.closest(".tree-inline-input, .tree-more-btn")) return;
       setTreeSelection(item.path, "dir");
       toggleDirExpanded(item.path);
       void refreshFileTree();
     });
     li.addEventListener("contextmenu", () => {
-      // 不拦截冒泡，交给 Radix ContextMenuTrigger 在光标位置打开右键菜单
+      // 不拦截冒泡，交给 Base UI ContextMenuTrigger 在光标位置打开右键菜单
       setTreeSelection(item.path, "dir");
       prepareTreeContextMenu(item.path, item.path, "dir");
     });
@@ -595,15 +628,17 @@ async function appendTreeNodes(tree: TreeRefresh, dir: string, depth: number): P
     name.className = "tree-name";
     name.textContent = f.name;
     li.append(ico, name);
+    if (!readOnly) li.append(createMoreButton(dirname(f.path), f.path, f.name, "file"));
 
     li.addEventListener("click", (e) => {
-      if ((e.target as HTMLElement | null)?.closest(".tree-inline-input")) return;
+      if ((e.target as HTMLElement | null)?.closest(".tree-inline-input, .tree-more-btn")) return;
       setTreeSelection(f.path, "file");
       li.focus({ preventScroll: true });
       void d().openFileByPath(f.path);
+      if (isMobileDrawerViewport()) d().toggleSidebar(false, false);
     });
     li.addEventListener("contextmenu", () => {
-      // 不拦截冒泡，交给 Radix ContextMenuTrigger 在光标位置打开右键菜单
+      // 不拦截冒泡，交给 Base UI ContextMenuTrigger 在光标位置打开右键菜单
       setTreeSelection(f.path, "file");
       prepareTreeContextMenu(dirname(f.path), f.path, "file");
     });
@@ -643,7 +678,26 @@ export function prepareTreeContextMenu(
 ): void {
   syncTreeContextTarget(itemPath);
   flushReactUpdate(() => {
-    setTreeContextMenuState({ targetDir, itemPath, itemKind });
+    setTreeContextMenuState({ mode: "context", anchorEl: null, targetDir, itemPath, itemKind });
+  });
+}
+
+export function openTreeActionMenu(
+  anchorEl: HTMLElement,
+  targetDir: string,
+  itemPath: string,
+  itemKind: "file" | "dir",
+): void {
+  syncTreeContextTarget(itemPath);
+  flushReactUpdate(() => {
+    setTreeContextMenuState({
+      open: true,
+      mode: "dropdown",
+      anchorEl,
+      targetDir,
+      itemPath,
+      itemKind,
+    });
   });
 }
 
@@ -1190,7 +1244,10 @@ export async function runWorkspaceSearch(): Promise<void> {
       lineText.textContent = hit.snippet;
       li.append(fileRow, lineText);
       li.addEventListener("click", async () => {
-        if ((await d().openFileByPath(hit.path)) && current()) d().revealSearchHit(q, hit.line);
+        if ((await d().openFileByPath(hit.path)) && current()) {
+          d().revealSearchHit(q, hit.line);
+          if (isMobileDrawerViewport()) d().toggleSidebar(false, false);
+        }
       });
       list.appendChild(li);
     }
