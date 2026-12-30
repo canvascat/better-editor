@@ -43,4 +43,8 @@
   --radius-sm: var(--ui-radius-sm);
   --radius-md: var(--ui-radius-md);
   --radius-lg: var(--ui-radius-lg);
+  --color-desk: var(--ui-desk);
+  --color-sheet: var(--ui-sheet);
+  --color-float: var(--ui-float);
+  --color-code: var(--ui-code-bg);
 }

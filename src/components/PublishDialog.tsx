@@ -534,19 +534,27 @@ function PublishDialogBody({ publish }: { publish: PublishDialogState }) {
           <div className="relative flex min-h-0 flex-1">
             <div
               ref={previewStageRef}
-              className="pub-preview-stage flex min-h-0 flex-1 items-start justify-center overflow-y-auto rounded-xl border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[color-mix(in_srgb,var(--ui-panel)_68%,var(--ui-bg))] px-5 py-5 [scrollbar-width:none]"
+              className="pub-preview-stage flex min-h-0 flex-1 items-start justify-center overflow-y-auto rounded-xl border border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[color-mix(in_srgb,var(--ui-panel)_68%,var(--ui-bg))] px-5 py-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {publish.previewLoading ? (
                 <div
                   id="pub-preview"
-                  className={cn("pub-preview", publish.previewWidth === "mobile" && "is-mobile")}
+                  className={cn(
+                    "pub-preview box-border min-h-full w-full max-w-full min-w-0 overflow-x-hidden rounded-[10px] border border-slate-900/[0.07] bg-white px-[30px] py-[26px] text-[#1f2937] shadow-[0_1px_2px_rgba(15,23,42,0.06),0_8px_24px_-10px_rgba(15,23,42,0.14)] transition-[max-width,border-radius,padding] duration-200",
+                    publish.previewWidth === "mobile" &&
+                      "is-mobile mb-2 min-h-0 max-w-[375px] rounded-[26px] px-4 pt-3.5 pb-6 shadow-[0_0_0_5px_#242834,0_0_0_6px_#697080,0_14px_32px_#10162840] before:mx-auto before:mb-5 before:block before:h-[5px] before:w-14 before:rounded-[5px] before:bg-[#242834] before:content-['']",
+                  )}
                 >
                   {t("publish.previewLoading")}
                 </div>
               ) : (
                 <div
                   id="pub-preview"
-                  className={cn("pub-preview", publish.previewWidth === "mobile" && "is-mobile")}
+                  className={cn(
+                    "pub-preview box-border min-h-full w-full max-w-full min-w-0 overflow-x-hidden rounded-[10px] border border-slate-900/[0.07] bg-white px-[30px] py-[26px] text-[#1f2937] shadow-[0_1px_2px_rgba(15,23,42,0.06),0_8px_24px_-10px_rgba(15,23,42,0.14)] transition-[max-width,border-radius,padding] duration-200",
+                    publish.previewWidth === "mobile" &&
+                      "is-mobile mb-2 min-h-0 max-w-[375px] rounded-[26px] px-4 pt-3.5 pb-6 shadow-[0_0_0_5px_#242834,0_0_0_6px_#697080,0_14px_32px_#10162840] before:mx-auto before:mb-5 before:block before:h-[5px] before:w-14 before:rounded-[5px] before:bg-[#242834] before:content-['']",
+                  )}
                   dangerouslySetInnerHTML={{ __html: publish.previewHtml }}
                 />
               )}

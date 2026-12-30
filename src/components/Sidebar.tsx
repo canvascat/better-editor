@@ -1,5 +1,6 @@
 import { memo, useRef } from "react";
 import { FilePlus2, FolderPlus, PanelRightOpen, Pencil, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -193,16 +194,18 @@ export const Sidebar = memo(function Sidebar() {
           aria-labelledby="tab-outline"
           className="spane flex min-h-0 flex-1 flex-col overflow-y-auto hidden"
         >
-          <div className="outline-head">
+          <div className="outline-head mt-0.5 flex min-h-8 flex-none items-center justify-end gap-1.5 pr-1 pl-2.5">
             <span data-outline-count className="mr-auto text-xs text-muted-foreground" />
-            <button
-              type="button"
+            <Button
               id="btn-outline-right"
+              variant="ghost"
+              size="icon-sm"
+              className="size-7 shrink-0 text-[var(--ui-text2)] hover:text-foreground"
               title={t("sidebar.outlineDockRight")}
               aria-label={t("sidebar.outlineDockRight")}
             >
               <PanelRightOpen className="size-4" aria-hidden="true" />
-            </button>
+            </Button>
           </div>
           <OutlineListMount />
         </section>
@@ -240,7 +243,7 @@ export const Sidebar = memo(function Sidebar() {
 
       <div
         id="sidebar-resizer"
-        className="sidebar-resizer"
+        className="sidebar-resizer relative z-[6] -mx-[3px] w-1.5 flex-[0_0_6px] cursor-col-resize bg-transparent after:absolute after:inset-y-0 after:left-[2px] after:w-[2px] after:rounded-[1px] after:bg-primary after:opacity-0 after:transition-opacity after:duration-120 after:content-[''] hover:after:opacity-75 [&.dragging]:after:opacity-75"
         role="separator"
         aria-orientation="vertical"
         aria-label={t("sidebar.resizerLabel")}

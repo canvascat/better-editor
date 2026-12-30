@@ -465,14 +465,14 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
       if (d().createBrowserWorkspace) {
         const createBtn = document.createElement("button");
         createBtn.id = "btn-empty-create-workspace";
-        styleAsButton(createBtn, { className: "ws-open-btn" });
+        styleAsButton(createBtn, { className: "ws-open-btn mt-1 w-full justify-center" });
         createBtn.textContent = "创建工作区";
         createBtn.title = "创建浏览器内工作区，实时保存，无需连接本地文件夹";
         createBtn.addEventListener("click", () => void d().createBrowserWorkspace?.());
         empty.append(createBtn);
       }
       const btn = document.createElement("button");
-      styleAsButton(btn, { className: "ws-open-btn" });
+      styleAsButton(btn, { className: "ws-open-btn mt-1 w-full justify-center" });
       btn.textContent = "打开本地文件夹";
       btn.title = "打开本地文件夹 (Ctrl+O / Alt+O)";
       btn.addEventListener("click", () => void d().pickFolder());
@@ -486,7 +486,7 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
       if (d().createBrowserWorkspace) {
         const createBtn = document.createElement("button");
         createBtn.id = "btn-empty-create-workspace";
-        styleAsButton(createBtn, { className: "ws-open-btn" });
+        styleAsButton(createBtn, { className: "ws-open-btn mt-1 w-full justify-center" });
         createBtn.textContent = "创建工作区";
         createBtn.title = "创建浏览器内工作区，实时保存，无需连接本地文件夹";
         createBtn.addEventListener("click", () => void d().createBrowserWorkspace?.());
@@ -495,7 +495,7 @@ export async function refreshFileTree(targetPath?: string): Promise<void> {
       if (d().openCloudWorkspace) {
         const btn = document.createElement("button");
         btn.id = "btn-empty-open-cloud";
-        styleAsButton(btn, { className: "ws-open-btn" });
+        styleAsButton(btn, { className: "ws-open-btn mt-1 w-full justify-center" });
         btn.textContent = "连接云端仓库";
         btn.title = "连接 GitHub / Gitee / WebDAV 云端笔记仓库";
         btn.addEventListener("click", () => d().openCloudWorkspace?.());

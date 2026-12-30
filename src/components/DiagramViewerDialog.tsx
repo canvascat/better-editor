@@ -255,15 +255,24 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="diagram-viewer-head">
-        <DialogTitle className="diagram-viewer-title">{t("diagram.title")}</DialogTitle>
-        <div className="diagram-viewer-tools">
-          <div className="diagram-viewer-zoom" role="group" aria-label={t("diagram.zoomGroupAria")}>
+      <div className="diagram-viewer-head flex flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-border bg-[color-mix(in_srgb,var(--ui-panel)_45%,var(--ui-card))] px-3.5 py-2.5 max-md:px-2.5 max-md:py-2">
+        <DialogTitle className="diagram-viewer-title mr-auto text-[14.5px] font-semibold whitespace-nowrap text-[var(--ui-heading,var(--ui-text))]">
+          {t("diagram.title")}
+        </DialogTitle>
+        <div className="diagram-viewer-tools ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          <div
+            className="diagram-viewer-zoom inline-flex h-8 items-center gap-0.5 rounded-md border border-border bg-card p-0.5 shadow-xs"
+            role="group"
+            aria-label={t("diagram.zoomGroupAria")}
+          >
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              className={cn("diagram-viewer-fit size-[26px] rounded-sm", isFit && "is-fit")}
+              className={cn(
+                "diagram-viewer-fit size-[26px] rounded-sm",
+                isFit && "is-fit text-primary",
+              )}
               data-viewer-zoom="fit"
               aria-label={t("diagram.zoomFit")}
               title={t("diagram.zoomFit")}
@@ -283,7 +292,10 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
             >
               <ZoomOut className="size-3.5" aria-hidden="true" />
             </Button>
-            <span className="diagram-viewer-zoom-val" aria-live="polite">
+            <span
+              className="diagram-viewer-zoom-val min-w-11 px-0.5 text-center text-xs text-muted-foreground tabular-nums"
+              aria-live="polite"
+            >
               {zoomPercent}
             </span>
             <Button
@@ -300,7 +312,7 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
             </Button>
           </div>
           <div
-            className="diagram-viewer-actions"
+            className="diagram-viewer-actions inline-flex items-center gap-1.5"
             role="group"
             aria-label={t("diagram.exportGroupAria")}
           >
@@ -346,7 +358,11 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
         </div>
       </div>
       <div
-        className={cn("diagram-viewer-status", status.error && "is-error")}
+        className={cn(
+          "diagram-viewer-status border-b border-border bg-[color-mix(in_srgb,var(--ui-accent)_7%,var(--ui-card))] px-4 py-1.5 text-[12.5px] leading-[1.55] break-words text-[var(--ui-text2)] empty:hidden",
+          status.error &&
+            "is-error bg-[color-mix(in_srgb,var(--ui-danger,#b42318)_8%,var(--ui-card))] text-destructive",
+        )}
         role="status"
         aria-live="polite"
       >
@@ -354,7 +370,7 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
       </div>
       <div
         ref={stageRef}
-        className="diagram-viewer-stage"
+        className="diagram-viewer-stage flex min-h-0 flex-1 cursor-grab touch-none overflow-auto overscroll-contain bg-background p-6 select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary max-md:p-3.5 [&.is-dragging]:cursor-grabbing [&>svg]:m-auto [&>svg]:block [&>svg]:max-h-none [&>svg]:max-w-none [&>svg]:flex-none"
         tabIndex={0}
         role="region"
         aria-label={t("diagram.stageAria")}
