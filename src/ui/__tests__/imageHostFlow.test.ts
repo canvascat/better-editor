@@ -197,14 +197,18 @@ describe("SettingsDialog 图床服务独立标签页", () => {
     expect(showToast).toHaveBeenCalledWith("请先完成并保存图床配置，再开启图床外链");
 
     // 2. 仍未配置时直接点开关：保持关闭并提示
-    const enabledSwitch = document.getElementById("set-image-host-enabled")!;
-    expect(enabledSwitch.getAttribute("data-state")).toBe("unchecked");
+    const enabledSwitch = document.querySelector<HTMLElement>(
+      '[role="switch"][aria-labelledby="set-image-host-enabled-label"]',
+    )!;
+    expect(enabledSwitch.hasAttribute("data-unchecked")).toBe(true);
+    expect(enabledSwitch.getAttribute("aria-checked")).toBe("false");
     showToast.mockClear();
     flushReactUpdate(() => {
       enabledSwitch.click();
     });
     expect(settingsStore.getState().settings.assetDirMode).not.toBe("image-host");
-    expect(enabledSwitch.getAttribute("data-state")).toBe("unchecked");
+    expect(enabledSwitch.hasAttribute("data-unchecked")).toBe(true);
+    expect(enabledSwitch.getAttribute("aria-checked")).toBe("false");
     expect(showToast).toHaveBeenCalledWith("请先完成并保存图床配置，再开启图床外链");
 
     // 3. 切换到 S3 对象存储并填写保存
@@ -240,7 +244,8 @@ describe("SettingsDialog 图床服务独立标签页", () => {
       enabledSwitch.click();
     });
     expect(settingsStore.getState().settings.assetDirMode).toBe("image-host");
-    expect(enabledSwitch.getAttribute("data-state")).toBe("checked");
+    expect(enabledSwitch.hasAttribute("data-checked")).toBe(true);
+    expect(enabledSwitch.getAttribute("aria-checked")).toBe("true");
 
     await openSettingsDialog("writing");
     expect(document.getElementById("set-asset-image-host")?.classList.contains("hidden")).toBe(
