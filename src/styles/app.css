@@ -1228,10 +1228,63 @@ body.is-resizing-col {
   height: 26px;
 }
 
-/* Callout 提示框：完全由 themes.css 的 --callout-* 驱动，适应所有内置与自定义皮肤 */
-.callout-box {
+/* Callout 提示框与 MDX Callout 共享色调与 SVG 图标（适应所有内置与自定义皮肤） */
+.callout-box,
+.mdx-ui-callout,
+.ProseMirror :is(.blue-mdx-callout-open, .blue-mdx-callout-body, .blue-mdx-callout-close) {
   --callout-tone: var(--callout-note);
   --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5m0-9v.1'/%3E%3C/svg%3E");
+}
+
+.callout-box[data-kind="tip"],
+.mdx-ui-callout[data-tone="tip"],
+.mdx-ui-region-head[data-tone="tip"],
+.ProseMirror
+  :is(.blue-mdx-callout-open, .blue-mdx-callout-body, .blue-mdx-callout-close)[data-tone="tip"] {
+  --callout-tone: var(--callout-tip);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'%3E%3Cpath d='M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8zM10 21h4'/%3E%3C/svg%3E");
+}
+
+.callout-box[data-kind="warning"],
+.mdx-ui-callout[data-tone="warning"],
+.mdx-ui-region-head[data-tone="warning"],
+.ProseMirror
+  :is(
+    .blue-mdx-callout-open,
+    .blue-mdx-callout-body,
+    .blue-mdx-callout-close
+  )[data-tone="warning"] {
+  --callout-tone: var(--callout-warning);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3L2 20h20zM12 10v3m0 3v.1'/%3E%3C/svg%3E");
+}
+
+.callout-box[data-kind="important"],
+.mdx-ui-callout[data-tone="important"],
+.mdx-ui-region-head[data-tone="important"],
+.ProseMirror
+  :is(
+    .blue-mdx-callout-open,
+    .blue-mdx-callout-body,
+    .blue-mdx-callout-close
+  )[data-tone="important"] {
+  --callout-tone: var(--callout-important);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2L2 12l10 10 10-10zM12 8v5m0 3v.1'/%3E%3C/svg%3E");
+}
+
+.callout-box[data-kind="caution"] {
+  --callout-tone: var(--callout-caution, var(--ui-danger));
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86zM12 8v4m0 4v.1'/%3E%3C/svg%3E");
+}
+
+.mdx-ui-callout[data-tone="danger"],
+.mdx-ui-region-head[data-tone="danger"],
+.ProseMirror
+  :is(.blue-mdx-callout-open, .blue-mdx-callout-body, .blue-mdx-callout-close)[data-tone="danger"] {
+  --callout-tone: #c2414b;
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 8v4m0 4v.1'/%3E%3C/svg%3E");
+}
+
+.callout-box {
   margin: 1.4em 0;
   padding: 0.82em 1.2em;
   border-radius: var(--ui-radius-md);
@@ -1240,23 +1293,6 @@ body.is-resizing-col {
 
 .callout-box p {
   margin: 0.2em 0;
-}
-
-.callout-box[data-kind="tip"] {
-  --callout-tone: var(--callout-tip);
-  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'%3E%3Cpath d='M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8zM10 21h4'/%3E%3C/svg%3E");
-}
-.callout-box[data-kind="warning"] {
-  --callout-tone: var(--callout-warning);
-  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3L2 20h20zM12 10v3m0 3v.1'/%3E%3C/svg%3E");
-}
-.callout-box[data-kind="important"] {
-  --callout-tone: var(--callout-important);
-  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2L2 12l10 10 10-10zM12 8v5m0 3v.1'/%3E%3C/svg%3E");
-}
-.callout-box[data-kind="caution"] {
-  --callout-tone: var(--callout-caution, var(--ui-danger));
-  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86zM12 8v4m0 4v.1'/%3E%3C/svg%3E");
 }
 
 .callout-head {
@@ -2094,53 +2130,7 @@ body.is-resizing-col {
   opacity: 0.72;
 }
 
-/* Callout（原子块 + 包裹型区域共用色调） */
-.mdx-ui-callout,
-.ProseMirror :is(.blue-mdx-callout-open, .blue-mdx-callout-body, .blue-mdx-callout-close) {
-  --callout-tone: var(--callout-note);
-  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5m0-9v.1'/%3E%3C/svg%3E");
-}
-
-.mdx-ui-callout[data-tone="tip"],
-.mdx-ui-region-head[data-tone="tip"],
-.ProseMirror
-  :is(.blue-mdx-callout-open, .blue-mdx-callout-body, .blue-mdx-callout-close)[data-tone="tip"] {
-  --callout-tone: var(--callout-tip);
-  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'%3E%3Cpath d='M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8zM10 21h4'/%3E%3C/svg%3E");
-}
-
-.mdx-ui-callout[data-tone="warning"],
-.mdx-ui-region-head[data-tone="warning"],
-.ProseMirror
-  :is(
-    .blue-mdx-callout-open,
-    .blue-mdx-callout-body,
-    .blue-mdx-callout-close
-  )[data-tone="warning"] {
-  --callout-tone: var(--callout-warning);
-  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3L2 20h20zM12 10v3m0 3v.1'/%3E%3C/svg%3E");
-}
-
-.mdx-ui-callout[data-tone="important"],
-.mdx-ui-region-head[data-tone="important"],
-.ProseMirror
-  :is(
-    .blue-mdx-callout-open,
-    .blue-mdx-callout-body,
-    .blue-mdx-callout-close
-  )[data-tone="important"] {
-  --callout-tone: var(--callout-important);
-  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2L2 12l10 10 10-10zM12 8v5m0 3v.1'/%3E%3C/svg%3E");
-}
-
-.mdx-ui-callout[data-tone="danger"],
-.mdx-ui-region-head[data-tone="danger"],
-.ProseMirror
-  :is(.blue-mdx-callout-open, .blue-mdx-callout-body, .blue-mdx-callout-close)[data-tone="danger"] {
-  --callout-tone: #c2414b;
-  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 8v4m0 4v.1'/%3E%3C/svg%3E");
-}
-
+/* Callout（原子块 + 包裹型区域共用色调与图标，见上方共享规则） */
 .mdx-ui-callout {
   margin: 1em 0;
 }
@@ -2692,18 +2682,22 @@ body.focus-mode.is-typing #statusbar:focus-within {
 }
 
 /* ---------- 浮动磨砂交互层：斜杠菜单 / 表格工具条 / 文本气泡 / 公式浮层 ---------- */
-.floating-menu {
+.floating-menu,
+.floating-bar {
   position: fixed;
-  z-index: 90;
-  width: 274px;
-  max-height: 320px;
-  overflow-y: auto;
   background: var(--ui-float);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--ui-border2);
   border-radius: var(--ui-radius-md);
   box-shadow: var(--ui-inner-highlight), var(--ui-shadow-md);
+}
+
+.floating-menu {
+  z-index: 90;
+  width: 274px;
+  max-height: 320px;
+  overflow-y: auto;
   padding: 5px;
 }
 
@@ -2775,7 +2769,6 @@ body.focus-mode.is-typing #statusbar:focus-within {
 }
 
 .floating-bar {
-  position: fixed;
   z-index: 85;
   display: inline-flex;
   align-items: center;
@@ -2783,12 +2776,6 @@ body.focus-mode.is-typing #statusbar:focus-within {
   max-width: calc(100vw - 24px);
   gap: 2px;
   padding: 4px 5px;
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-float);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--ui-border2);
-  box-shadow: var(--ui-inner-highlight), var(--ui-shadow-md);
 }
 
 .floating-bar button.danger:hover {
