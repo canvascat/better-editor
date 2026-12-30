@@ -1,16 +1,23 @@
-import { memo, useRef } from "react";
-import { FilePlus2, FolderPlus, PanelRightOpen, Pencil, Trash2 } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
+import { FilePlus2, FolderPlus, PanelRightOpen, Pencil, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
   ContextMenuContent,
+  ContextMenuGroup,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuShortcut,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { bridge } from "@/services/bridge";
@@ -43,7 +50,7 @@ function SidebarTabs() {
   return (
     <Tabs value={sidebarPane}>
       <TabsList
-        className="sidebar-tabs mx-2.5 mb-1.5 flex h-auto gap-0.5 rounded-[var(--ui-radius-md)] bg-[var(--ui-hover)] p-[3px]"
+        className="sidebar-tabs mx-2.5 mb-1.5 flex h-auto gap-0.5 rounded-md bg-accent p-[3px]"
         aria-label={t("sidebar.tabsLabel")}
       >
         {SIDEBAR_TABS.map((tab) => {
@@ -58,8 +65,8 @@ function SidebarTabs() {
               aria-selected={active}
               tabIndex={active ? 0 : -1}
               className={cn(
-                "stab min-w-0 flex-1 px-0.5 data-active:bg-[var(--ui-sheet)] data-active:font-semibold data-active:text-[var(--ui-accent)] data-active:shadow-[0_1px_2px_var(--ui-border)]",
-                active ? "active" : "hover:bg-[color-mix(in_srgb,var(--ui-sheet)_45%,transparent)]",
+                "stab min-w-0 flex-1 px-0.5 data-active:bg-sheet data-active:font-semibold data-active:text-primary data-active:shadow-[0_1px_2px_var(--border)]",
+                active ? "active" : "hover:bg-sheet/45",
                 hiddenOutline && "hidden",
               )}
               data-pane={tab.id}
@@ -138,32 +145,38 @@ function FileTreePane() {
           return false;
         }}
       >
-        <ContextMenuItem data-tree-act="new-file" onClick={() => queueMenuAction("new-file")}>
-          <FilePlus2 aria-hidden="true" />
-          <span>{t("sidebar.newFile")}</span>
-        </ContextMenuItem>
-        <ContextMenuItem data-tree-act="new-dir" onClick={() => queueMenuAction("new-dir")}>
-          <FolderPlus aria-hidden="true" />
-          <span>{t("sidebar.newDir")}</span>
-        </ContextMenuItem>
+        <ContextMenuGroup>
+          <ContextMenuItem data-tree-act="new-file" onClick={() => queueMenuAction("new-file")}>
+            <FilePlus2 aria-hidden="true" />
+            <span>{t("sidebar.newFile")}</span>
+          </ContextMenuItem>
+          <ContextMenuItem data-tree-act="new-dir" onClick={() => queueMenuAction("new-dir")}>
+            <FolderPlus aria-hidden="true" />
+            <span>{t("sidebar.newDir")}</span>
+          </ContextMenuItem>
+        </ContextMenuGroup>
         {hasItem && (
           <>
             <ContextMenuSeparator />
-            <ContextMenuItem data-tree-act="rename" onClick={() => queueMenuAction("rename")}>
-              <Pencil aria-hidden="true" />
-              <span>{t("sidebar.rename")}</span>
-              <ContextMenuShortcut>F2</ContextMenuShortcut>
-            </ContextMenuItem>
+            <ContextMenuGroup>
+              <ContextMenuItem data-tree-act="rename" onClick={() => queueMenuAction("rename")}>
+                <Pencil aria-hidden="true" />
+                <span>{t("sidebar.rename")}</span>
+                <ContextMenuShortcut>F2</ContextMenuShortcut>
+              </ContextMenuItem>
+            </ContextMenuGroup>
             <ContextMenuSeparator />
-            <ContextMenuItem
-              variant="destructive"
-              data-tree-act="delete"
-              onClick={() => queueMenuAction("delete")}
-            >
-              <Trash2 aria-hidden="true" />
-              <span>{t("sidebar.delete")}</span>
-              <ContextMenuShortcut>Del</ContextMenuShortcut>
-            </ContextMenuItem>
+            <ContextMenuGroup>
+              <ContextMenuItem
+                variant="destructive"
+                data-tree-act="delete"
+                onClick={() => queueMenuAction("delete")}
+              >
+                <Trash2 aria-hidden="true" />
+                <span>{t("sidebar.delete")}</span>
+                <ContextMenuShortcut>Del</ContextMenuShortcut>
+              </ContextMenuItem>
+            </ContextMenuGroup>
           </>
         )}
       </ContextMenuContent>
@@ -171,9 +184,78 @@ function FileTreePane() {
   );
 }
 
-export const Sidebar = memo(function Sidebar() {
+const WorkspaceSearchBox = memo(function WorkspaceSearchBox() {
   const { t } = useI18n();
   const fsSupported = bridge.isFsApiSupported();
+  const workspaceDir = useWorkspaceStore((s) => s.workspaceDir);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // 保持非受控以兼容 fileTree.ts 直接读写 input.value，仅维护 hasQuery 控制清空按钮显隐
+  const [hasQuery, setHasQuery] = useState(false);
+
+  useEffect(() => {
+    setHasQuery(Boolean(inputRef.current?.value));
+  }, [workspaceDir]);
+
+  const handleClear = () => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.value = "";
+    setHasQuery(false);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.focus();
+  };
+
+  return (
+    <div className="search-box border-b border-border p-2">
+      <InputGroup className="h-7">
+        <InputGroupAddon align="inline-start">
+          <Search aria-hidden="true" />
+        </InputGroupAddon>
+        <InputGroupInput
+          ref={inputRef}
+          id="ws-search-input"
+          type="search"
+          placeholder={
+            fsSupported
+              ? t("sidebar.searchPlaceholderLocal")
+              : t("sidebar.searchPlaceholderWorkspace")
+          }
+          aria-label={
+            fsSupported ? t("sidebar.searchLabelLocal") : t("sidebar.searchLabelWorkspace")
+          }
+          onInput={(e) => setHasQuery(Boolean(e.currentTarget.value))}
+          className="px-1 text-[12.5px] [&::-webkit-search-cancel-button]:hidden"
+        />
+        {hasQuery && (
+          <InputGroupAddon align="inline-end">
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <InputGroupButton
+                    id="btn-ws-search-clear"
+                    type="button"
+                    size="icon-xs"
+                    aria-label={t("sidebar.searchClear")}
+                    onClick={handleClear}
+                  />
+                }
+              >
+                <X aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent>{t("sidebar.searchClear")}</TooltipContent>
+            </Tooltip>
+          </InputGroupAddon>
+        )}
+      </InputGroup>
+      <div id="ws-search-meta" className="search-meta mt-[5px] text-[11.5px] text-muted-foreground">
+        {t("sidebar.searchIdle")}
+      </div>
+    </div>
+  );
+});
+
+export const Sidebar = memo(function Sidebar() {
+  const { t } = useI18n();
   return (
     <>
       <aside
@@ -196,16 +278,22 @@ export const Sidebar = memo(function Sidebar() {
         >
           <div className="outline-head mt-0.5 flex min-h-8 flex-none items-center justify-end gap-1.5 pr-1 pl-2.5">
             <span data-outline-count className="mr-auto text-xs text-muted-foreground" />
-            <Button
-              id="btn-outline-right"
-              variant="ghost"
-              size="icon-sm"
-              className="size-7 shrink-0 text-[var(--ui-text2)] hover:text-foreground"
-              title={t("sidebar.outlineDockRight")}
-              aria-label={t("sidebar.outlineDockRight")}
-            >
-              <PanelRightOpen className="size-4" aria-hidden="true" />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    id="btn-outline-right"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+                    aria-label={t("sidebar.outlineDockRight")}
+                  />
+                }
+              >
+                <PanelRightOpen className="size-4" aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent>{t("sidebar.outlineDockRight")}</TooltipContent>
+            </Tooltip>
           </div>
           <OutlineListMount />
         </section>
@@ -216,27 +304,7 @@ export const Sidebar = memo(function Sidebar() {
           aria-labelledby="tab-search"
           className="spane flex min-h-0 flex-1 flex-col overflow-y-auto hidden"
         >
-          <div className="search-box border-b border-[var(--ui-border)] p-2">
-            <Input
-              id="ws-search-input"
-              type="search"
-              placeholder={
-                fsSupported
-                  ? t("sidebar.searchPlaceholderLocal")
-                  : t("sidebar.searchPlaceholderWorkspace")
-              }
-              aria-label={
-                fsSupported ? t("sidebar.searchLabelLocal") : t("sidebar.searchLabelWorkspace")
-              }
-              className="h-7 border-[var(--ui-border2)] bg-[var(--ui-input-bg)] px-[9px] text-[12.5px] text-[var(--ui-text)]"
-            />
-            <div
-              id="ws-search-meta"
-              className="search-meta mt-[5px] text-[11.5px] text-[var(--ui-muted)]"
-            >
-              {t("sidebar.searchIdle")}
-            </div>
-          </div>
+          <WorkspaceSearchBox />
           <ul id="ws-search-results" className="search-list" />
         </section>
       </aside>
