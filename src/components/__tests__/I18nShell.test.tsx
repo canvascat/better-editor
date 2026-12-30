@@ -8,7 +8,7 @@ import { flushReactUpdate } from "@/ui/reactMount";
 import { mountApp, unmountApp } from "../mountApp";
 import { unmountAppDialogs } from "../mountAppDialogs";
 
-function selectRadixOption(triggerId: string, optionText: string) {
+function selectOption(triggerId: string, optionText: string) {
   if (!HTMLElement.prototype.hasPointerCapture) {
     HTMLElement.prototype.hasPointerCapture = () => false;
   }
@@ -20,8 +20,7 @@ function selectRadixOption(triggerId: string, optionText: string) {
   }
   const trigger = document.getElementById(triggerId) as HTMLButtonElement;
   flushReactUpdate(() => {
-    trigger.focus();
-    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    trigger.click();
   });
   const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
     (el) => el.textContent?.trim() === optionText,
@@ -93,7 +92,7 @@ describe("App shell & SettingsDialog i18n switching", () => {
     expect(document.getElementById("set-sec-language")?.textContent).toBe("语言");
     expect(document.querySelectorAll(".settab")).toHaveLength(5);
 
-    selectRadixOption("set-locale", "English");
+    selectOption("set-locale", "English");
 
     await vi.waitFor(() => {
       expect(document.documentElement.lang).toBe("en-US");
@@ -134,7 +133,7 @@ describe("App shell & SettingsDialog i18n switching", () => {
 
     flushReactUpdate(() => setInputValue(""));
 
-    selectRadixOption("set-locale", "简体中文");
+    selectOption("set-locale", "简体中文");
     await vi.waitFor(() => {
       expect(document.documentElement.lang).toBe("zh-CN");
       expect(document.getElementById("workspace-dir")?.textContent).toBe("未打开文件夹");

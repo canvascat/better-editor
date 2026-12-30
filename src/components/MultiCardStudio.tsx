@@ -221,8 +221,14 @@ export default function MultiCardStudio({ initialSkin }: { initialSkin: SkinId }
               </Label>
               <Select
                 value={mode}
+                items={[
+                  { value: "auto", label: t("multiCard.modeAuto") },
+                  { value: "heading", label: t("multiCard.modeHeading") },
+                  { value: "hr", label: t("multiCard.modeHr") },
+                ]}
                 disabled={busy || preparing}
                 onValueChange={(value) => {
+                  if (value == null) return;
                   setMode(value as MultiCardMode);
                   setIndex(0);
                 }}

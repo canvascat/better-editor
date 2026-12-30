@@ -205,8 +205,7 @@ describe("PublishDialog (React + shadcn/ui)", () => {
     }
     const modeTrigger = document.getElementById("multi-card-mode") as HTMLButtonElement;
     flushReactUpdate(() => {
-      modeTrigger.focus();
-      modeTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      modeTrigger.click();
     });
     const headingOption = Array.from(
       document.querySelectorAll<HTMLElement>('[role="option"]'),

@@ -947,7 +947,13 @@ function SettingsDialogBody({
                     <SettingsRow title={t("settings.skin.lightSkin")} htmlFor="set-light-skin">
                       <Select
                         value={lightSkin}
-                        onValueChange={(value) => setPreferredSkin("light", value)}
+                        items={lightSkins.map((s) => ({
+                          value: s.id,
+                          label: getSkinOptionLabel(s, locale),
+                        }))}
+                        onValueChange={(value) => {
+                          if (value != null) setPreferredSkin("light", value);
+                        }}
                       >
                         <SelectTrigger id="set-light-skin" value={lightSkin} className="w-[176px]">
                           <SelectValue />
@@ -966,7 +972,13 @@ function SettingsDialogBody({
                     <SettingsRow title={t("settings.skin.darkSkin")} htmlFor="set-dark-skin">
                       <Select
                         value={darkSkin}
-                        onValueChange={(value) => setPreferredSkin("dark", value)}
+                        items={darkSkins.map((s) => ({
+                          value: s.id,
+                          label: getSkinOptionLabel(s, locale),
+                        }))}
+                        onValueChange={(value) => {
+                          if (value != null) setPreferredSkin("dark", value);
+                        }}
                       >
                         <SelectTrigger id="set-dark-skin" value={darkSkin} className="w-[176px]">
                           <SelectValue />
@@ -994,7 +1006,14 @@ function SettingsDialogBody({
                 >
                   <Select
                     value={preference}
-                    onValueChange={(value) => void handleLocaleChange(value as LocalePreference)}
+                    items={[
+                      { value: "auto", label: t("locale.auto") },
+                      { value: "zh-CN", label: t("locale.zh-CN") },
+                      { value: "en-US", label: t("locale.en-US") },
+                    ]}
+                    onValueChange={(value) => {
+                      if (value != null) void handleLocaleChange(value as LocalePreference);
+                    }}
                   >
                     <SelectTrigger id="set-locale" value={preference} className="w-[176px]">
                       <SelectValue />
@@ -1037,9 +1056,21 @@ function SettingsDialogBody({
                       <div className="flex flex-wrap items-center gap-2">
                         <Select
                           value={settings.customThemeId || NO_CUSTOM_THEME_VALUE}
-                          onValueChange={(value) =>
-                            handleCustomThemeSelect(value === NO_CUSTOM_THEME_VALUE ? "" : value)
-                          }
+                          items={[
+                            {
+                              value: NO_CUSTOM_THEME_VALUE,
+                              label: t("settings.advanced.noCustomTheme"),
+                            },
+                            ...dialog.customThemes.map((theme) => ({
+                              value: theme.id,
+                              label: theme.name,
+                            })),
+                          ]}
+                          onValueChange={(value) => {
+                            if (value != null) {
+                              handleCustomThemeSelect(value === NO_CUSTOM_THEME_VALUE ? "" : value);
+                            }
+                          }}
                         >
                           <SelectTrigger
                             id="set-theme-select"
@@ -1311,7 +1342,15 @@ function SettingsDialogBody({
                   </Label>
                   <Select
                     value={cloudInterval}
-                    onValueChange={(value) => setCloudAutoSaveIntervalSec(Number(value))}
+                    items={[
+                      { value: "30", label: t("settings.writing.interval30") },
+                      { value: "60", label: t("settings.writing.interval60") },
+                      { value: "120", label: t("settings.writing.interval120") },
+                      { value: "300", label: t("settings.writing.interval300") },
+                    ]}
+                    onValueChange={(value) => {
+                      if (value != null) setCloudAutoSaveIntervalSec(Number(value));
+                    }}
                   >
                     <SelectTrigger
                       id="set-cloud-auto-save-interval"
