@@ -100,6 +100,8 @@ function FileTreePane() {
 
   return (
     <ContextMenu
+      open={treeMenu.open}
+      disabled={!workspaceDir || workspaceReadOnly}
       onOpenChange={(open) => {
         if (open) setTreeContextMenuState({ open: true });
         else {
@@ -109,42 +111,44 @@ function FileTreePane() {
         }
       }}
     >
-      <ContextMenuTrigger asChild disabled={!workspaceDir || workspaceReadOnly}>
-        <section
-          id="pane-files"
-          className="spane flex min-h-0 flex-1 flex-col overflow-y-auto"
-          onContextMenu={(e) => {
-            if (!workspaceDir || workspaceReadOnly) return;
-            if ((e.target as HTMLElement | null)?.closest("#file-tree li[data-path]")) return;
-            prepareTreeContextMenu(workspaceDir, null, null);
-          }}
-        >
-          <FileTreePaneContent />
-        </section>
+      <ContextMenuTrigger
+        render={
+          <section
+            id="pane-files"
+            className="spane flex min-h-0 flex-1 flex-col overflow-y-auto"
+            onContextMenu={(e) => {
+              if (!workspaceDir || workspaceReadOnly) return;
+              if ((e.target as HTMLElement | null)?.closest("#file-tree li[data-path]")) return;
+              prepareTreeContextMenu(workspaceDir, null, null);
+            }}
+          />
+        }
+      >
+        <FileTreePaneContent />
       </ContextMenuTrigger>
       <ContextMenuContent
         id="tree-context-menu"
         aria-label={t("sidebar.treeMenuLabel")}
-        onCloseAutoFocus={(e) => {
+        finalFocus={() => {
           const pending = pendingActionRef.current;
-          if (!pending) return;
+          if (!pending) return true;
           pendingActionRef.current = null;
-          e.preventDefault();
           void executeTreeContextMenuAction(pending.act, pending.target);
+          return false;
         }}
       >
-        <ContextMenuItem data-tree-act="new-file" onSelect={() => queueMenuAction("new-file")}>
+        <ContextMenuItem data-tree-act="new-file" onClick={() => queueMenuAction("new-file")}>
           <FilePlus2 aria-hidden="true" />
           <span>{t("sidebar.newFile")}</span>
         </ContextMenuItem>
-        <ContextMenuItem data-tree-act="new-dir" onSelect={() => queueMenuAction("new-dir")}>
+        <ContextMenuItem data-tree-act="new-dir" onClick={() => queueMenuAction("new-dir")}>
           <FolderPlus aria-hidden="true" />
           <span>{t("sidebar.newDir")}</span>
         </ContextMenuItem>
         {hasItem && (
           <>
             <ContextMenuSeparator />
-            <ContextMenuItem data-tree-act="rename" onSelect={() => queueMenuAction("rename")}>
+            <ContextMenuItem data-tree-act="rename" onClick={() => queueMenuAction("rename")}>
               <Pencil aria-hidden="true" />
               <span>{t("sidebar.rename")}</span>
               <ContextMenuShortcut>F2</ContextMenuShortcut>
@@ -153,7 +157,7 @@ function FileTreePane() {
             <ContextMenuItem
               variant="destructive"
               data-tree-act="delete"
-              onSelect={() => queueMenuAction("delete")}
+              onClick={() => queueMenuAction("delete")}
             >
               <Trash2 aria-hidden="true" />
               <span>{t("sidebar.delete")}</span>
