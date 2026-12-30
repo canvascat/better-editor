@@ -86,53 +86,55 @@ export const WorkspaceSwitcher = memo(function WorkspaceSwitcher() {
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild>
-        <Button
-          id="btn-workspace-switcher"
-          variant="ghost"
-          className="h-8 w-full min-w-0 justify-between px-2 text-left text-[13.5px] font-semibold"
-          aria-label={
-            workspaceDir
-              ? t("workspace.switchLabel", { name: currentName })
-              : t("workspace.openOrSwitchLabel")
-          }
-          title={
-            workspaceDir
-              ? workspaceSubtitle
-                ? t("workspace.titleWithSubtitle", {
-                    name: currentName,
-                    subtitle: workspaceSubtitle,
-                  })
-                : currentName
-              : fsSupported
-                ? t("workspace.openLocalOrCloudTitle")
-                : t("workspace.openCloudSwitcherTitle")
-          }
-        >
-          {isCloudCurrent && workspaceKind && (
-            <WorkspaceKindIcon kind={workspaceKind} className="size-3.5 text-[var(--ui-text2)]" />
-          )}
-          <span
-            id="workspace-dir"
-            title={workspaceDir ? currentName : ""}
-            className="min-w-0 flex-1 truncate"
-          >
-            {currentName}
-          </span>
-          {workspaceDir && workspaceReadOnly && (
-            <span
-              id="workspace-readonly-badge"
-              className="shrink-0 rounded-full bg-[var(--ui-hover)] px-1.5 py-0.5 text-[10px] leading-none font-medium text-[var(--ui-muted)]"
-            >
-              {t("workspace.readOnly")}
-            </span>
-          )}
-          <ChevronsUpDown
-            className="size-3.5 shrink-0 text-[var(--ui-muted)]"
-            strokeWidth={1.8}
-            aria-hidden="true"
+      <PopoverTrigger
+        render={
+          <Button
+            id="btn-workspace-switcher"
+            variant="ghost"
+            className="h-8 w-full min-w-0 justify-between px-2 text-left text-[13.5px] font-semibold"
+            aria-label={
+              workspaceDir
+                ? t("workspace.switchLabel", { name: currentName })
+                : t("workspace.openOrSwitchLabel")
+            }
+            title={
+              workspaceDir
+                ? workspaceSubtitle
+                  ? t("workspace.titleWithSubtitle", {
+                      name: currentName,
+                      subtitle: workspaceSubtitle,
+                    })
+                  : currentName
+                : fsSupported
+                  ? t("workspace.openLocalOrCloudTitle")
+                  : t("workspace.openCloudSwitcherTitle")
+            }
           />
-        </Button>
+        }
+      >
+        {isCloudCurrent && workspaceKind && (
+          <WorkspaceKindIcon kind={workspaceKind} className="size-3.5 text-[var(--ui-text2)]" />
+        )}
+        <span
+          id="workspace-dir"
+          title={workspaceDir ? currentName : ""}
+          className="min-w-0 flex-1 truncate"
+        >
+          {currentName}
+        </span>
+        {workspaceDir && workspaceReadOnly && (
+          <span
+            id="workspace-readonly-badge"
+            className="shrink-0 rounded-full bg-[var(--ui-hover)] px-1.5 py-0.5 text-[10px] leading-none font-medium text-[var(--ui-muted)]"
+          >
+            {t("workspace.readOnly")}
+          </span>
+        )}
+        <ChevronsUpDown
+          className="size-3.5 shrink-0 text-[var(--ui-muted)]"
+          strokeWidth={1.8}
+          aria-hidden="true"
+        />
       </PopoverTrigger>
       <PopoverContent
         id="workspace-switcher-menu"
