@@ -54,9 +54,10 @@ export function TabBar({ onActivate, onClose, containerEl }: TabBarProps) {
             key={tab.id}
             ref={isActive ? activeItemRef : undefined}
             className={cn(
-              "tab-item group relative inline-flex h-[31px] max-w-[196px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--ui-radius-md)] bg-transparent pr-[30px] pl-[13px] text-[12.5px] text-[var(--ui-text2)] transition-[background-color,color,box-shadow,scale] duration-150 hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)]",
+              "tab-item group relative inline-flex h-[31px] max-w-[196px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--ui-radius-md)] bg-transparent pr-[30px] pl-[13px] text-[12.5px] text-[var(--ui-text2)] transition-[background-color,color,box-shadow,scale] duration-150 hover:bg-accent hover:text-foreground",
               isActive &&
-                "active bg-[var(--ui-sheet)] font-semibold text-[var(--ui-heading)] shadow-[0_0_0_1px_var(--ui-sheet-edge),0_2px_4px_var(--ui-hover)]",
+                "active bg-sheet font-semibold text-[var(--ui-heading)] shadow-[0_0_0_1px_var(--ui-sheet-edge),0_2px_4px_var(--ui-hover)]",
+              isActive && pending && "max-[610px]:pl-5",
             )}
             role="tab"
             aria-selected={isActive}
@@ -68,7 +69,12 @@ export function TabBar({ onActivate, onClose, containerEl }: TabBarProps) {
           >
             <span className="tab-title truncate">{tab.title}</span>
             {pending && (
-              <span className="tab-dirty pointer-events-none absolute top-1/2 right-2.5 size-1.5 -translate-y-1/2 rounded-full bg-[var(--ui-accent)] shadow-[0_0_0_3px_var(--ui-accent-soft)] transition-[opacity,scale] duration-150 group-hover:scale-50 group-hover:opacity-0 group-focus-within:scale-50 group-focus-within:opacity-0" />
+              <span
+                className={cn(
+                  "tab-dirty pointer-events-none absolute top-1/2 right-2.5 size-1.5 -translate-y-1/2 rounded-full bg-primary shadow-[0_0_0_3px_var(--ui-accent-soft)] transition-[opacity,scale] duration-150 group-hover:scale-50 group-hover:opacity-0 group-focus-within:scale-50 group-focus-within:opacity-0",
+                  isActive && "max-[610px]:right-auto max-[610px]:left-2",
+                )}
+              />
             )}
             <Button
               variant="ghost"
@@ -78,6 +84,7 @@ export function TabBar({ onActivate, onClose, containerEl }: TabBarProps) {
                 isActive && !pending
                   ? "pointer-events-auto opacity-100"
                   : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100",
+                isActive && "max-[610px]:pointer-events-auto max-[610px]:opacity-100",
               )}
               title={t("tabbar.closeTab")}
               aria-label={t("tabbar.closeTab")}

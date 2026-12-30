@@ -10,6 +10,7 @@ import {
   Sun,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -101,7 +102,7 @@ function WidthPopoverControl() {
       <div
         id="width-popover"
         className={cn(
-          "width-popover absolute right-0 bottom-[calc(100%+8px)] z-[90] max-h-[calc(100vh-84px)] w-[336px] overflow-y-auto rounded-2xl border border-[var(--ui-border)] bg-[color-mix(in_srgb,var(--ui-panel)_42%,var(--ui-sheet))] p-3 [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)] [box-shadow:var(--ui-inner-highlight),var(--ui-shadow-md)]",
+          "width-popover absolute right-0 bottom-[calc(100%+8px)] z-[90] max-h-[calc(100vh-84px)] w-[336px] overflow-y-auto rounded-2xl border border-border bg-[color-mix(in_srgb,var(--ui-panel)_42%,var(--ui-sheet))] p-3 [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)] [box-shadow:var(--ui-inner-highlight),var(--ui-shadow-md)] max-[610px]:fixed max-[610px]:inset-x-2 max-[610px]:right-2 max-[610px]:bottom-[calc(42px+env(safe-area-inset-bottom,0px))] max-[610px]:max-h-[70dvh] max-[610px]:w-auto",
           !open && "hidden",
         )}
         role="dialog"
@@ -124,7 +125,7 @@ export const StatusBar = memo(function StatusBar() {
   return (
     <footer
       id="statusbar"
-      className="flex h-8 min-h-8 shrink-0 items-center justify-between px-3.5 text-xs whitespace-nowrap text-[var(--ui-muted)] tabular-nums select-none [transition:opacity_320ms_ease]"
+      className="flex h-8 min-h-8 shrink-0 items-center justify-between px-3.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums select-none [transition:opacity_320ms_ease] max-[610px]:h-auto max-[610px]:min-h-9 max-[610px]:pb-[env(safe-area-inset-bottom,0px)]"
     >
       <div className="status-left flex items-center gap-[5px]">
         <Button
@@ -141,7 +142,7 @@ export const StatusBar = memo(function StatusBar() {
           id="btn-help"
           variant="ghost"
           size="sm"
-          className="size-7 p-0"
+          className="size-7 p-0 max-[610px]:hidden"
           title={t("status.helpTitle")}
           aria-label={t("status.help")}
         >
@@ -151,7 +152,7 @@ export const StatusBar = memo(function StatusBar() {
           id="btn-version"
           variant="ghost"
           size="sm"
-          className="version-badge relative pl-3.5 font-mono text-[11px] tabular-nums before:absolute before:top-1/2 before:left-[5px] before:-mt-[2.5px] before:size-[5px] before:rounded-full before:bg-border before:content-[''] [&.has-update]:before:bg-primary [&.has-update]:before:shadow-[0_0_0_3px_var(--ui-accent-soft)]"
+          className="version-badge relative pl-3.5 font-mono text-[11px] tabular-nums before:absolute before:top-1/2 before:left-[5px] before:-mt-[2.5px] before:size-[5px] before:rounded-full before:bg-border before:content-[''] max-[610px]:hidden [&.has-update]:before:bg-primary [&.has-update]:before:shadow-[0_0_0_3px_var(--ui-accent-soft)]"
           title={
             appVersion
               ? t("status.versionTitleWithVer", { version: versionLabel })
@@ -160,7 +161,7 @@ export const StatusBar = memo(function StatusBar() {
         >
           {versionLabel}
         </Button>
-        <span className="h-3.5 w-px bg-[var(--ui-border)]" aria-hidden="true" />
+        <Separator orientation="vertical" className="h-3.5" />
         <StatusMetrics />
       </div>
       <div className="status-right flex items-center gap-[5px]">
@@ -204,7 +205,7 @@ export const StatusBar = memo(function StatusBar() {
           </Button>
           <div
             id="skin-popover"
-            className="skin-popover absolute right-0 bottom-[calc(100%+8px)] z-[95] max-h-[calc(100vh-84px)] w-[324px] overflow-y-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border2)] bg-[var(--ui-float)] p-2.5 [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)] [box-shadow:var(--ui-inner-highlight),var(--ui-shadow-md)] hidden"
+            className="skin-popover absolute right-0 bottom-[calc(100%+8px)] z-[95] max-h-[calc(100vh-84px)] w-[324px] overflow-y-auto rounded-md border border-border bg-float p-2.5 [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)] [box-shadow:var(--ui-inner-highlight),var(--ui-shadow-md)] max-[610px]:fixed max-[610px]:inset-x-2 max-[610px]:right-2 max-[610px]:bottom-[calc(42px+env(safe-area-inset-bottom,0px))] max-[610px]:max-h-[70dvh] max-[610px]:w-auto hidden"
             role="dialog"
             aria-label={t("status.skinPaletteLabel")}
           >
