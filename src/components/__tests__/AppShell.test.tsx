@@ -214,14 +214,14 @@ describe("App single-root shell", () => {
     expect(document.getElementById("tree-context-menu")).toBeNull();
 
     // 右键文件节点时高亮目标行并显示重命名与删除
-    const fileItem = document.createElement("li");
-    fileItem.dataset.path = "/notes/a.md";
-    fileItem.dataset.kind = "file";
-    const nameSpan = document.createElement("span");
-    nameSpan.className = "tree-name";
-    nameSpan.textContent = "a.md";
-    fileItem.appendChild(nameSpan);
-    document.getElementById("file-tree")!.appendChild(fileItem);
+    const listDirSpy = vi.spyOn(bridge, "listDir").mockResolvedValue({
+      path: "/notes",
+      dirs: [],
+      files: [{ name: "a.md", path: "/notes/a.md" }],
+    });
+    await refreshFileTree();
+    const fileItem = document.querySelector<HTMLElement>('#file-tree li[data-path="/notes/a.md"]')!;
+    expect(fileItem).not.toBeNull();
     prepareTreeContextMenu("/notes", "/notes/a.md", "file");
     expect(fileItem.classList.contains("ctx-target")).toBe(true);
     flushReactUpdate(() => {
@@ -234,6 +234,11 @@ describe("App single-root shell", () => {
     expect(itemMenu!.querySelector('[data-tree-act="delete"]')).not.toBeNull();
 
     // 点击重命名后菜单关闭、清除高亮，原地输入框保持聚焦且回车可提交
+    listDirSpy.mockResolvedValue({
+      path: "/notes",
+      dirs: [],
+      files: [{ name: "b.md", path: "/notes/b.md" }],
+    });
     flushReactUpdate(() => {
       renameBtn.click();
     });
@@ -729,13 +734,60 @@ describe("App single-root shell", () => {
     await refreshFileTree();
     expect(document.querySelectorAll("#file-tree .tree-more-btn")).toHaveLength(0);
 
-    // 空目录非只读工作区展示新建文档按钮
+    // 空目录非只读工作区展示新建文档按钮与 shadcn Empty 组件
     flushReactUpdate(() => {
       setWorkspaceRoot("/empty", "ws-empty");
     });
     listDirSpy.mockResolvedValue({ path: "/empty", dirs: [], files: [] });
     await refreshFileTree();
+    expect(document.querySelector('#file-tree [data-slot="empty"]')).not.toBeNull();
     expect(document.getElementById("btn-empty-new-file")).not.toBeNull();
+  });
+
+  it("renders folders using shadcn Base UI Collapsible and lazily loads nested files", async () => {
+    vi.spyOn(bridge, "listDir").mockImplementation(async (dir) => {
+      if (dir === "/notes") {
+        return {
+          path: "/notes",
+          dirs: [{ name: "docs", path: "/notes/docs" }],
+          files: [],
+        };
+      }
+      return {
+        path: "/notes/docs",
+        dirs: [],
+        files: [{ name: "guide.md", path: "/notes/docs/guide.md" }],
+      };
+    });
+
+    mountApp();
+    flushReactUpdate(() => {
+      setWorkspaceRoot("/notes", "ws-tree");
+    });
+    await refreshFileTree();
+
+    const collapsible = document.querySelector<HTMLElement>('#file-tree [data-slot="collapsible"]');
+    expect(collapsible).not.toBeNull();
+    expect(document.querySelector('#file-tree li[data-path="/notes/docs/guide.md"]')).toBeNull();
+
+    const trigger = document.querySelector<HTMLButtonElement>(
+      '#file-tree [data-slot="collapsible-trigger"]',
+    )!;
+    flushReactUpdate(() => {
+      trigger.click();
+    });
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('#file-tree li[data-path="/notes/docs/guide.md"]'),
+      ).not.toBeNull();
+    });
+
+    flushReactUpdate(() => {
+      trigger.click();
+    });
+    await vi.waitFor(() => {
+      expect(document.querySelector('#file-tree li[data-path="/notes/docs/guide.md"]')).toBeNull();
+    });
   });
 
   it("renders mobile drawer backdrop, close button, dialog role, and closes on backdrop/button/Escape", () => {

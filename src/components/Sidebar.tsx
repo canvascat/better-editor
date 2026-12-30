@@ -44,6 +44,7 @@ import {
 } from "@/ui/fileTree";
 import { MOBILE_DRAWER_MEDIA, isMobileDrawerViewport } from "@/ui/sidebarState";
 import { useAppShellHandlers } from "./appShellHandlers";
+import { FileTree } from "./FileTree";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 const SIDEBAR_TABS = [
@@ -90,11 +91,7 @@ function SidebarTabs() {
   );
 }
 
-// 隔离文件树与大纲列表的指令式 DOM 节点，避免 React 重绘干扰跨容器移动或已渲染的 <li>
-const FileTreePaneContent = memo(function FileTreePaneContent() {
-  return <ul id="file-tree" className="tree-list" />;
-});
-
+// 大纲列表仍由指令式 DOM 跨容器移动，隔离以避免 React 重绘干扰
 const OutlineListMount = memo(function OutlineListMount() {
   const { t } = useI18n();
   return <ul id="outline-list" className="outline-list" aria-label={t("sidebar.outlineLabel")} />;
@@ -171,7 +168,7 @@ function FileTreePane() {
             />
           }
         >
-          <FileTreePaneContent />
+          <FileTree />
         </ContextMenuTrigger>
         <ContextMenuContent
           id="tree-context-menu"

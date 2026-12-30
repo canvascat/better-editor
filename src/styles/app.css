@@ -152,7 +152,6 @@ html.boot-sidebar-hidden #sidebar-resizer {
   overscroll-behavior: contain;
 }
 
-.tree-list,
 .outline-list,
 .search-list {
   list-style: none;
@@ -161,16 +160,7 @@ html.boot-sidebar-hidden #sidebar-resizer {
   flex: 1;
 }
 
-.tree-list li.current {
-  background: var(--ui-sheet);
-  color: var(--ui-heading);
-  font-weight: 600;
-  box-shadow:
-    0 0 0 1px var(--ui-sheet-edge),
-    0 2px 4px var(--ui-hover);
-}
-
-:is(.tree-list, .outline-list, .search-list) li:where(:not(.empty-tip)) {
+:is(.outline-list, .search-list) li:where(:not(.empty-tip)) {
   position: relative;
   display: flex;
   align-items: center;
@@ -189,114 +179,8 @@ html.boot-sidebar-hidden #sidebar-resizer {
     color 120ms ease;
 }
 
-:is(.tree-list, .outline-list, .search-list) li:where(:not(.empty-tip, .current)):hover {
+:is(.outline-list, .search-list) li:where(:not(.empty-tip, .current)):hover {
   background: var(--ui-hover);
-}
-
-.tree-list li.ctx-target:not(.current) {
-  background: var(--ui-hover);
-  color: var(--ui-heading);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent) 42%, var(--ui-border2));
-}
-
-.tree-list li.current.ctx-target {
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--ui-accent) 55%, var(--ui-sheet-edge)),
-    0 2px 4px var(--ui-hover);
-}
-
-.tree-list li .tw {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  color: var(--ui-muted);
-  flex-shrink: 0;
-}
-
-.tree-ico {
-  width: 16px;
-  height: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ui-text2);
-  opacity: 0.85;
-  flex-shrink: 0;
-}
-
-.tree-list li.current .tree-ico {
-  color: var(--ui-accent);
-  opacity: 1;
-}
-
-.tree-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-}
-
-.tree-more-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ui-radius-xs);
-  background: transparent;
-  color: var(--ui-muted);
-  flex-shrink: 0;
-  cursor: pointer;
-  opacity: 0;
-  transition:
-    opacity 120ms ease,
-    background-color 120ms ease,
-    color 120ms ease;
-}
-
-.tree-more-btn:hover,
-.tree-more-btn:focus-visible {
-  background: var(--ui-hover);
-  color: var(--ui-heading);
-  opacity: 1;
-}
-
-.tree-list li:hover .tree-more-btn,
-.tree-list li:focus-within .tree-more-btn,
-.tree-list li.ctx-target .tree-more-btn {
-  opacity: 1;
-}
-
-.tree-list li:has(.tree-inline-input) .tree-more-btn {
-  display: none;
-}
-
-@media (hover: none), (pointer: coarse) {
-  .tree-more-btn {
-    opacity: 0.72;
-  }
-}
-
-/* 文件树原地新建/重命名输入框 */
-.tree-inline-input {
-  width: 100%;
-  flex: 1;
-  min-width: 0;
-  height: 24px;
-  padding: 2px 6px;
-  border: 1px solid var(--ui-accent);
-  border-radius: var(--ui-radius-xs);
-  background: var(--ui-input-bg);
-  color: var(--ui-text);
-  font-family: inherit;
-  font-size: 12.5px;
-  outline: none;
-  box-shadow: var(--focus-ring);
 }
 
 .outline-list li {
@@ -360,10 +244,6 @@ html.boot-sidebar-hidden #sidebar-resizer {
   height: 48px;
   background: color-mix(in srgb, var(--ui-accent) 62%, var(--ui-muted));
   mask: var(--drawing) center / contain no-repeat;
-}
-
-.tree-list {
-  --drawing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath opacity='.12' d='M7 38l6-17h31l-6 17z'/%3E%3Cpath fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round' d='M6 37V13q0-2 2-2h10l4 5h14q2 0 2 2v3M6 37l6-16h32l-6 16zM29 8h9m-4.5-4v8'/%3E%3C/svg%3E");
 }
 
 .outline-list {
@@ -3218,9 +3098,6 @@ body.focus-mode.is-typing #statusbar:focus-within {
 }
 
 @media screen and (max-width: 610px) {
-  .tree-more-btn {
-    opacity: 0.72;
-  }
   #sidebar-resizer,
   #split-resizer,
   #stat-read,

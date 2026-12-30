@@ -20,6 +20,15 @@ export interface WorkspaceRootMeta {
   subtitle?: string | null;
 }
 
+export interface TreeInlineEditState {
+  mode: "create" | "rename";
+  kind: "file" | "dir";
+  /** create 时为目标父目录路径；rename 时为目标条目路径 */
+  targetPath: string;
+  initialValue: string;
+  seq: number;
+}
+
 export interface WorkspaceState {
   workspaceDir: string | null;
   workspaceName: string | null;
@@ -35,6 +44,11 @@ export interface WorkspaceState {
   dirCache: Map<string, WorkspaceDirEntries>;
   selectedTreePath: string | null;
   selectedTreeKind: "file" | "dir" | null;
+  treeFailedDirs: Set<string>;
+  treeInlineEdit: TreeInlineEditState | null;
+  treeActiveFilePath: string | null;
+  treeContextTargetPath: string | null;
+  treeDepsVersion: number;
 }
 
 function createInitialWorkspaceState(): WorkspaceState {
@@ -53,6 +67,11 @@ function createInitialWorkspaceState(): WorkspaceState {
     dirCache: new Map<string, WorkspaceDirEntries>(),
     selectedTreePath: null,
     selectedTreeKind: null,
+    treeFailedDirs: new Set<string>(),
+    treeInlineEdit: null,
+    treeActiveFilePath: null,
+    treeContextTargetPath: null,
+    treeDepsVersion: 0,
   };
 }
 
@@ -80,6 +99,9 @@ export function setWorkspaceRoot(
       dirCache: new Map<string, WorkspaceDirEntries>(),
       selectedTreePath: null,
       selectedTreeKind: null,
+      treeFailedDirs: new Set<string>(),
+      treeInlineEdit: null,
+      treeContextTargetPath: null,
     };
   });
   return nextVersion;
@@ -193,4 +215,28 @@ export function clearDirCache(): void {
   workspaceStore.setState((state) =>
     state.dirCache.size ? { dirCache: new Map<string, WorkspaceDirEntries>() } : {},
   );
+}
+
+export function setTreeFailedDirs(treeFailedDirs: Set<string>): void {
+  workspaceStore.setState({ treeFailedDirs });
+}
+
+export function setTreeInlineEdit(treeInlineEdit: TreeInlineEditState | null): void {
+  workspaceStore.setState({ treeInlineEdit });
+}
+
+export function setTreeActiveFilePath(treeActiveFilePath: string | null): void {
+  workspaceStore.setState((state) =>
+    state.treeActiveFilePath === treeActiveFilePath ? {} : { treeActiveFilePath },
+  );
+}
+
+export function setTreeContextTargetPath(treeContextTargetPath: string | null): void {
+  workspaceStore.setState((state) =>
+    state.treeContextTargetPath === treeContextTargetPath ? {} : { treeContextTargetPath },
+  );
+}
+
+export function bumpTreeDepsVersion(): void {
+  workspaceStore.setState((state) => ({ treeDepsVersion: state.treeDepsVersion + 1 }));
 }
