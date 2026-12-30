@@ -70,6 +70,9 @@ export const enUS = {
   "sidebar.searchClear": "Clear search",
   "sidebar.resizerLabel": "Drag to resize sidebar (double-click to reset)",
   "sidebar.resizerTitle": "Drag to resize sidebar · Double-click to reset",
+  "sidebar.drawerLabel": "Sidebar navigation",
+  "sidebar.closeDrawer": "Close sidebar",
+  "sidebar.itemMoreActions": "More actions for {name}",
 
   // Workspace switcher
   "workspace.noFolder": "No folder open",

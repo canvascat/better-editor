@@ -8,6 +8,12 @@ export const DEFAULT_SIDEBAR_WIDTH = 248;
 export const OUTLINE_DOCK_WIDTH = 208;
 /** 右侧大纲展示时正文舞台最小宽度；两者之和 968 与 public/boot.js 保持一致 */
 export const OUTLINE_MIN_STAGE_WIDTH = 760;
+/** 移动端侧栏抽屉断点媒体查询，与 CSS max-[610px] 及 public/boot.js 保持一致 */
+export const MOBILE_DRAWER_MEDIA = "(max-width: 610px)";
+
+export function isMobileDrawerViewport(): boolean {
+  return typeof window !== "undefined" && window.matchMedia?.(MOBILE_DRAWER_MEDIA).matches === true;
+}
 
 export function normalizeSidebarPane(raw: unknown): SidebarPane {
   return raw === "outline" || raw === "search" ? raw : "files";

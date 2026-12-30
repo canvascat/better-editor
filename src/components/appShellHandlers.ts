@@ -16,6 +16,7 @@ export interface AppShellHandlers {
   onOpenRecentWorkspace: (id: string) => void;
   onRemoveRecentWorkspace: (id: string) => void;
   onRefreshRecentWorkspaces: () => void;
+  onCloseMobileSidebar: () => void;
 }
 
 const noop = () => {};
@@ -35,6 +36,7 @@ function createDefaultHandlers(): AppShellHandlers {
     onOpenRecentWorkspace: noop,
     onRemoveRecentWorkspace: noop,
     onRefreshRecentWorkspaces: noop,
+    onCloseMobileSidebar: noop,
   };
 }
 

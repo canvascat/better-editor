@@ -7,8 +7,10 @@ import {
   setActiveTabId,
   setCloudWorkspaceOpen,
   setRecentWorkspaces,
+  setSidebarOpen,
   setWorkspaceRoot,
   tabsStore,
+  viewStore,
   workspaceStore,
 } from "@/store";
 import {
@@ -16,6 +18,7 @@ import {
   type FileTreeDeps,
   initFileTree,
   prepareTreeContextMenu,
+  refreshFileTree,
 } from "@/ui/fileTree";
 import { flushReactUpdate } from "@/ui/reactMount";
 import { validateCustomCss } from "@/ui/skinEngine";
@@ -26,6 +29,7 @@ import { ensureAppDialogsMounted, unmountAppDialogs } from "../mountAppDialogs";
 beforeEach(() => {
   tabsStore.reset();
   dialogStore.reset();
+  viewStore.reset();
   workspaceStore.reset();
   document.body.replaceChildren();
   sessionStorage.clear();
@@ -38,6 +42,7 @@ afterEach(() => {
   unmountApp();
   document.body.replaceChildren();
   sessionStorage.clear();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -640,5 +645,176 @@ describe("App single-root shell", () => {
   it("does not render FS unsupported banner when FS API is supported", () => {
     mountApp();
     expect(document.getElementById("fs-unsupported-banner")).toBeNull();
+  });
+
+  it("renders file tree more-action DropdownMenu button, supports rename, hides on read-only, and shows empty create button", async () => {
+    const renameSpy = vi.spyOn(bridge, "renameItem").mockResolvedValue("/notes/renamed.md");
+    const listDirSpy = vi.spyOn(bridge, "listDir").mockResolvedValue({
+      path: "/notes",
+      dirs: [{ name: "docs", path: "/notes/docs" }],
+      files: [{ name: "a.md", path: "/notes/a.md" }],
+    });
+
+    mountApp();
+    initFileTree({
+      getActiveTab: () => null,
+      getTabs: () => [],
+      getActiveTabId: () => "",
+      openFileByPath: vi.fn(async () => true),
+      pickFolder: vi.fn(async () => {}),
+      createTab: vi.fn(),
+      activateTabFresh: vi.fn(),
+      renderTabBar: vi.fn(),
+      refreshExternalBanner: vi.fn(),
+      onSessionChange: vi.fn(),
+      onFileRenamed: vi.fn(),
+      clearTabDraft: vi.fn(),
+      showToast: vi.fn(),
+      pauseFileChanges: vi.fn(async () => () => {}),
+      toggleSidebar: vi.fn(),
+      switchSidebarPane: vi.fn(),
+      showConfirmDialog: vi.fn(async () => "cancel" as const),
+      retainWatch: vi.fn(),
+      releaseWatch: async () => {},
+      revealSearchHit: vi.fn(),
+    });
+
+    flushReactUpdate(() => {
+      setWorkspaceRoot("/notes", "ws-notes");
+    });
+    await refreshFileTree();
+
+    const moreBtns = document.querySelectorAll<HTMLButtonElement>("#file-tree .tree-more-btn");
+    expect(moreBtns).toHaveLength(2);
+    const fileMoreBtn = document.querySelector<HTMLButtonElement>(
+      '#file-tree li[data-path="/notes/a.md"] .tree-more-btn',
+    )!;
+    expect(fileMoreBtn).not.toBeNull();
+
+    flushReactUpdate(() => {
+      fileMoreBtn.click();
+    });
+    const actionMenu = document.getElementById("tree-action-menu");
+    expect(actionMenu).not.toBeNull();
+    expect(actionMenu!.querySelector('[role="group"]')).not.toBeNull();
+    expect(actionMenu!.querySelector('[data-tree-act="new-file"]')).not.toBeNull();
+    expect(actionMenu!.querySelector('[data-tree-act="delete"]')).not.toBeNull();
+
+    const renameBtn = actionMenu!.querySelector<HTMLElement>('[data-tree-act="rename"]')!;
+    flushReactUpdate(() => {
+      renameBtn.click();
+    });
+    const fileItem = document.querySelector<HTMLElement>('#file-tree li[data-path="/notes/a.md"]')!;
+    await vi.waitFor(() => {
+      expect(document.getElementById("tree-action-menu")).toBeNull();
+      expect(fileItem.querySelector<HTMLInputElement>(".tree-inline-input")).not.toBeNull();
+    });
+    const renameInput = fileItem.querySelector<HTMLInputElement>(".tree-inline-input")!;
+    renameInput.value = "renamed.md";
+    renameInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await vi.waitFor(() => {
+      expect(renameSpy).toHaveBeenCalledWith("/notes/a.md", "renamed.md");
+    });
+
+    // 只读工作区隐藏行尾更多按钮
+    flushReactUpdate(() => {
+      setWorkspaceRoot("/ro-notes", { id: "ro", kind: "github", name: "ro", readOnly: true });
+    });
+    listDirSpy.mockResolvedValue({
+      path: "/ro-notes",
+      dirs: [],
+      files: [{ name: "read.md", path: "/ro-notes/read.md" }],
+    });
+    await refreshFileTree();
+    expect(document.querySelectorAll("#file-tree .tree-more-btn")).toHaveLength(0);
+
+    // 空目录非只读工作区展示新建文档按钮
+    flushReactUpdate(() => {
+      setWorkspaceRoot("/empty", "ws-empty");
+    });
+    listDirSpy.mockResolvedValue({ path: "/empty", dirs: [], files: [] });
+    await refreshFileTree();
+    expect(document.getElementById("btn-empty-new-file")).not.toBeNull();
+  });
+
+  it("renders mobile drawer backdrop, close button, dialog role, and closes on backdrop/button/Escape", () => {
+    const mql = Object.assign(new EventTarget(), {
+      matches: true,
+      media: "(max-width: 610px)",
+    });
+    vi.stubGlobal("matchMedia", () => mql);
+    const onCloseMobileSidebar = vi.fn();
+
+    mountApp();
+    flushReactUpdate(() => {
+      setAppShellHandlers({ onCloseMobileSidebar });
+      setSidebarOpen(true);
+    });
+
+    const sidebar = document.getElementById("sidebar")!;
+    expect(sidebar.getAttribute("role")).toBe("dialog");
+    expect(sidebar.getAttribute("aria-modal")).toBe("true");
+    const backdrop = document.getElementById("sidebar-backdrop")!;
+    const closeBtn = document.getElementById("btn-sidebar-close")!;
+    expect(backdrop).not.toBeNull();
+    expect(closeBtn).not.toBeNull();
+
+    backdrop.click();
+    closeBtn.click();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(onCloseMobileSidebar).toHaveBeenCalledTimes(3);
+
+    flushReactUpdate(() => {
+      setSidebarOpen(false);
+    });
+    expect(document.getElementById("sidebar-backdrop")).toBeNull();
+    expect(sidebar.getAttribute("role")).toBeNull();
+  });
+
+  it("auto-closes sidebar when clicking a file row on mobile viewport", async () => {
+    const mql = Object.assign(new EventTarget(), {
+      matches: true,
+      media: "(max-width: 610px)",
+    });
+    vi.stubGlobal("matchMedia", () => mql);
+    vi.spyOn(bridge, "listDir").mockResolvedValue({
+      path: "/notes",
+      dirs: [],
+      files: [{ name: "a.md", path: "/notes/a.md" }],
+    });
+    const toggleSidebar = vi.fn();
+
+    mountApp();
+    initFileTree({
+      getActiveTab: () => null,
+      getTabs: () => [],
+      getActiveTabId: () => "",
+      openFileByPath: vi.fn(async () => true),
+      pickFolder: vi.fn(async () => {}),
+      createTab: vi.fn(),
+      activateTabFresh: vi.fn(),
+      renderTabBar: vi.fn(),
+      refreshExternalBanner: vi.fn(),
+      onSessionChange: vi.fn(),
+      onFileRenamed: vi.fn(),
+      clearTabDraft: vi.fn(),
+      showToast: vi.fn(),
+      pauseFileChanges: vi.fn(async () => () => {}),
+      toggleSidebar,
+      switchSidebarPane: vi.fn(),
+      showConfirmDialog: vi.fn(async () => "cancel" as const),
+      retainWatch: vi.fn(),
+      releaseWatch: async () => {},
+      revealSearchHit: vi.fn(),
+    });
+
+    flushReactUpdate(() => {
+      setWorkspaceRoot("/notes", "ws-mobile");
+    });
+    await refreshFileTree();
+
+    const fileRow = document.querySelector<HTMLElement>('#file-tree li[data-path="/notes/a.md"]')!;
+    fileRow.click();
+    expect(toggleSidebar).toHaveBeenCalledWith(false, false);
   });
 });

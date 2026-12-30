@@ -27,6 +27,7 @@ import {
   DEFAULT_SIDEBAR_WIDTH,
   OUTLINE_DOCK_WIDTH,
   OUTLINE_MIN_STAGE_WIDTH,
+  isMobileDrawerViewport,
   normalizeOutlineDock,
   resolveOutlineDock,
   type OutlineDock,
@@ -279,7 +280,7 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     const ul = document.getElementById("outline-list");
     if (!workspace || !sidebar || !dock || !ul) return;
     captureOutlineScroll();
-    const drawer = window.matchMedia?.("(max-width: 610px)").matches === true;
+    const drawer = isMobileDrawerViewport();
     const workspaceWidth = workspace.getBoundingClientRect().width;
     const leftWidth =
       sidebar.classList.contains("hidden") || drawer ? 0 : sidebar.getBoundingClientRect().width;
@@ -355,7 +356,7 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     if (getViewState().immersiveMode) return "已选择右侧大纲。退出沉浸后，空间够用时会显示。";
     if (outlineRightVisible) return null;
     if (deps.usesSplit()) return "已选择右侧大纲。关闭分屏后，空间够用时会显示。";
-    const drawer = window.matchMedia?.("(max-width: 610px)").matches === true;
+    const drawer = isMobileDrawerViewport();
     const workspaceWidth = $("workspace").getBoundingClientRect().width;
     const sidebar = $("sidebar");
     if (
@@ -607,6 +608,7 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
         }
         if (!target) return;
         jumpToHeadingPos(target.pos, deps.usesSource() ? "md" : "pm");
+        if (isMobileDrawerViewport()) toggleSidebar(false, false);
       });
       ul.appendChild(li);
     });

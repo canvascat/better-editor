@@ -11,6 +11,14 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+} from "@/components/ui/dropdown-menu";
+import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
@@ -34,6 +42,8 @@ import {
   prepareTreeContextMenu,
   type TreeContextMenuActionTarget,
 } from "@/ui/fileTree";
+import { MOBILE_DRAWER_MEDIA, isMobileDrawerViewport } from "@/ui/sidebarState";
+import { useAppShellHandlers } from "./appShellHandlers";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 const SIDEBAR_TABS = [
@@ -90,6 +100,23 @@ const OutlineListMount = memo(function OutlineListMount() {
   return <ul id="outline-list" className="outline-list" aria-label={t("sidebar.outlineLabel")} />;
 });
 
+function useIsMobileDrawer(): boolean {
+  const [isMobile, setIsMobile] = useState(isMobileDrawerViewport);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia(MOBILE_DRAWER_MEDIA);
+    setIsMobile(Boolean(mql?.matches));
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(Boolean(e.matches));
+    mql?.addEventListener?.("change", onChange);
+    return () => {
+      mql?.removeEventListener?.("change", onChange);
+    };
+  }, []);
+
+  return isMobile;
+}
+
 function FileTreePane() {
   const { t } = useI18n();
   const workspaceDir = useWorkspaceStore((s) => s.workspaceDir);
@@ -106,81 +133,140 @@ function FileTreePane() {
     pendingActionRef.current = { act, target: { targetDir, itemPath, itemKind } };
   };
 
+  const handleFinalFocus = () => {
+    const pending = pendingActionRef.current;
+    if (!pending) return true;
+    pendingActionRef.current = null;
+    void executeTreeContextMenuAction(pending.act, pending.target);
+    return false;
+  };
+
+  const closeIfModeMatches = (mode: "context" | "dropdown") => {
+    if (dialogStore.getState().treeMenu.mode !== mode) return;
+    resetTreeContextMenuState();
+    clearTreeContextTarget();
+    notifyTreeInteractionEnd();
+  };
+
   return (
-    <ContextMenu
-      open={treeMenu.open}
-      disabled={!workspaceDir || workspaceReadOnly}
-      onOpenChange={(open) => {
-        if (open) setTreeContextMenuState({ open: true });
-        else {
-          resetTreeContextMenuState();
-          clearTreeContextTarget();
-          notifyTreeInteractionEnd();
-        }
-      }}
-    >
-      <ContextMenuTrigger
-        render={
-          <section
-            id="pane-files"
-            className="spane flex min-h-0 flex-1 flex-col overflow-y-auto"
-            onContextMenu={(e) => {
-              if (!workspaceDir || workspaceReadOnly) return;
-              if ((e.target as HTMLElement | null)?.closest("#file-tree li[data-path]")) return;
-              prepareTreeContextMenu(workspaceDir, null, null);
-            }}
-          />
-        }
-      >
-        <FileTreePaneContent />
-      </ContextMenuTrigger>
-      <ContextMenuContent
-        id="tree-context-menu"
-        aria-label={t("sidebar.treeMenuLabel")}
-        finalFocus={() => {
-          const pending = pendingActionRef.current;
-          if (!pending) return true;
-          pendingActionRef.current = null;
-          void executeTreeContextMenuAction(pending.act, pending.target);
-          return false;
+    <>
+      <ContextMenu
+        open={treeMenu.open && treeMenu.mode === "context"}
+        disabled={!workspaceDir || workspaceReadOnly}
+        onOpenChange={(open) => {
+          if (open) setTreeContextMenuState({ open: true, mode: "context", anchorEl: null });
+          else closeIfModeMatches("context");
         }}
       >
-        <ContextMenuGroup>
-          <ContextMenuItem data-tree-act="new-file" onClick={() => queueMenuAction("new-file")}>
-            <FilePlus2 aria-hidden="true" />
-            <span>{t("sidebar.newFile")}</span>
-          </ContextMenuItem>
-          <ContextMenuItem data-tree-act="new-dir" onClick={() => queueMenuAction("new-dir")}>
-            <FolderPlus aria-hidden="true" />
-            <span>{t("sidebar.newDir")}</span>
-          </ContextMenuItem>
-        </ContextMenuGroup>
-        {hasItem && (
-          <>
-            <ContextMenuSeparator />
-            <ContextMenuGroup>
-              <ContextMenuItem data-tree-act="rename" onClick={() => queueMenuAction("rename")}>
-                <Pencil aria-hidden="true" />
-                <span>{t("sidebar.rename")}</span>
-                <ContextMenuShortcut>F2</ContextMenuShortcut>
-              </ContextMenuItem>
-            </ContextMenuGroup>
-            <ContextMenuSeparator />
-            <ContextMenuGroup>
-              <ContextMenuItem
-                variant="destructive"
-                data-tree-act="delete"
-                onClick={() => queueMenuAction("delete")}
-              >
-                <Trash2 aria-hidden="true" />
-                <span>{t("sidebar.delete")}</span>
-                <ContextMenuShortcut>Del</ContextMenuShortcut>
-              </ContextMenuItem>
-            </ContextMenuGroup>
-          </>
-        )}
-      </ContextMenuContent>
-    </ContextMenu>
+        <ContextMenuTrigger
+          render={
+            <section
+              id="pane-files"
+              className="spane flex min-h-0 flex-1 flex-col overflow-y-auto"
+              onContextMenu={(e) => {
+                if (!workspaceDir || workspaceReadOnly) return;
+                if ((e.target as HTMLElement | null)?.closest("#file-tree li[data-path]")) return;
+                prepareTreeContextMenu(workspaceDir, null, null);
+              }}
+            />
+          }
+        >
+          <FileTreePaneContent />
+        </ContextMenuTrigger>
+        <ContextMenuContent
+          id="tree-context-menu"
+          aria-label={t("sidebar.treeMenuLabel")}
+          finalFocus={handleFinalFocus}
+        >
+          <ContextMenuGroup>
+            <ContextMenuItem data-tree-act="new-file" onClick={() => queueMenuAction("new-file")}>
+              <FilePlus2 aria-hidden="true" />
+              <span>{t("sidebar.newFile")}</span>
+            </ContextMenuItem>
+            <ContextMenuItem data-tree-act="new-dir" onClick={() => queueMenuAction("new-dir")}>
+              <FolderPlus aria-hidden="true" />
+              <span>{t("sidebar.newDir")}</span>
+            </ContextMenuItem>
+          </ContextMenuGroup>
+          {hasItem && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuGroup>
+                <ContextMenuItem data-tree-act="rename" onClick={() => queueMenuAction("rename")}>
+                  <Pencil aria-hidden="true" />
+                  <span>{t("sidebar.rename")}</span>
+                  <ContextMenuShortcut>F2</ContextMenuShortcut>
+                </ContextMenuItem>
+              </ContextMenuGroup>
+              <ContextMenuSeparator />
+              <ContextMenuGroup>
+                <ContextMenuItem
+                  variant="destructive"
+                  data-tree-act="delete"
+                  onClick={() => queueMenuAction("delete")}
+                >
+                  <Trash2 aria-hidden="true" />
+                  <span>{t("sidebar.delete")}</span>
+                  <ContextMenuShortcut>Del</ContextMenuShortcut>
+                </ContextMenuItem>
+              </ContextMenuGroup>
+            </>
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
+
+      <DropdownMenu
+        open={treeMenu.open && treeMenu.mode === "dropdown"}
+        onOpenChange={(open) => {
+          if (!open) closeIfModeMatches("dropdown");
+        }}
+      >
+        <DropdownMenuContent
+          id="tree-action-menu"
+          anchor={treeMenu.anchorEl}
+          side="bottom"
+          align="end"
+          sideOffset={4}
+          aria-label={t("sidebar.treeMenuLabel")}
+          finalFocus={handleFinalFocus}
+        >
+          <DropdownMenuGroup>
+            <DropdownMenuItem data-tree-act="new-file" onClick={() => queueMenuAction("new-file")}>
+              <FilePlus2 aria-hidden="true" />
+              <span>{t("sidebar.newFile")}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem data-tree-act="new-dir" onClick={() => queueMenuAction("new-dir")}>
+              <FolderPlus aria-hidden="true" />
+              <span>{t("sidebar.newDir")}</span>
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          {hasItem && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem data-tree-act="rename" onClick={() => queueMenuAction("rename")}>
+                  <Pencil aria-hidden="true" />
+                  <span>{t("sidebar.rename")}</span>
+                  <DropdownMenuShortcut>F2</DropdownMenuShortcut>
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem
+                  variant="destructive"
+                  data-tree-act="delete"
+                  onClick={() => queueMenuAction("delete")}
+                >
+                  <Trash2 aria-hidden="true" />
+                  <span>{t("sidebar.delete")}</span>
+                  <DropdownMenuShortcut>Del</DropdownMenuShortcut>
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }
 
@@ -256,14 +342,62 @@ const WorkspaceSearchBox = memo(function WorkspaceSearchBox() {
 
 export const Sidebar = memo(function Sidebar() {
   const { t } = useI18n();
+  const isMobile = useIsMobileDrawer();
+  const sidebarOpen = useViewStore((s) => s.sidebarOpen);
+  const { onCloseMobileSidebar } = useAppShellHandlers();
+  const drawerOpen = isMobile && sidebarOpen;
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      if (dialogStore.getState().treeMenu.open) return;
+      if (
+        document.querySelector(
+          '[role="dialog"][data-open], [role="menu"][data-open], [data-slot="popover-content"][data-open]',
+        )
+      ) {
+        return;
+      }
+      e.preventDefault();
+      onCloseMobileSidebar();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen, onCloseMobileSidebar]);
+
   return (
     <>
+      {drawerOpen && (
+        <div
+          id="sidebar-backdrop"
+          data-slot="sidebar-backdrop"
+          aria-hidden="true"
+          className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[1px] transition-opacity duration-150"
+          onClick={onCloseMobileSidebar}
+        />
+      )}
       <aside
         id="sidebar"
-        className="flex w-[clamp(180px,var(--sidebar-width,var(--boot-sidebar-width,248px)),45vw)] shrink-0 flex-col pr-[2px] pl-[7px] select-none"
+        role={drawerOpen ? "dialog" : undefined}
+        aria-modal={drawerOpen ? true : undefined}
+        aria-label={drawerOpen ? t("sidebar.drawerLabel") : undefined}
+        className="flex w-[clamp(180px,var(--sidebar-width,var(--boot-sidebar-width,248px)),45vw)] shrink-0 flex-col pr-[2px] pl-[7px] select-none max-[610px]:fixed max-[610px]:inset-y-0 max-[610px]:left-0 max-[610px]:z-50 max-[610px]:w-[min(300px,85vw)] max-[610px]:border-r max-[610px]:border-border max-[610px]:bg-desk max-[610px]:pt-[env(safe-area-inset-top,0px)] max-[610px]:pb-[env(safe-area-inset-bottom,0px)] max-[610px]:shadow-xl"
       >
-        <div className="workspace-head mt-1 mr-2 mb-1.5 ml-2 flex items-center">
+        <div className="workspace-head mt-1 mr-2 mb-1.5 ml-2 flex items-center gap-1">
           <WorkspaceSwitcher />
+          {isMobile && (
+            <Button
+              id="btn-sidebar-close"
+              variant="ghost"
+              size="icon-sm"
+              className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+              aria-label={t("sidebar.closeDrawer")}
+              onClick={onCloseMobileSidebar}
+            >
+              <X className="size-4" aria-hidden="true" />
+            </Button>
+          )}
         </div>
 
         <SidebarTabs />

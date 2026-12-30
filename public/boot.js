@@ -6,7 +6,9 @@
     if (!storage) return;
     var root = document.documentElement;
     var app = root.dataset.app;
-    var sidebarHidden = storage.getItem(app + ":boot-sidebar") === "0";
+    var viewport = window.innerWidth || 0;
+    var sidebarHidden =
+      storage.getItem(app + ":boot-sidebar") === "0" || (viewport > 0 && viewport <= 610);
     if (sidebarHidden) root.classList.add("boot-sidebar-hidden");
     // 缓存宽度只接受已保存的 180–520 整数，非法或缺失时按默认 248
     var width = 248;
@@ -19,7 +21,6 @@
     if (!sidebarHidden) root.style.setProperty("--boot-sidebar-width", width + "px");
     // 与 src/ui/sidebarState.ts 的 OUTLINE_DOCK_WIDTH + OUTLINE_MIN_STAGE_WIDTH 保持一致（208 + 760 = 968）
     if (storage.getItem(app + ":boot-outline-dock") === "right") {
-      var viewport = window.innerWidth || 0;
       var left = sidebarHidden ? 0 : Math.min(width, 0.45 * viewport);
       if (viewport > 610 && viewport - left >= 968) root.classList.add("boot-outline-right");
     }

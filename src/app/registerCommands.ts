@@ -195,6 +195,7 @@ export interface AppShellExtraHandlers {
   onExternalDiff: () => void;
   onExternalIgnore: () => void;
   onCloudWorkspaceConnected: (meta: ActiveWorkspaceMeta) => void;
+  onCloseMobileSidebar: () => void;
 }
 
 export function buildAppShellCommandHandlers(

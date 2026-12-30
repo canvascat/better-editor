@@ -102,6 +102,8 @@ export interface CmdPaletteState {
 
 export interface TreeContextMenuState {
   open: boolean;
+  mode: "context" | "dropdown";
+  anchorEl: HTMLElement | null;
   targetDir: string;
   itemPath: string | null;
   itemKind: "file" | "dir" | null;
@@ -226,6 +228,8 @@ function createInitialDialogState(): DialogState {
     },
     treeMenu: {
       open: false,
+      mode: "context",
+      anchorEl: null,
       targetDir: "",
       itemPath: null,
       itemKind: null,
@@ -444,7 +448,14 @@ export function setTreeContextMenuState(patch: Partial<TreeContextMenuState>): v
 
 export function resetTreeContextMenuState(): void {
   dialogStore.setState({
-    treeMenu: { open: false, targetDir: "", itemPath: null, itemKind: null },
+    treeMenu: {
+      open: false,
+      mode: "context",
+      anchorEl: null,
+      targetDir: "",
+      itemPath: null,
+      itemKind: null,
+    },
   });
 }
 
