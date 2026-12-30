@@ -33,7 +33,7 @@ import {
 import { APP_NAME } from "@/appInfo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Kbd } from "@/components/ui/kbd";
 import { useI18n, type MessageKey } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -140,7 +140,7 @@ function HelpDialogBody({
       aria-labelledby="help-title"
       aria-describedby={undefined}
       initialFocus={filterRef}
-      className="flex h-[min(85vh,700px)] w-[min(880px,94vw)] max-w-[880px] flex-row gap-0 overflow-hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-sheet)] p-0 shadow-[var(--ui-shadow-lg)] max-sm:flex-col"
+      className="flex h-[min(85vh,700px)] w-[min(880px,94vw)] max-w-[880px] flex-row gap-0 overflow-hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-sheet)] p-0 shadow-[var(--ui-shadow-lg)] max-sm:h-[min(92dvh,760px)] max-sm:w-[calc(100vw-16px)] max-sm:flex-col"
     >
       <DialogTitle id="help-title" className="sr-only">
         {t("help.title")}
@@ -148,12 +148,11 @@ function HelpDialogBody({
 
       {/* 左侧导航栏（与设置中心统一） */}
       <aside className="flex w-[216px] shrink-0 flex-col border-r border-[color-mix(in_srgb,var(--ui-border)_80%,transparent)] bg-[color-mix(in_srgb,var(--ui-panel)_62%,var(--ui-card))] p-3 select-none max-sm:w-full max-sm:border-r-0 max-sm:border-b">
-        <div className="relative mb-3">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--ui-muted)]"
-            aria-hidden="true"
-          />
-          <Input
+        <InputGroup className="mb-3 h-8 rounded-lg bg-card shadow-none">
+          <InputGroupAddon align="inline-start">
+            <Search aria-hidden="true" />
+          </InputGroupAddon>
+          <InputGroupInput
             ref={filterRef}
             id="help-filter"
             type="search"
@@ -171,9 +170,9 @@ function HelpDialogBody({
             }}
             placeholder={t("help.searchPlaceholder")}
             aria-label={t("help.searchAria")}
-            className="h-8 rounded-lg border-[color-mix(in_srgb,var(--ui-border)_82%,transparent)] bg-[var(--ui-card)] pr-2.5 pl-8 text-[12.5px] shadow-none placeholder:text-[var(--ui-muted)]"
+            className="px-1 text-[12.5px] [&::-webkit-search-cancel-button]:hidden"
           />
-        </div>
+        </InputGroup>
 
         <nav
           role="tablist"

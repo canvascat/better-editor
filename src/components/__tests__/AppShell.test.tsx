@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { bridge } from "@/services/bridge";
+import { setHelpDialogOpen, setSettingsDialogState } from "@/store/dialogStore";
 import {
   appendTabRecord,
   dialogStore,
@@ -816,5 +817,39 @@ describe("App single-root shell", () => {
     const fileRow = document.querySelector<HTMLElement>('#file-tree li[data-path="/notes/a.md"]')!;
     fileRow.click();
     expect(toggleSidebar).toHaveBeenCalledWith(false, false);
+  });
+
+  it("enables viewport-fit=cover, responsive shell controls, and InputGroup search fields", () => {
+    const html = readFileSync("index.html", "utf8");
+    expect(html).toContain('viewport-fit=cover"');
+
+    mountApp();
+    const findbar = document.getElementById("findbar")!;
+    expect(findbar.classList.contains("max-sm:flex-wrap")).toBe(true);
+    const findInput = document.getElementById("find-input")!;
+    expect(findInput.closest('[data-slot="input-group"]')).not.toBeNull();
+    expect(document.getElementById("find-count")).not.toBeNull();
+    expect(document.getElementById("replace-input")).not.toBeNull();
+    expect(document.getElementById("find-close")).not.toBeNull();
+
+    for (const id of ["btn-split", "btn-immersive", "btn-help", "btn-version"]) {
+      expect(document.getElementById(id)!.classList.contains("max-[610px]:hidden"), id).toBe(true);
+    }
+    expect(document.querySelector('#statusbar [role="separator"]')).not.toBeNull();
+
+    flushReactUpdate(() => {
+      setSettingsDialogState({ open: true });
+    });
+    expect(
+      document.getElementById("set-search")?.closest('[data-slot="input-group"]'),
+    ).not.toBeNull();
+
+    flushReactUpdate(() => {
+      setSettingsDialogState({ open: false });
+      setHelpDialogOpen(true);
+    });
+    expect(
+      document.getElementById("help-filter")?.closest('[data-slot="input-group"]'),
+    ).not.toBeNull();
   });
 });

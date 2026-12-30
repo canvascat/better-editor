@@ -27,7 +27,7 @@ function SidebarToggleButton() {
       id="btn-sidebar"
       variant="ghost"
       size="icon-sm"
-      className={cn(TOOLBAR_ACTIVE_CLASS, sidebarOpen && "active")}
+      className={cn(TOOLBAR_ACTIVE_CLASS, "max-[610px]:size-8", sidebarOpen && "active")}
       title={t("topbar.toggleSidebarTitle")}
       aria-label={t("topbar.toggleSidebar")}
     >
@@ -47,7 +47,7 @@ function ModeToggleButtons() {
         id="btn-split"
         variant="ghost"
         size="icon-sm"
-        className={cn(TOOLBAR_ACTIVE_CLASS, displaySplit && "active")}
+        className={cn(TOOLBAR_ACTIVE_CLASS, "max-[610px]:hidden", displaySplit && "active")}
         title={t("topbar.splitTitle")}
         aria-label={t("topbar.split")}
         aria-pressed={displaySplit}
@@ -58,7 +58,7 @@ function ModeToggleButtons() {
         id="btn-immersive"
         variant="ghost"
         size="icon-sm"
-        className={TOOLBAR_ACTIVE_CLASS}
+        className={cn(TOOLBAR_ACTIVE_CLASS, "max-[610px]:hidden")}
         title={immersiveMode ? t("topbar.immersiveExitTitle") : t("topbar.immersiveEnterTitle")}
         aria-keyshortcuts="F11"
         aria-label={immersiveMode ? t("topbar.immersiveExit") : t("topbar.immersive")}
@@ -70,7 +70,7 @@ function ModeToggleButtons() {
         id="btn-source"
         variant="ghost"
         size="icon-sm"
-        className={cn(TOOLBAR_ACTIVE_CLASS, displaySource && "active")}
+        className={cn(TOOLBAR_ACTIVE_CLASS, "max-[610px]:size-8", displaySource && "active")}
         title={t("topbar.sourceTitle")}
         aria-label={t("topbar.source")}
         aria-pressed={displaySource}
@@ -90,7 +90,7 @@ export function TopBar() {
   return (
     <header
       id="topbar"
-      className="relative flex h-10 shrink-0 items-center justify-between gap-2 px-2.5 select-none [background:var(--ui-topbar-bg)] [transition:opacity_320ms_ease]"
+      className="relative flex h-10 shrink-0 items-center justify-between gap-2 px-2.5 select-none [background:var(--ui-topbar-bg)] [transition:opacity_320ms_ease] max-[610px]:h-auto max-[610px]:min-h-11 max-[610px]:pt-[env(safe-area-inset-top,0px)]"
     >
       <div className="topbar-left flex min-w-0 flex-1 items-center gap-1">
         <SidebarToggleButton />
@@ -122,7 +122,7 @@ export function TopBar() {
           id="btn-new-tab"
           variant="ghost"
           size="icon-sm"
-          className={cn(TOOLBAR_ACTIVE_CLASS, "shrink-0")}
+          className={cn(TOOLBAR_ACTIVE_CLASS, "shrink-0 max-[610px]:size-8")}
           title={t("topbar.newTabTitle")}
           aria-label={t("topbar.newTab")}
         >
@@ -135,7 +135,7 @@ export function TopBar() {
           id="btn-cmd"
           variant="ghost"
           size="icon-sm"
-          className={TOOLBAR_ACTIVE_CLASS}
+          className={cn(TOOLBAR_ACTIVE_CLASS, "max-[610px]:size-8")}
           aria-label={t("topbar.cmdPalette")}
           title={mac ? t("topbar.cmdPaletteTitleMac") : t("topbar.cmdPaletteTitle")}
         >
@@ -146,7 +146,7 @@ export function TopBar() {
           id="btn-publish"
           variant="ghost"
           size="icon-sm"
-          className={TOOLBAR_ACTIVE_CLASS}
+          className={cn(TOOLBAR_ACTIVE_CLASS, "max-[610px]:size-8")}
           aria-label={t("topbar.publish")}
           title={t("topbar.publishTitle")}
         >

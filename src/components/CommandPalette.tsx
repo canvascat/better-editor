@@ -88,7 +88,7 @@ function CommandPaletteBody({
       id="cmd-dialog"
       hideClose
       aria-label={t("cmd.title")}
-      className="top-[22%] max-w-xl translate-y-0 gap-0 overflow-hidden p-0"
+      className="top-[22%] max-w-xl translate-y-0 gap-0 overflow-hidden p-0 max-sm:top-3 max-sm:w-[calc(100vw-16px)]"
       initialFocus={inputRef}
     >
       <DialogTitle className="sr-only">{t("cmd.title")}</DialogTitle>

@@ -3249,13 +3249,6 @@ body.focus-mode.is-typing #statusbar:focus-within {
   #statusbar button:not(.version-badge, .theme-toggle-btn, #btn-settings, #btn-help) {
     padding-inline: 4px;
   }
-  .width-popover,
-  .skin-popover {
-    position: fixed;
-    right: 6px;
-    bottom: 36px;
-    max-width: calc(100% - 12px);
-  }
   #panes {
     flex-direction: column;
   }
