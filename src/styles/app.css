@@ -3973,7 +3973,7 @@ input[type="checkbox"]:focus-visible {
   .mdx-editor,
   .mdx-inline-popover,
   #toast,
-  [data-sonner-toaster],
+  [data-slot="toaster"],
   #outline-dock {
     display: none !important;
   }
