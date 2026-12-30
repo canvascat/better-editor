@@ -27,9 +27,13 @@ export function HistoryDialog() {
   return (
     <Dialog
       open
-      onOpenChange={(open) => {
+      disablePointerDismissal={busy}
+      onOpenChange={(open, eventDetails) => {
         if (!open) {
-          if (busy) return;
+          if (busy) {
+            eventDetails.cancel();
+            return;
+          }
           handleHistoryDialogClosed();
         }
       }}
@@ -38,16 +42,7 @@ export function HistoryDialog() {
         id="history-dialog"
         hideClose
         className="flex max-h-[85vh] max-w-4xl flex-col gap-3 overflow-hidden"
-        onEscapeKeyDown={(e) => {
-          if (busy) e.preventDefault();
-        }}
-        onPointerDownOutside={(e) => {
-          if (busy) e.preventDefault();
-        }}
-        onOpenAutoFocus={(e) => {
-          // 防止 Radix 异步抢焦点回关闭按钮，保留用户的键盘方向键导航焦点
-          e.preventDefault();
-        }}
+        initialFocus={false}
       >
         <DialogHeader className="flex-row items-center justify-between space-y-0">
           <DialogTitle id="hist-title">{t("history.title")}</DialogTitle>

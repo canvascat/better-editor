@@ -1752,8 +1752,20 @@ export function SettingsDialog() {
   return (
     <Dialog
       open={settingsDialog.open}
-      onOpenChange={(open) => {
+      onOpenChange={(open, eventDetails) => {
         if (!open) {
+          if (eventDetails.reason === "escape-key") {
+            if (recordingId) {
+              eventDetails.cancel();
+              setRecordingId(null);
+              return;
+            }
+            if (searchQuery) {
+              eventDetails.cancel();
+              setSearchQuery("");
+              return;
+            }
+          }
           setRecordingId(null);
           closeSettingsDialog();
         }
@@ -1764,17 +1776,6 @@ export function SettingsDialog() {
         hideClose
         aria-labelledby="settings-title"
         aria-describedby={undefined}
-        onEscapeKeyDown={(e) => {
-          if (recordingId) {
-            e.preventDefault();
-            setRecordingId(null);
-            return;
-          }
-          if (searchQuery) {
-            e.preventDefault();
-            setSearchQuery("");
-          }
-        }}
         className="flex h-[min(85vh,700px)] w-[min(880px,94vw)] max-w-[880px] flex-row gap-0 overflow-hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-sheet)] p-0 shadow-[var(--ui-shadow-lg)] max-sm:flex-col"
       >
         <SettingsDialogBody

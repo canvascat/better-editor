@@ -484,9 +484,7 @@ export function hasOpenModalDialog(ignoreDialogId?: string): boolean {
   ) {
     return true;
   }
-  const openDomDialogs = document.querySelectorAll(
-    'dialog[open], [role="dialog"][data-state="open"]',
-  );
+  const openDomDialogs = document.querySelectorAll('dialog[open], [role="dialog"][data-open]');
   for (const el of openDomDialogs) {
     if (ignoreDialogId && el.id === ignoreDialogId) continue;
     return true;

@@ -139,16 +139,7 @@ function HelpDialogBody({
       hideClose
       aria-labelledby="help-title"
       aria-describedby={undefined}
-      onOpenAutoFocus={(e) => {
-        e.preventDefault();
-        filterRef.current?.focus();
-      }}
-      onEscapeKeyDown={(e) => {
-        if (filter) {
-          e.preventDefault();
-          setFilter("");
-        }
-      }}
+      initialFocus={filterRef}
       className="flex h-[min(85vh,700px)] w-[min(880px,94vw)] max-w-[880px] flex-row gap-0 overflow-hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-sheet)] p-0 shadow-[var(--ui-shadow-lg)] max-sm:flex-col"
     >
       <DialogTitle id="help-title" className="sr-only">
@@ -370,7 +361,12 @@ export function HelpDialog() {
   return (
     <Dialog
       open
-      onOpenChange={(next) => {
+      onOpenChange={(next, eventDetails) => {
+        if (!next && eventDetails.reason === "escape-key" && filter) {
+          eventDetails.cancel();
+          setFilter("");
+          return;
+        }
         if (!next) setFilter("");
         setHelpDialogOpen(next);
       }}

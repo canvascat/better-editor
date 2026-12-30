@@ -89,10 +89,7 @@ function CommandPaletteBody({
       hideClose
       aria-label={t("cmd.title")}
       className="top-[22%] max-w-xl translate-y-0 gap-0 overflow-hidden p-0"
-      onOpenAutoFocus={(e) => {
-        e.preventDefault();
-        inputRef.current?.focus();
-      }}
+      initialFocus={inputRef}
     >
       <DialogTitle className="sr-only">{t("cmd.title")}</DialogTitle>
       <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
