@@ -73,9 +73,12 @@ export async function extractDroppedEntries(
 
 export async function initNativeFileDrop(deps: DropDeps): Promise<() => void> {
   const overlay = document.createElement("div");
-  overlay.className = "native-drop-overlay";
+  overlay.className =
+    "native-drop-overlay pointer-events-none fixed inset-3 z-[190] rounded-lg border border-dashed border-primary bg-[var(--ui-accent-soft)] [&:not([hidden])]:grid [&:not([hidden])]:place-items-center";
   overlay.hidden = true;
   const label = document.createElement("span");
+  label.className =
+    "rounded-md border border-[var(--ui-sheet-edge)] bg-sheet px-6 py-3.5 text-[15px] text-foreground [box-shadow:var(--ui-sheet-shadow)]";
   label.textContent = "松开以打开文件夹，或导入 Markdown 文档到当前工作区";
   overlay.append(label);
   document.body.append(overlay);

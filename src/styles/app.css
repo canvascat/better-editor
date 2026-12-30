@@ -2,12 +2,6 @@
    Blue Editor v2.0 核心布局、质感材质与所见即所得排版样式
    ========================================================================== */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
 html,
 body {
   margin: 0;
@@ -99,55 +93,10 @@ body {
   height: 100%;
 }
 
-/* ---------- 动态 DOM 按钮（fileTree 恢复卡片 / historyDialog 展开差异） ---------- */
-
 /* ---------- 主工作区与左侧栏 ---------- */
 #workspace {
   --outline-dock-width: 208px;
   --outline-reserve: 0px;
-}
-
-/* 右侧大纲栏：与舞台平级，固定 208px（含左分隔线与左右内边距），背景用桌面底色 */
-#outline-dock {
-  position: relative;
-  z-index: 6;
-  flex: 0 0 var(--outline-dock-width);
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-  min-block-size: 0;
-  padding-inline: 6px;
-  background: var(--ui-desk);
-  border-left: 1px solid var(--ui-border);
-}
-
-/* 侧栏拖拽手柄：负边距叠在边框上，不额外占用布局宽度 */
-.sidebar-resizer {
-  position: relative;
-  z-index: 6;
-  flex: 0 0 6px;
-  width: 6px;
-  margin: 0 -3px;
-  cursor: col-resize;
-  background: transparent;
-}
-
-.sidebar-resizer::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 2px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--ui-accent);
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.sidebar-resizer:hover::after,
-.sidebar-resizer.dragging::after {
-  opacity: 0.75;
 }
 
 #sidebar.hidden + #sidebar-resizer {
@@ -190,75 +139,6 @@ html.boot-sidebar-hidden #sidebar-resizer {
 #outline-dock:focus-visible {
   outline: none;
   box-shadow: none;
-}
-
-.outline-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  min-height: 32px;
-  padding-inline: 10px 4px;
-  margin-top: 2px;
-}
-
-#outline-dock .outline-head {
-  justify-content: space-between;
-  padding-inline: 2px;
-}
-
-.outline-head h2 {
-  margin: 0;
-  min-width: 0;
-  font-family: var(--font-ui, var(--font-body));
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--ui-heading);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.outline-head button {
-  flex: none;
-  min-height: 26px;
-  padding: 2px 7px;
-  border: 0;
-  border-radius: var(--ui-radius-sm);
-  background: transparent;
-  color: var(--ui-text2);
-  font-family: var(--font-ui, var(--font-body));
-  font-size: 12px;
-  line-height: 1.4;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease;
-}
-
-.outline-head button:hover {
-  background: var(--ui-hover);
-  color: var(--ui-text);
-}
-
-.outline-head button:active {
-  background: var(--ui-hover);
-  color: var(--ui-accent);
-}
-
-.outline-head button:focus-visible {
-  box-shadow: var(--focus-ring);
-}
-
-@media (forced-colors: active) {
-  .outline-head button:focus-visible {
-    outline: 2px solid CanvasText;
-    outline-offset: 2px;
-    box-shadow: none;
-  }
 }
 
 #pane-outline .outline-list,
@@ -1346,112 +1226,6 @@ body.is-resizing-col {
   right: 6px;
   width: 26px;
   height: 26px;
-}
-
-/* ---------- Mermaid 独立大图预览弹窗 ---------- */
-.diagram-viewer-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 10px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--ui-border);
-  background: color-mix(in srgb, var(--ui-panel) 45%, var(--ui-card));
-}
-.diagram-viewer-title {
-  margin: 0 auto 0 0;
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--ui-heading, var(--ui-text));
-  white-space: nowrap;
-}
-.diagram-viewer-tools {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-  margin-left: auto;
-}
-.diagram-viewer-zoom {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  height: 32px;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-card);
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-}
-.diagram-viewer-zoom button.is-fit {
-  color: var(--ui-accent);
-}
-.diagram-viewer-zoom-val {
-  min-width: 44px;
-  padding: 0 2px;
-  text-align: center;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ui-muted);
-}
-.diagram-viewer-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.diagram-viewer-status {
-  padding: 7px 16px;
-  border-bottom: 1px solid var(--ui-border);
-  background: color-mix(in srgb, var(--ui-accent) 7%, var(--ui-card));
-  color: var(--ui-text2);
-  font-size: 12.5px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-.diagram-viewer-status:empty {
-  display: none;
-}
-.diagram-viewer-status.is-error {
-  color: var(--ui-danger, #b42318);
-  background: color-mix(in srgb, var(--ui-danger, #b42318) 8%, var(--ui-card));
-}
-.diagram-viewer-stage {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  padding: 24px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  background: var(--ui-bg);
-  cursor: grab;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none;
-}
-.diagram-viewer-stage.is-dragging {
-  cursor: grabbing;
-}
-.diagram-viewer-stage:focus-visible {
-  outline: 2px solid var(--ui-accent);
-  outline-offset: -2px;
-}
-.diagram-viewer-stage > svg {
-  display: block;
-  flex: none;
-  margin: auto;
-  max-width: none;
-  max-height: none;
-}
-@media (max-width: 820px) {
-  .diagram-viewer-head {
-    padding: 8px 10px;
-  }
-  .diagram-viewer-stage {
-    padding: 14px;
-  }
 }
 
 /* Callout 提示框：完全由 themes.css 的 --callout-* 驱动，适应所有内置与自定义皮肤 */
@@ -3356,8 +3130,6 @@ body.focus-mode.is-typing #statusbar:focus-within {
 
 /* 只在打开时过渡，关闭后立即释放焦点和菜单占位。旧内核直接显示。 */
 @media (prefers-reduced-motion: no-preference) {
-  dialog[open],
-  dialog[open]::backdrop,
   :is(.floating-menu, .floating-bar, .math-popover, .skin-popover, .width-popover):not(.hidden) {
     transition-property: opacity, scale, display, overlay;
     transition-duration: 170ms;
@@ -3366,13 +3138,9 @@ body.focus-mode.is-typing #statusbar:focus-within {
   }
 
   @starting-style {
-    dialog[open],
     :is(.floating-menu, .floating-bar, .math-popover, .skin-popover, .width-popover):not(.hidden) {
       opacity: 0;
       scale: 0.975;
-    }
-    dialog[open]::backdrop {
-      opacity: 0;
     }
   }
 
@@ -3384,23 +3152,7 @@ body.focus-mode.is-typing #statusbar:focus-within {
   }
 }
 
-button:focus-visible,
-input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--ui-accent);
-  outline-offset: 1px;
-}
-
-/* ---------- 一稿多发工作台（布局已迁入 Tailwind，此处保留正文成稿排版与差异行样式） ---------- */
-.pub-preview-stage {
-  scrollbar-width: none;
-}
-/* 隐藏原生滚动条：scrollbar-width: none 对 Firefox 生效，WebKit/Chromium 再隐藏 ::-webkit-scrollbar，
-   预览区统一由 overlay 指示条显示滚动位置，左右留白保持对称 */
-@supports selector(::-webkit-scrollbar) {
-  .pub-preview-stage::-webkit-scrollbar {
-    display: none;
-  }
-}
+/* ---------- 一稿多发工作台（布局已迁入 Tailwind，此处保留正文成稿排版样式） ---------- */
 
 /* overlay 指示条：挂在滚动容器的父元素上，滚动、鼠标移入或拖动时淡入，静止 800ms 后淡出 */
 .overlay-thumb-host {
@@ -3432,27 +3184,6 @@ input[type="checkbox"]:focus-visible {
   )
   .overlay-thumb {
   background: color-mix(in srgb, var(--ui-text2) 72%, transparent);
-}
-
-.pub-preview {
-  box-sizing: border-box;
-  min-width: 0;
-  overflow-x: hidden;
-  width: 100%;
-  max-width: 100%;
-  min-height: 100%;
-  border: 1px solid rgba(15, 23, 42, 0.07);
-  border-radius: 10px;
-  background: #fff;
-  color: #1f2937;
-  padding: 26px 30px;
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.06),
-    0 8px 24px -10px rgba(15, 23, 42, 0.14);
-  transition:
-    max-width 200ms ease,
-    border-radius 200ms ease,
-    padding 200ms ease;
 }
 
 .pub-preview :where(h1, h2, h3, h4, h5, h6) {
@@ -3499,76 +3230,6 @@ input[type="checkbox"]:focus-visible {
   vertical-align: middle;
   max-width: 100%;
   height: auto;
-}
-
-.pub-preview.is-mobile {
-  max-width: 375px;
-  min-height: auto;
-  margin-bottom: 8px;
-  border-radius: 26px;
-  padding: 14px 16px 24px;
-  box-shadow:
-    0 0 0 5px #242834,
-    0 0 0 6px #697080,
-    0 14px 32px #10162840;
-}
-
-.pub-preview.is-mobile::before {
-  content: "";
-  display: block;
-  width: 56px;
-  height: 5px;
-  border-radius: 5px;
-  background: #242834;
-  margin: 0 auto 20px;
-}
-
-.dl {
-  width: max-content;
-  min-width: 100%;
-  white-space: pre;
-  padding: 1px 14px;
-}
-
-.dl.add {
-  background: var(--diff-add-bg);
-  color: var(--diff-add);
-}
-
-.dl.del {
-  background: var(--diff-del-bg);
-  color: var(--diff-del);
-  text-decoration: line-through;
-}
-
-.dl.same {
-  color: var(--ui-text2);
-}
-
-/* 轻提示 Toast（随皮肤独立深浅对比度 + 磨砂投影） */
-.native-drop-overlay {
-  position: fixed;
-  inset: 12px;
-  z-index: 190;
-  pointer-events: none;
-  border: 1px dashed var(--ui-accent);
-  border-radius: var(--ui-radius-lg);
-  background: var(--ui-accent-soft);
-}
-
-.native-drop-overlay:not([hidden]) {
-  display: grid;
-  place-items: center;
-}
-
-.native-drop-overlay span {
-  padding: 14px 24px;
-  border-radius: var(--ui-radius-md);
-  border: 1px solid var(--ui-sheet-edge);
-  background: var(--ui-sheet);
-  color: var(--ui-text);
-  box-shadow: var(--ui-sheet-shadow);
-  font-size: 15px;
 }
 
 /* 工作台与沉浸共用相同的上下边界和排版容器。侧栏保留原位，不改写用户的侧栏偏好。 */
@@ -3897,13 +3558,6 @@ input[type="checkbox"]:focus-visible {
   }
 }
 
-/* PWA 侧栏空态打开文件夹按钮 */
-.ws-open-btn {
-  width: 100%;
-  justify-content: center;
-  margin-top: 4px;
-}
-
 /* 桌面端 PWA 无标题栏一体化顶栏（Window Controls Overlay） */
 @media (display-mode: window-controls-overlay) {
   #topbar {
@@ -4060,50 +3714,5 @@ input[type="checkbox"]:focus-visible {
   h3,
   h4 {
     break-after: avoid;
-  }
-}
-
-/* ---------- 轻量文档加载提示条：不遮挡顶栏/底栏，颜色全部取自当前皮肤变量 ---------- */
-#doc-loading-bar.doc-loading {
-  position: fixed;
-  top: 52px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 150;
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  max-width: calc(100vw - 32px);
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-card);
-  color: var(--ui-text2);
-  box-shadow: var(--ui-shadow-sm);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-.doc-loading-spinner {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1.6px solid color-mix(in srgb, var(--ui-accent) 22%, transparent);
-  border-top-color: var(--ui-accent);
-  animation: doc-loading-spin 0.8s linear infinite;
-}
-@keyframes doc-loading-spin {
-  to {
-    transform: rotate(1turn);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .doc-loading-spinner {
-    animation: none;
   }
 }

@@ -1,8 +1,9 @@
-import { PanelLeftOpen } from "lucide-react";
+import { Loader2, PanelLeftOpen } from "lucide-react";
 import { memo } from "react";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/toast";
 import { useI18n } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { useViewStore } from "@/store/useStore";
 import { AppDialogs } from "./AppDialogs";
 import { EditorStage } from "./EditorStage";
@@ -16,12 +17,18 @@ const DocLoadingBar = memo(function DocLoadingBar() {
   return (
     <div
       id="doc-loading-bar"
-      className={cn("doc-loading", !loading && "hidden")}
+      className={cn(
+        "doc-loading pointer-events-none fixed top-[52px] left-1/2 z-[150] inline-flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-xs leading-normal font-medium whitespace-nowrap text-[var(--ui-text2)] shadow-xs [backdrop-filter:var(--glass-blur)] [-webkit-backdrop-filter:var(--glass-blur)]",
+        !loading && "hidden",
+      )}
       hidden={!loading}
       role="status"
       aria-live="polite"
     >
-      <span className="doc-loading-spinner" aria-hidden="true" />
+      <Loader2
+        className="doc-loading-spinner size-3 shrink-0 animate-spin text-primary motion-reduce:animate-none"
+        aria-hidden="true"
+      />
       <span id="doc-loading-label">{t("app.loadingLongDoc")}</span>
     </div>
   );
@@ -33,22 +40,29 @@ const OutlineDock = memo(function OutlineDock() {
   return (
     <aside
       id="outline-dock"
-      className="hidden"
+      className="relative z-[6] flex min-h-0 min-w-0 flex-[0_0_var(--outline-dock-width)] flex-col border-l border-border bg-desk px-1.5 outline-none focus-visible:shadow-none focus-visible:outline-none hidden"
       tabIndex={-1}
       aria-labelledby="outline-dock-title"
       inert
     >
-      <div className="outline-head">
-        <h2 id="outline-dock-title">{t("app.outlineTitle")}</h2>
+      <div className="outline-head mt-0.5 flex min-h-8 flex-none items-center justify-between gap-1.5 px-0.5">
+        <h2
+          id="outline-dock-title"
+          className="m-0 min-w-0 truncate text-[13.5px] leading-[1.4] font-semibold text-[var(--ui-heading)]"
+        >
+          {t("app.outlineTitle")}
+        </h2>
         <span data-outline-count className="mr-auto text-xs text-muted-foreground" />
-        <button
-          type="button"
+        <Button
           id="btn-outline-left"
+          variant="ghost"
+          size="icon-sm"
+          className="size-7 shrink-0 text-[var(--ui-text2)] hover:text-foreground"
           title={t("app.outlineDockLeft")}
           aria-label={t("app.outlineDockLeft")}
         >
           <PanelLeftOpen className="size-4" aria-hidden="true" />
-        </button>
+        </Button>
       </div>
     </aside>
   );

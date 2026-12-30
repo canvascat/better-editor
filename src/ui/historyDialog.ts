@@ -118,7 +118,12 @@ export function renderDiffHtml(container: HTMLElement, oldText: string, newText:
     for (let count = 0; count < 1200 && remaining; count++, remaining--) {
       const { op, lines } = chunks[chunk];
       const row = document.createElement("div");
-      row.className = `dl ${op === 1 ? "add" : op === -1 ? "del" : "same"}`;
+      row.className =
+        op === 1
+          ? "dl add w-max min-w-full whitespace-pre px-3.5 py-px bg-[var(--diff-add-bg)] text-[var(--diff-add)]"
+          : op === -1
+            ? "dl del w-max min-w-full whitespace-pre px-3.5 py-px bg-[var(--diff-del-bg)] text-[var(--diff-del)] line-through"
+            : "dl same w-max min-w-full whitespace-pre px-3.5 py-px text-[var(--ui-text2)]";
       row.textContent = `${op === 1 ? "+ " : op === -1 ? "- " : "  "}${lines[index++] || "␣"}`;
       fragment.append(row);
       if (index === lines.length) {
