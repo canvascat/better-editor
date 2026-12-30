@@ -23,7 +23,7 @@ function pending<T>() {
   return { promise, resolve, reject };
 }
 
-function selectRadixOption(trigger: HTMLElement, optionText: string) {
+function selectOption(trigger: HTMLElement, optionText: string) {
   if (!HTMLElement.prototype.hasPointerCapture) {
     HTMLElement.prototype.hasPointerCapture = () => false;
   }
@@ -34,8 +34,7 @@ function selectRadixOption(trigger: HTMLElement, optionText: string) {
     HTMLElement.prototype.scrollIntoView = () => {};
   }
   flushReactUpdate(() => {
-    trigger.focus();
-    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    trigger.click();
   });
   const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
     (el) => el.textContent?.trim() === optionText,
@@ -227,7 +226,7 @@ describe("M6 至 M10 设置与皮肤", () => {
       ["light", "paper", "笺纸 · Cinnabar", "dusk"],
     ] as const) {
       const sel = $<HTMLButtonElement>(`set-${tone}-skin`);
-      selectRadixOption(sel, label);
+      selectOption(sel, label);
       expect(tone === "light" ? skin.getLightSkin() : skin.getDarkSkin()).toBe(id);
       expect(getPrefs().skin).toBe(before);
       skin.setThemeMode(tone);
