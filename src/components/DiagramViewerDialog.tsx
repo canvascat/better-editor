@@ -329,17 +329,19 @@ function DiagramViewerBody({ viewer }: { viewer: DiagramViewerState }) {
               {t("diagram.exportPng")}
             </Button>
           </div>
-          <DialogClose asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="diagram-viewer-close size-8 rounded-md"
-              aria-label={t("common.close")}
-              title={t("common.close")}
-            >
-              <X className="size-4" aria-hidden="true" />
-            </Button>
+          <DialogClose
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="diagram-viewer-close size-8 rounded-md"
+                aria-label={t("common.close")}
+                title={t("common.close")}
+              />
+            }
+          >
+            <X className="size-4" aria-hidden="true" />
           </DialogClose>
         </div>
       </div>

@@ -43,10 +43,7 @@ function InputDialogBody({ options }: { options: InputDialogOptions }) {
       hideClose
       overlayClassName="z-[60]"
       className="z-[60] max-w-[440px]"
-      onOpenAutoFocus={(e) => {
-        e.preventDefault();
-        inputRef.current?.focus();
-      }}
+      initialFocus={inputRef}
     >
       <DialogHeader>
         <DialogTitle id="input-title">{options.title}</DialogTitle>

@@ -207,10 +207,7 @@ function CloudWorkspaceDialogBody() {
       hideClose
       aria-labelledby="cloud-ws-title"
       aria-describedby="cloud-ws-desc"
-      onOpenAutoFocus={(e) => {
-        e.preventDefault();
-        repoRef.current?.focus();
-      }}
+      initialFocus={repoRef}
       className="flex h-[min(84vh,560px)] w-[min(740px,94vw)] max-w-[740px] flex-row gap-0 overflow-hidden rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-sheet)] p-0 shadow-[var(--ui-shadow-lg)] max-sm:h-[min(88vh,640px)] max-sm:flex-col"
     >
       <DialogTitle id="cloud-ws-title" className="sr-only">

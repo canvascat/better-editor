@@ -55,10 +55,7 @@ export function WorkspaceRestoreDialog() {
         hideClose
         overlayClassName="z-[60]"
         className="z-[60] max-w-[440px]"
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          resumeBtnRef.current?.focus();
-        }}
+        initialFocus={resumeBtnRef}
       >
         <DialogHeader>
           <DialogTitle id="ws-restore-title" className="flex items-center gap-2">

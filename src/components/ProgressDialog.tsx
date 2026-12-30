@@ -9,15 +9,18 @@ export function ProgressDialog() {
   const pct = Math.max(0, Math.min(100, Math.round(progress.percent)));
 
   return (
-    <Dialog open>
+    <Dialog
+      open
+      disablePointerDismissal
+      onOpenChange={(open, eventDetails) => {
+        if (!open) eventDetails.cancel();
+      }}
+    >
       <DialogContent
         id="progress-dialog"
         hideClose
         overlayClassName="z-[55]"
         className="z-[55] max-w-[360px] gap-3"
-        onEscapeKeyDown={(e) => e.preventDefault()}
-        onPointerDownOutside={(e) => e.preventDefault()}
-        onInteractOutside={(e) => e.preventDefault()}
       >
         <DialogHeader>
           <DialogTitle id="prog-title">{progress.title}</DialogTitle>

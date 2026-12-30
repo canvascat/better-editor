@@ -119,15 +119,17 @@ export function ChangelogDialog() {
               <ExternalLink className="size-3.5" aria-hidden="true" />
               <span>{t("changelog.githubReleases")}</span>
             </Button>
-            <DialogClose asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-8 rounded-lg text-[var(--ui-muted)] hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)]"
-                aria-label={t("changelog.close")}
-              >
-                <X className="size-4" aria-hidden="true" />
-              </Button>
+            <DialogClose
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 rounded-lg text-[var(--ui-muted)] hover:bg-[var(--ui-hover)] hover:text-[var(--ui-text)]"
+                  aria-label={t("changelog.close")}
+                />
+              }
+            >
+              <X className="size-4" aria-hidden="true" />
             </DialogClose>
           </div>
         </header>

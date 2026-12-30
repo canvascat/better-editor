@@ -51,7 +51,7 @@ export function hitIndexForLine(markdown: string, term: string, line: number): n
 }
 
 export function deferToDialog(e: KeyboardEvent): boolean {
-  if (!document.querySelector('dialog[open], [role="dialog"][data-state="open"]')) return false;
+  if (!document.querySelector('dialog[open], [role="dialog"][data-open]')) return false;
   if (
     !e.isComposing &&
     e.keyCode !== 229 &&
@@ -59,7 +59,7 @@ export function deferToDialog(e: KeyboardEvent): boolean {
     e.altKey &&
     e.shiftKey &&
     (e.code === "Digit0" || e.key === "0") &&
-    document.querySelector('#settings-dialog[open], #settings-dialog[data-state="open"]')
+    document.querySelector("#settings-dialog[open], #settings-dialog[data-open]")
   )
     return false;
   if (
