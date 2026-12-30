@@ -31,13 +31,12 @@
 
 ## Left alone
 
-- `src/components/ui/sonner.tsx` (third-party `sonner`, not Radix).
 - `src/components/ui/badge.tsx`, `card.tsx`, `input.tsx`, `kbd.tsx`, `label.tsx`, `progress.tsx`, `slider.tsx`, `textarea.tsx`, `toggle-group.tsx` (none depend on Radix).
-- `components.json` `"style": "new-york"` — **flagged, not modified** (see below).
 
-## Flagged for follow-up
+## Follow-up completed
 
-- **Legacy shadcn style in `components.json`**: `"style": "new-york"` has no `base-new-york` counterpart and still reads as a Radix style to the shadcn CLI, so future `shadcn add` commands will emit Radix variants unless switched to a `base-*` preset (e.g. `base-nova`, `base-vega`) or added manually. Left untouched intentionally to avoid restyling existing components.
+- **Toast**: replaced `sonner` (`src/components/ui/sonner.tsx`) with native `@base-ui/react/toast` (`src/components/ui/toast.tsx`), removed `sonner` dependency and dropped `|sonner` from `vite.config.ts` `ui` chunk matcher. Post-removal `ui` chunk dropped to `264.03 kB` (`gzip: 89.97 kB`) and PWA precache dropped to `4823.06 KiB` (below the original Radix baseline of `4828.23 KiB`), with `110/110` test files (`1570/1570` tests) and both default/`VITE_BASE=/better-editor/` builds passing.
+- **`components.json`**: switched `"style"` from legacy `"new-york"` to `"base-nova"` (verified via `pnpm dlx shadcn@latest info --json` -> `"base": "base"`, `"style": "base-nova"`, preset `b2fA`).
 
 ## Build & test results vs baseline
 

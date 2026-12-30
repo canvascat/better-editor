@@ -92,7 +92,7 @@ import { createImmersivePeek, type PeekTarget } from "./ui/immersivePeek";
 import { clearJumpFlash } from "./ui/jumpFlash";
 import { errorText, isLargeDocument } from "./ui/largeFile";
 import { initLaunchQueue } from "./ui/launchQueue";
-import { showAppToast } from "./components/ui/sonner";
+import { showAppToast } from "./components/ui/toast";
 import { initNativeFileDrop } from "./ui/nativeFileDrop";
 import { initPublishDialog, invalidatePublish, openPublishDialog } from "./ui/publishDialog";
 import { createSessionSaver, normalizeSession, restoreSetting } from "./ui/session";

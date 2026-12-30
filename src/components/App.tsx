@@ -1,7 +1,7 @@
 import { PanelLeftOpen } from "lucide-react";
 import { memo } from "react";
 import { cn } from "@/lib/utils";
-import { Toaster } from "@/components/ui/sonner";
+import { Toaster } from "@/components/ui/toast";
 import { useI18n } from "@/i18n";
 import { useViewStore } from "@/store/useStore";
 import { AppDialogs } from "./AppDialogs";

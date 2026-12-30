@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { repository } from "../../../package.json";
-import { showAppToast, Toaster } from "../../components/ui/sonner";
+import { showAppToast, Toaster } from "../../components/ui/toast";
 import { bridge } from "../../services/bridge";
 import { settingsStore } from "../../store";
 import {
@@ -24,7 +24,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-it("使用 shadcn/ui Sonner 更新单条提示并避免重复堆叠", async () => {
+it("使用 Base UI Toast 更新单条提示并避免重复堆叠", async () => {
   const host = document.createElement("div");
   host.id = "toast";
   document.body.append(host);
@@ -32,11 +32,11 @@ it("使用 shadcn/ui Sonner 更新单条提示并避免重复堆叠", async () =
   try {
     showAppToast("第一条");
     await vi.waitFor(() => expect(host.textContent).toBe("第一条"));
-    expect(host.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
+    expect(host.querySelectorAll('[data-slot="toast"]')).toHaveLength(1);
 
     showAppToast("第二条");
     await vi.waitFor(() => expect(host.textContent).toBe("第二条"));
-    expect(host.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
+    expect(host.querySelectorAll('[data-slot="toast"]')).toHaveLength(1);
   } finally {
     unmount();
   }
@@ -52,18 +52,14 @@ it("Toaster 主题随当前皮肤明暗色调自动同步", async () => {
   try {
     showAppToast("亮色提示");
     await vi.waitFor(() =>
-      expect(host.querySelector("[data-sonner-toaster]")?.getAttribute("data-sonner-theme")).toBe(
-        "light",
-      ),
+      expect(host.querySelector('[data-slot="toaster"]')?.getAttribute("data-theme")).toBe("light"),
     );
 
     flushReactUpdate(() => {
       settingsStore.setState((s) => ({ settings: { ...s.settings, skin: "midnight" } }));
     });
     await vi.waitFor(() =>
-      expect(host.querySelector("[data-sonner-toaster]")?.getAttribute("data-sonner-theme")).toBe(
-        "dark",
-      ),
+      expect(host.querySelector('[data-slot="toaster"]')?.getAttribute("data-theme")).toBe("dark"),
     );
   } finally {
     unmount();
