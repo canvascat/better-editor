@@ -94,16 +94,18 @@ function FontPicker({ id, role, value }: { id: string; role: FontRole; value: st
         else setQuery("");
       }}
     >
-      <PopoverTrigger asChild>
-        <Button
-          id={id}
-          type="button"
-          variant="outline"
-          className="h-8 max-w-[220px] justify-between gap-2 px-2.5 text-xs font-normal"
-          style={value ? { fontFamily: `"${value.replace(/"/g, '\\"')}"` } : undefined}
-        >
-          <span className="truncate">{value || t("settings.fonts.followTheme")}</span>
-        </Button>
+      <PopoverTrigger
+        render={
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            className="h-8 max-w-[220px] justify-between gap-2 px-2.5 text-xs font-normal"
+            style={value ? { fontFamily: `"${value.replace(/"/g, '\\"')}"` } : undefined}
+          />
+        }
+      >
+        <span className="truncate">{value || t("settings.fonts.followTheme")}</span>
       </PopoverTrigger>
       <PopoverContent align="end" className="z-[60] w-[260px] p-2">
         <Input
