@@ -42,7 +42,8 @@ body {
 .code-lang-search:focus-visible,
 .mdx-inline-popover-input:focus-visible,
 [role="menu"]:focus-visible,
-#cmd-input:focus-visible {
+#cmd-input:focus-visible,
+[data-slot="input-group-control"]:focus-visible {
   box-shadow: none;
 }
 

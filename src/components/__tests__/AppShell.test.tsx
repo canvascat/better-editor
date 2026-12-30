@@ -822,6 +822,8 @@ describe("App single-root shell", () => {
   it("enables viewport-fit=cover, responsive shell controls, and InputGroup search fields", () => {
     const html = readFileSync("index.html", "utf8");
     expect(html).toContain('viewport-fit=cover"');
+    const css = readFileSync("src/styles/app.css", "utf8");
+    expect(css).toContain('[data-slot="input-group-control"]:focus-visible');
 
     mountApp();
     const findbar = document.getElementById("findbar")!;
