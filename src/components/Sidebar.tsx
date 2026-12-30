@@ -45,6 +45,8 @@ import {
 import { MOBILE_DRAWER_MEDIA, isMobileDrawerViewport } from "@/ui/sidebarState";
 import { useAppShellHandlers } from "./appShellHandlers";
 import { FileTree } from "./FileTree";
+import { OutlineList } from "./OutlineList";
+import { WorkspaceSearchMeta, WorkspaceSearchResults } from "./WorkspaceSearchResults";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 const SIDEBAR_TABS = [
@@ -91,10 +93,42 @@ function SidebarTabs() {
   );
 }
 
-// 大纲列表仍由指令式 DOM 跨容器移动，隔离以避免 React 重绘干扰
-const OutlineListMount = memo(function OutlineListMount() {
+const OutlinePane = memo(function OutlinePane() {
   const { t } = useI18n();
-  return <ul id="outline-list" className="outline-list" aria-label={t("sidebar.outlineLabel")} />;
+  const outlineFitsRight = useViewStore((s) => s.outlineFitsRight);
+  const outlineCountText = useViewStore((s) => s.outlineCountText);
+
+  return (
+    <section
+      id="pane-outline"
+      role="tabpanel"
+      aria-labelledby="tab-outline"
+      className="spane flex min-h-0 flex-1 flex-col overflow-y-auto hidden"
+    >
+      <div className="outline-head mt-0.5 flex min-h-8 flex-none items-center justify-end gap-1.5 pr-1 pl-2.5">
+        <span data-outline-count className="mr-auto text-xs text-muted-foreground">
+          {outlineCountText}
+        </span>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                id="btn-outline-right"
+                variant="ghost"
+                size="icon-sm"
+                className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+                aria-label={t("sidebar.outlineDockRight")}
+              />
+            }
+          >
+            <PanelRightOpen className="size-4" aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>{t("sidebar.outlineDockRight")}</TooltipContent>
+        </Tooltip>
+      </div>
+      {!outlineFitsRight && <OutlineList />}
+    </section>
+  );
 });
 
 function useIsMobileDrawer(): boolean {
@@ -330,9 +364,7 @@ const WorkspaceSearchBox = memo(function WorkspaceSearchBox() {
           </InputGroupAddon>
         )}
       </InputGroup>
-      <div id="ws-search-meta" className="search-meta mt-[5px] text-[11.5px] text-muted-foreground">
-        {t("sidebar.searchIdle")}
-      </div>
+      <WorkspaceSearchMeta />
     </div>
   );
 });
@@ -401,33 +433,7 @@ export const Sidebar = memo(function Sidebar() {
 
         <FileTreePane />
 
-        <section
-          id="pane-outline"
-          role="tabpanel"
-          aria-labelledby="tab-outline"
-          className="spane flex min-h-0 flex-1 flex-col overflow-y-auto hidden"
-        >
-          <div className="outline-head mt-0.5 flex min-h-8 flex-none items-center justify-end gap-1.5 pr-1 pl-2.5">
-            <span data-outline-count className="mr-auto text-xs text-muted-foreground" />
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    id="btn-outline-right"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
-                    aria-label={t("sidebar.outlineDockRight")}
-                  />
-                }
-              >
-                <PanelRightOpen className="size-4" aria-hidden="true" />
-              </TooltipTrigger>
-              <TooltipContent>{t("sidebar.outlineDockRight")}</TooltipContent>
-            </Tooltip>
-          </div>
-          <OutlineListMount />
-        </section>
+        <OutlinePane />
 
         <section
           id="pane-search"
@@ -436,7 +442,7 @@ export const Sidebar = memo(function Sidebar() {
           className="spane flex min-h-0 flex-1 flex-col overflow-y-auto hidden"
         >
           <WorkspaceSearchBox />
-          <ul id="ws-search-results" className="search-list" />
+          <WorkspaceSearchResults />
         </section>
       </aside>
 

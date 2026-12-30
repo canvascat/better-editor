@@ -12,6 +12,7 @@ import {
   getViewState,
   patchSettings,
   setOutlineFitsRight,
+  setOutlineViewState,
   setSidebarOpen,
   setSidebarPane,
   setStatusMetrics,
@@ -54,6 +55,12 @@ type OutlineSnapshot = {
 };
 
 const outlineKey = (h: Pick<OutlineHeading, "level" | "text">) => `${h.level}\0${h.text}`;
+
+let activeOutlineClickHandler: ((index: number) => void) | null = null;
+
+export function invokeOutlineItemClick(index: number): void {
+  activeOutlineClickHandler?.(index);
+}
 
 export interface OutlineDockDeps {
   bus: AppEventBus;
@@ -269,7 +276,7 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
   }
 
   /**
-   * 集中同步右侧大纲：先量工作区与左栏宽度算目标状态，再移动唯一的列表、设置显隐与 inert、
+   * 集中同步右侧大纲：先量工作区与左栏宽度算目标状态，再更新宿主、显隐与 inert、
    * 绘制左栏实际页，最后按可见性变化决定是否重绘与修复焦点。
    */
   function syncOutlineDock(): void {
@@ -277,8 +284,7 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     const workspace = document.getElementById("workspace");
     const sidebar = document.getElementById("sidebar");
     const dock = document.getElementById("outline-dock");
-    const ul = document.getElementById("outline-list");
-    if (!workspace || !sidebar || !dock || !ul) return;
+    if (!workspace || !sidebar || !dock) return;
     captureOutlineScroll();
     const drawer = isMobileDrawerViewport();
     const workspaceWidth = workspace.getBoundingClientRect().width;
@@ -297,8 +303,7 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     const activeBefore =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const tab = getActiveTab();
-    const host = next.fitsRight ? dock : $("pane-outline");
-    const hostChanged = ul.parentElement !== host;
+    const hostChanged = prevFits !== next.fitsRight;
     const rightChanged = prevRightVisible !== next.rightVisible;
     const crossed = prevFits !== next.fitsRight;
     if (hostChanged || rightChanged || crossed) deps.bus.emit("jump-highlights:clear");
@@ -318,7 +323,6 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
       workspace.style.setProperty("--outline-reserve", reserve);
     }
     if (hostChanged) {
-      host.appendChild(ul);
       outlineHostMoved = true;
     }
     paintSidebarPane();
@@ -339,7 +343,8 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     if (nowVisible) {
       if (!wasVisible || (outlineHostMoved && outlineIsStale())) renderOutline();
       outlineHostMoved = false;
-      if (tab && outlineScrollTab === tab.id) ul.scrollTop = outlineScrollTop;
+      const ul = document.getElementById("outline-list");
+      if (ul && tab && outlineScrollTab === tab.id) ul.scrollTop = outlineScrollTop;
     }
     if (
       activeBefore &&
@@ -544,34 +549,38 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
     return moved;
   }
 
-  function setOutlineCount(count?: number): void {
-    document.querySelectorAll("[data-outline-count]").forEach((el) => {
-      el.textContent = count === undefined ? "" : count + " 个标题";
+  function clearOutline(): void {
+    outlineSnapshot = undefined;
+    activeOutlineClickHandler = null;
+    setOutlineViewState({
+      outlineItems: [],
+      outlineCountText: "",
+      outlineEmptyMode: "none",
     });
   }
 
-  function clearOutline(): void {
-    document.getElementById("outline-list")?.replaceChildren();
-    outlineSnapshot = undefined;
-    setOutlineCount();
-  }
-
   function renderOutline(): void {
-    const ul = $("outline-list");
     const tab = getActiveTab();
     if (tab && outlineScrollTab !== tab.id) {
       outlineScrollTab = tab.id;
       outlineScrollTop = 0;
     }
-    clearOutline();
-    if (!tab) return;
+    if (!tab) {
+      clearOutline();
+      return;
+    }
     if (deps.isLargeFile()) {
-      ul.innerHTML = '<li class="empty-tip">大文件已暂停大纲</li>';
+      outlineSnapshot = undefined;
+      activeOutlineClickHandler = null;
+      setOutlineViewState({
+        outlineItems: [],
+        outlineCountText: "",
+        outlineEmptyMode: "large-file",
+      });
       return;
     }
     const source = deps.usesSource();
     const heads: OutlineHeading[] = source ? sourceHeadings() : deps.blueEd.getHeadings();
-    setOutlineCount(heads.length);
     const totals = new Map<string, number>();
     for (const h of heads) {
       const key = outlineKey(h);
@@ -590,27 +599,32 @@ export function createOutlineDockController(deps: OutlineDockDeps) {
       : undefined;
     outlineSnapshot = snap;
     if (!heads.length) {
-      ul.innerHTML = '<li class="empty-tip">当前文档暂无标题</li>';
+      activeOutlineClickHandler = null;
+      setOutlineViewState({
+        outlineItems: [],
+        outlineCountText: "0 个标题",
+        outlineEmptyMode: "empty",
+      });
       return;
     }
-    heads.forEach((h, index) => {
-      const li = document.createElement("li");
-      li.className = `lv${Math.min(4, h.level)}`;
-      li.textContent = h.text;
-      li.title = h.text;
-      li.addEventListener("click", () => {
-        let target: OutlineHeading | null;
-        if (!outlineIsStale() && snap === outlineSnapshot) target = h;
-        else if (snap) target = relocateOutlineHeading(snap, index, h);
-        else {
-          refreshWordsAndOutline();
-          target = null;
-        }
-        if (!target) return;
-        jumpToHeadingPos(target.pos, deps.usesSource() ? "md" : "pm");
-        if (isMobileDrawerViewport()) toggleSidebar(false, false);
-      });
-      ul.appendChild(li);
+    activeOutlineClickHandler = (index: number) => {
+      const h = heads[index];
+      if (!h) return;
+      let target: OutlineHeading | null;
+      if (!outlineIsStale() && snap === outlineSnapshot) target = h;
+      else if (snap) target = relocateOutlineHeading(snap, index, h);
+      else {
+        refreshWordsAndOutline();
+        target = null;
+      }
+      if (!target) return;
+      jumpToHeadingPos(target.pos, deps.usesSource() ? "md" : "pm");
+      if (isMobileDrawerViewport()) toggleSidebar(false, false);
+    };
+    setOutlineViewState({
+      outlineItems: heads,
+      outlineCountText: `${heads.length} 个标题`,
+      outlineEmptyMode: "none",
     });
   }
 

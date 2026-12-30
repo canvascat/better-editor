@@ -1253,11 +1253,6 @@ async function bootstrap(): Promise<void> {
   const stopLocaleSync = onLocaleChange(() => {
     refreshSkinUiLocale();
     refreshWordsAndOutline();
-    const searchInput = document.getElementById("ws-search-input") as HTMLInputElement | null;
-    const searchMeta = document.getElementById("ws-search-meta");
-    if (searchMeta && (!searchInput || !searchInput.value.trim())) {
-      searchMeta.textContent = t("sidebar.searchIdle");
-    }
   });
   window.addEventListener(
     "pagehide",

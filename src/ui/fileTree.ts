@@ -2,7 +2,12 @@
 
 import { t } from "../i18n";
 import { ensureAppDialogsMounted } from "../components/mountAppDialogs";
-import { bridge, type DirEntryItem, type PendingWorkspaceInfo } from "../services/bridge";
+import {
+  bridge,
+  type DirEntryItem,
+  type PendingWorkspaceInfo,
+  type SearchHit,
+} from "../services/bridge";
 import { DOC_EXT_RE } from "../utils/docExt";
 import type { ConfirmDialogOptions } from "./dialogs";
 import { $ } from "./dom";
@@ -41,6 +46,8 @@ import {
   setTreeSelectionState,
   setWorkspaceFilesFlat,
   setWorkspaceRoot,
+  setWorkspaceSearchState,
+  resetWorkspaceSearchState,
   toggleDirExpanded,
   workspaceStore,
 } from "../store/workspaceStore";
@@ -470,15 +477,6 @@ interface TreeRefresh {
   current: () => boolean;
   files: DirEntryItem[];
   failedDirs: Set<string>;
-}
-
-function emptyTip(title: string, hint: string): HTMLLIElement {
-  const item = document.createElement("li");
-  item.className = "empty-tip";
-  const detail = document.createElement("small");
-  detail.textContent = hint;
-  item.append(title, detail);
-  return item;
 }
 
 export async function refreshFileTree(targetPath?: string): Promise<void> {
@@ -1046,8 +1044,23 @@ export async function deleteTreeItem(itemPath: string, kind: "file" | "dir"): Pr
 
 function resetWorkspaceSearch(): void {
   searchRequest++;
-  $("ws-search-results").replaceChildren();
-  $("ws-search-meta").textContent = t("sidebar.searchIdle");
+  resetWorkspaceSearchState();
+}
+
+export async function openWorkspaceSearchHit(
+  hit: SearchHit,
+  requestId: number,
+  query: string,
+): Promise<void> {
+  const root = workspaceStore.getState().workspaceDir;
+  const searchInput = document.getElementById("ws-search-input") as HTMLInputElement | null;
+  const q = searchInput ? searchInput.value.trim() : query;
+  if ((await d().openFileByPath(hit.path)) && requestId === searchRequest) {
+    if (root === workspaceStore.getState().workspaceDir) {
+      d().revealSearchHit(q, hit.line);
+      if (isMobileDrawerViewport()) d().toggleSidebar(false, false);
+    }
+  }
 }
 
 export async function runWorkspaceSearch(): Promise<void> {
@@ -1059,55 +1072,67 @@ export async function runWorkspaceSearch(): Promise<void> {
     request === searchRequest &&
     root === workspaceStore.getState().workspaceDir &&
     q === input.value.trim();
-  const list = $("ws-search-results");
-  const meta = $("ws-search-meta");
-  list.replaceChildren();
   if (!root) {
-    meta.textContent = bridge.isFsApiSupported()
-      ? "请先在「文件」页打开一个文件夹"
-      : "请先在「文件」页连接一个云端仓库";
+    setWorkspaceSearchState({
+      status: "no-workspace",
+      query: q,
+      metaText: bridge.isFsApiSupported()
+        ? "请先在「文件」页打开一个文件夹"
+        : "请先在「文件」页连接一个云端仓库",
+      hits: [],
+      requestId: request,
+    });
     return;
   }
   if (!q) {
-    meta.textContent = "输入关键词检索整个目录";
+    setWorkspaceSearchState({
+      status: "idle",
+      query: "",
+      metaText: t("sidebar.searchIdle"),
+      hits: [],
+      requestId: request,
+    });
     return;
   }
-  meta.textContent = "正在搜索…";
+  setWorkspaceSearchState({
+    status: "searching",
+    query: q,
+    metaText: "正在搜索…",
+    hits: [],
+    requestId: request,
+  });
   const t0 = performance.now();
   try {
     const hits = await bridge.searchWorkspace(root, q, 150);
     if (!current()) return;
     const cost = Math.round((performance.now() - t0) * 10) / 10;
-    meta.textContent = `命中 ${hits.length} 处 · ${cost} ms`;
+    const metaText = `命中 ${hits.length} 处 · ${cost} ms`;
     if (!hits.length) {
-      list.append(emptyTip("没有找到匹配的内容", "试试更短的关键词"));
+      setWorkspaceSearchState({
+        status: "empty",
+        query: q,
+        metaText,
+        hits: [],
+        requestId: request,
+      });
       return;
     }
-    for (const hit of hits) {
-      const li = document.createElement("li");
-      li.className = "search-hit";
-      const fileRow = document.createElement("div");
-      fileRow.className = "search-hit-file";
-      const relPath = document.createElement("span");
-      relPath.textContent = hit.relPath;
-      const lineNo = document.createElement("span");
-      lineNo.textContent = `:${hit.line}`;
-      fileRow.append(relPath, lineNo);
-      const lineText = document.createElement("div");
-      lineText.className = "search-hit-line";
-      lineText.textContent = hit.snippet;
-      li.append(fileRow, lineText);
-      li.addEventListener("click", async () => {
-        if ((await d().openFileByPath(hit.path)) && current()) {
-          d().revealSearchHit(q, hit.line);
-          if (isMobileDrawerViewport()) d().toggleSidebar(false, false);
-        }
-      });
-      list.appendChild(li);
-    }
+    setWorkspaceSearchState({
+      status: "results",
+      query: q,
+      metaText,
+      hits,
+      requestId: request,
+    });
   } catch (err) {
     if (!current()) return;
-    meta.textContent = `搜索出错: ${String(err)}`;
+    setWorkspaceSearchState({
+      status: "error",
+      query: q,
+      metaText: `搜索出错: ${String(err)}`,
+      hits: [],
+      requestId: request,
+    });
   }
 }
 

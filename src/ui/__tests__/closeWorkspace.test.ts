@@ -3,8 +3,9 @@ import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { FileTree } from "@/components/FileTree";
+import { WorkspaceSearchMeta, WorkspaceSearchResults } from "@/components/WorkspaceSearchResults";
 import { bridge, type ListDirResp } from "../../services/bridge";
-import { clearDirCache, workspaceStore } from "../../store/workspaceStore";
+import { clearDirCache, setWorkspaceSearchState, workspaceStore } from "../../store/workspaceStore";
 import {
   closeWorkspaceDir,
   getWorkspaceDir,
@@ -35,8 +36,7 @@ function createSidebarDom() {
       </div>
       <div id="file-tree-mount"></div>
       <input id="ws-search-input" type="search" />
-      <div id="ws-search-meta"></div>
-      <ul id="ws-search-results"></ul>
+      <div id="ws-search-mount"></div>
     </aside>
     <dialog id="cmd-dialog">
       <input id="cmd-input" type="text" />
@@ -44,11 +44,24 @@ function createSidebarDom() {
     </dialog>
   `;
   const mount = document.getElementById("file-tree-mount")!;
+  const searchMount = document.getElementById("ws-search-mount")!;
   treeRoot = createRoot(mount);
+  const searchRoot = createRoot(searchMount);
   flushReactUpdate(() => {
     treeRoot!.render(createElement(FileTree));
+    searchRoot.render(
+      createElement(
+        "div",
+        null,
+        createElement(WorkspaceSearchMeta),
+        createElement(WorkspaceSearchResults),
+      ),
+    );
   });
   cleanup.push(() => {
+    flushReactUpdate(() => {
+      searchRoot.unmount();
+    });
     if (treeRoot) {
       flushReactUpdate(() => {
         treeRoot!.unmount();
@@ -161,7 +174,21 @@ describe("关闭当前文件夹", () => {
 
     const searchInput = document.getElementById("ws-search-input") as HTMLInputElement;
     searchInput.value = "关键词";
-    document.getElementById("ws-search-results")!.innerHTML = "<li>命中</li>";
+    setWorkspaceSearchState({
+      status: "results",
+      query: "关键词",
+      metaText: "命中 1 处 · 1 ms",
+      hits: [
+        {
+          name: "note.md",
+          path: "/notes/note.md",
+          relPath: "note.md",
+          line: 1,
+          snippet: "命中",
+        },
+      ],
+      requestId: 1,
+    });
     onSessionChange.mockClear();
 
     closeWorkspaceDir();

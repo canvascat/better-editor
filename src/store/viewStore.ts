@@ -2,6 +2,14 @@ import { flushReactUpdate } from "../ui/reactMount";
 import type { SidebarPane } from "../ui/sidebarState";
 import { createStore } from "./createStore";
 
+export interface OutlineListItem {
+  level: number;
+  text: string;
+  pos: number;
+}
+
+export type OutlineEmptyMode = "none" | "large-file" | "empty";
+
 export interface ViewState {
   sourceMode: boolean;
   splitOpen: boolean;
@@ -11,6 +19,9 @@ export interface ViewState {
   sidebarOpen: boolean;
   sidebarPane: SidebarPane;
   outlineFitsRight: boolean;
+  outlineItems: OutlineListItem[];
+  outlineCountText: string;
+  outlineEmptyMode: OutlineEmptyMode;
   widthPopoverOpen: boolean;
   docLoading: boolean;
   displaySource: boolean;
@@ -33,6 +44,9 @@ function createInitialViewState(): ViewState {
     sidebarOpen: true,
     sidebarPane: "files",
     outlineFitsRight: false,
+    outlineItems: [],
+    outlineCountText: "",
+    outlineEmptyMode: "none",
     widthPopoverOpen: false,
     docLoading: false,
     displaySource: false,
@@ -85,7 +99,18 @@ export function setSidebarPane(sidebarPane: SidebarPane): void {
 }
 
 export function setOutlineFitsRight(outlineFitsRight: boolean): void {
-  viewStore.setState({ outlineFitsRight });
+  if (viewStore.getState().outlineFitsRight === outlineFitsRight) return;
+  flushReactUpdate(() => {
+    viewStore.setState({ outlineFitsRight });
+  });
+}
+
+export function setOutlineViewState(
+  patch: Partial<Pick<ViewState, "outlineItems" | "outlineCountText" | "outlineEmptyMode">>,
+): void {
+  flushReactUpdate(() => {
+    viewStore.setState(patch);
+  });
 }
 
 export function setWidthPopoverOpen(widthPopoverOpen: boolean): void {
