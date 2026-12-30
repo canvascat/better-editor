@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { APP_ID } from "@/appInfo";
+import { SKINS } from "../../styles/skins";
 import { bridge } from "../bridge";
 import {
   clampSidebarDragWidth,
@@ -33,26 +34,16 @@ describe("浏览器预览", () => {
 
   it("底栏和设置中心的松烟缩略图与实际主题一致", () => {
     const style = document.createElement("style");
-    style.textContent = ["themes", "app"]
-      .map((name) => readFileSync(`src/styles/${name}.css`, "utf8"))
-      .join("\n");
+    style.textContent = readFileSync("src/styles/themes.css", "utf8");
     document.head.append(style);
     document.documentElement.dataset.skin = "dusk";
     try {
       const theme = getComputedStyle(document.documentElement);
-      for (const attr of ["data-skin-card", "data-skin-opt"]) {
-        const button = document.createElement("button");
-        button.setAttribute(attr, "dusk");
-        document.body.append(button);
-        const thumb = getComputedStyle(button);
-        for (const part of ["bg", "panel", "card", "text", "accent", "border"]) {
-          const color = theme.getPropertyValue(`--ui-${part}`).trim();
-          expect(color).toMatch(/^#[0-9a-f]{6}$/i);
-          expect(thumb.getPropertyValue(`--thumb-${part}`).trim().toLowerCase()).toBe(
-            color.toLowerCase(),
-          );
-        }
-        button.remove();
+      const dusk = SKINS.find((s) => s.id === "dusk")!;
+      for (const part of ["bg", "panel", "card", "text", "accent", "border"] as const) {
+        const color = theme.getPropertyValue(`--ui-${part}`).trim();
+        expect(color).toMatch(/^#[0-9a-f]{6}$/i);
+        expect(dusk.preview[part].toLowerCase()).toBe(color.toLowerCase());
       }
     } finally {
       style.remove();
