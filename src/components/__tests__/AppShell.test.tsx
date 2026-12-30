@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { bridge } from "@/services/bridge";
 import { setHelpDialogOpen, setSettingsDialogState } from "@/store/dialogStore";
+import { setOutlineViewState } from "@/store/viewStore";
+import { setWorkspaceSearchState } from "@/store/workspaceStore";
 import {
   appendTabRecord,
   dialogStore,
@@ -905,5 +907,60 @@ describe("App single-root shell", () => {
     expect(
       document.getElementById("help-filter")?.closest('[data-slot="input-group"]'),
     ).not.toBeNull();
+  });
+
+  it("renders React OutlineList and WorkspaceSearchResults with shadcn Empty and Button items", () => {
+    mountApp();
+
+    // 大纲空态与标题列表
+    setOutlineViewState({
+      outlineItems: [],
+      outlineCountText: "0 个标题",
+      outlineEmptyMode: "empty",
+    });
+    expect(document.querySelector('#outline-list [data-slot="empty"]')).not.toBeNull();
+    expect(document.getElementById("outline-list")?.textContent).toContain("当前文档暂无标题");
+
+    setOutlineViewState({
+      outlineItems: [
+        { level: 1, text: "章节一", pos: 0 },
+        { level: 2, text: "小节一", pos: 12 },
+      ],
+      outlineCountText: "2 个标题",
+      outlineEmptyMode: "none",
+    });
+    expect(document.querySelector('#outline-list [data-slot="empty"]')).toBeNull();
+    expect(document.querySelectorAll("#outline-list li")).toHaveLength(2);
+    expect(document.getElementById("outline-list")?.textContent).toContain("小节一");
+
+    // 搜索空态与命中列表
+    setWorkspaceSearchState({
+      status: "empty",
+      query: "none",
+      metaText: "命中 0 处 · 1 ms",
+      hits: [],
+      requestId: 1,
+    });
+    expect(document.querySelector('#ws-search-results [data-slot="empty"]')).not.toBeNull();
+
+    setWorkspaceSearchState({
+      status: "results",
+      query: "hello",
+      metaText: "命中 1 处 · 2 ms",
+      hits: [
+        {
+          name: "hello.md",
+          path: "/notes/hello.md",
+          relPath: "hello.md",
+          line: 3,
+          snippet: "hello world",
+        },
+      ],
+      requestId: 2,
+    });
+    expect(document.querySelector('#ws-search-results [data-slot="empty"]')).toBeNull();
+    expect(document.querySelectorAll("#ws-search-results .search-hit")).toHaveLength(1);
+    expect(document.getElementById("ws-search-results")?.textContent).toContain("hello.md");
+    expect(document.getElementById("ws-search-meta")?.textContent).toBe("命中 1 处 · 2 ms");
   });
 });

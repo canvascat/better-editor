@@ -2,10 +2,39 @@ import type {
   DirEntryItem,
   PendingWorkspaceInfo,
   RecentWorkspaceItem,
+  SearchHit,
   WorkspaceKind,
 } from "../services/bridge";
 import { isPathInside, isSamePath, replacePathPrefix } from "../ui/paths";
+import { flushReactUpdate } from "../ui/reactMount";
 import { createStore } from "./createStore";
+
+export type WorkspaceSearchStatus =
+  | "idle"
+  | "searching"
+  | "results"
+  | "empty"
+  | "error"
+  | "no-workspace";
+
+export interface WorkspaceSearchState {
+  status: WorkspaceSearchStatus;
+  query: string;
+  /** status === "idle" 时由组件用 t("sidebar.searchIdle") 渲染，自动响应语言切换 */
+  metaText: string;
+  hits: SearchHit[];
+  requestId: number;
+}
+
+function createInitialSearchState(): WorkspaceSearchState {
+  return {
+    status: "idle",
+    query: "",
+    metaText: "",
+    hits: [],
+    requestId: 0,
+  };
+}
 
 export interface WorkspaceDirEntries {
   dirs: DirEntryItem[];
@@ -49,6 +78,7 @@ export interface WorkspaceState {
   treeActiveFilePath: string | null;
   treeContextTargetPath: string | null;
   treeDepsVersion: number;
+  search: WorkspaceSearchState;
 }
 
 function createInitialWorkspaceState(): WorkspaceState {
@@ -72,6 +102,7 @@ function createInitialWorkspaceState(): WorkspaceState {
     treeActiveFilePath: null,
     treeContextTargetPath: null,
     treeDepsVersion: 0,
+    search: createInitialSearchState(),
   };
 }
 
@@ -102,6 +133,7 @@ export function setWorkspaceRoot(
       treeFailedDirs: new Set<string>(),
       treeInlineEdit: null,
       treeContextTargetPath: null,
+      search: createInitialSearchState(),
     };
   });
   return nextVersion;
@@ -239,4 +271,16 @@ export function setTreeContextTargetPath(treeContextTargetPath: string | null): 
 
 export function bumpTreeDepsVersion(): void {
   workspaceStore.setState((state) => ({ treeDepsVersion: state.treeDepsVersion + 1 }));
+}
+
+export function setWorkspaceSearchState(search: WorkspaceSearchState): void {
+  flushReactUpdate(() => {
+    workspaceStore.setState({ search });
+  });
+}
+
+export function resetWorkspaceSearchState(): void {
+  flushReactUpdate(() => {
+    workspaceStore.setState({ search: createInitialSearchState() });
+  });
 }

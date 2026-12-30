@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useViewStore } from "@/store/useStore";
 import { AppDialogs } from "./AppDialogs";
 import { EditorStage } from "./EditorStage";
+import { OutlineList } from "./OutlineList";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
 import { TopBar } from "./TopBar";
@@ -35,9 +36,11 @@ const DocLoadingBar = memo(function DocLoadingBar() {
   );
 });
 
-// 右侧大纲停靠栏独立于舞台与 React 重绘：唯一的 #outline-list 由 syncOutlineDock() 在左右宿主间移动
+// 右侧大纲停靠栏：唯一的 #outline-list 由 outlineFitsRight 状态在左右宿主间互斥渲染
 const OutlineDock = memo(function OutlineDock() {
   const { t } = useI18n();
+  const outlineFitsRight = useViewStore((s) => s.outlineFitsRight);
+  const outlineCountText = useViewStore((s) => s.outlineCountText);
   return (
     <aside
       id="outline-dock"
@@ -53,7 +56,9 @@ const OutlineDock = memo(function OutlineDock() {
         >
           {t("app.outlineTitle")}
         </h2>
-        <span data-outline-count className="mr-auto text-xs text-muted-foreground" />
+        <span data-outline-count className="mr-auto text-xs text-muted-foreground">
+          {outlineCountText}
+        </span>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -71,6 +76,7 @@ const OutlineDock = memo(function OutlineDock() {
           <TooltipContent>{t("app.outlineDockLeft")}</TooltipContent>
         </Tooltip>
       </div>
+      {outlineFitsRight && <OutlineList />}
     </aside>
   );
 });
