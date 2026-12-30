@@ -201,7 +201,7 @@ export default defineConfig({
             },
             {
               name: "ui",
-              test: /node_modules[/\\](?:@radix-ui|lucide-react|class-variance-authority|cn|sonner)[/\\]/,
+              test: /node_modules[/\\](?:@base-ui|lucide-react|class-variance-authority|cn|sonner)[/\\]/,
               priority: 32,
             },
             {
