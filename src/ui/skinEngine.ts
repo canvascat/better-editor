@@ -745,15 +745,21 @@ function renderSkinPopoverContents(): void {
     for (const s of SKINS) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `skin-opt${!settings.customThemeId && activeSkin === s.id ? " active" : ""}`;
+      btn.className = `skin-opt flex cursor-pointer items-center gap-2 rounded-sm border border-border bg-card px-2 py-1.5 text-left text-foreground transition-colors hover:border-[var(--ui-border2)] hover:bg-accent [&.active]:border-primary [&.active]:bg-[var(--ui-accent-soft)] [&.active]:ring-1 [&.active]:ring-primary/45${!settings.customThemeId && activeSkin === s.id ? " active" : ""}`;
       btn.dataset.skinOpt = s.id;
       const displayName = getSkinDisplayName(s);
       btn.title = `${displayName} · ${getSkinDesc(s)}`;
       btn.innerHTML = `
-        <span class="skin-thumb" data-skin="${s.id}" aria-hidden="true"></span>
-        <span class="skin-opt-meta">
-          <span class="skin-opt-name">${displayName}</span>
-          <span class="skin-opt-sub">${s.enName}</span>
+        <span class="skin-thumb flex h-[26px] w-[34px] shrink-0 overflow-hidden rounded-xs border" data-skin="${s.id}" style="background-color:${s.preview.bg};border-color:${s.preview.border}" aria-hidden="true">
+          <span class="w-[28%] shrink-0 border-r" style="background-color:${s.preview.panel};border-color:${s.preview.border}"></span>
+          <span class="flex flex-1 flex-col justify-center gap-1 px-1">
+            <span class="block h-[2.5px] w-3/4 rounded-full" style="background-color:${s.preview.accent}"></span>
+            <span class="block h-[2px] w-full rounded-full opacity-55" style="background-color:${s.preview.text}"></span>
+          </span>
+        </span>
+        <span class="skin-opt-meta flex min-w-0 flex-col">
+          <span class="skin-opt-name text-xs leading-tight font-semibold text-foreground">${displayName}</span>
+          <span class="skin-opt-sub truncate text-[10.5px] text-muted-foreground">${s.enName}</span>
         </span>`;
       btn.addEventListener("mouseenter", () => {
         if (!skinPopoverCommittedSnap) skinPopoverCommittedSnap = captureAppearanceSnapshot();
@@ -782,13 +788,13 @@ function renderSkinPopoverContents(): void {
       const btn = document.createElement("button");
       btn.type = "button";
       const isCur = settings.customThemeId === theme.id;
-      btn.className = `skin-custom-item${isCur ? " active" : ""}`;
+      btn.className = `skin-custom-item flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-xs bg-transparent px-2 py-1 text-left text-xs text-[var(--ui-text2)] transition-colors hover:bg-accent hover:text-foreground [&.active]:bg-[var(--ui-accent-soft)] [&.active]:font-semibold [&.active]:text-primary${isCur ? " active" : ""}`;
       btn.dataset.customTheme = theme.id;
       btn.title = t("skin.externalThemeTitle", { name: theme.name });
       const nameSpan = document.createElement("span");
       nameSpan.textContent = theme.name;
       const ico = document.createElement("span");
-      ico.className = `skin-custom-check${isCur ? "" : " hidden"}`;
+      ico.className = `skin-custom-check inline-flex shrink-0 items-center${isCur ? "" : " hidden"}`;
       ico.innerHTML = iconSvg("check", 12);
       btn.append(nameSpan, ico);
       btn.addEventListener("mouseenter", () => {

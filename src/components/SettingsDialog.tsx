@@ -890,15 +890,34 @@ function SettingsDialogBody({
                               data-skin-card={s.id}
                               onClick={() => applySkin(s.id)}
                             >
-                              <span className="skin-thumb" aria-hidden="true">
-                                <span className="st-top" />
-                                <span className="st-body">
-                                  <span className="st-side" />
-                                  <span className="st-page">
-                                    <span className="st-h" />
-                                    <span className="st-l" />
-                                    <span className="st-l short" />
-                                  </span>
+                              <span
+                                className="skin-thumb mb-1.5 flex h-14 w-full overflow-hidden rounded-sm border shadow-xs"
+                                style={{
+                                  backgroundColor: s.preview.bg,
+                                  borderColor: s.preview.border,
+                                }}
+                                aria-hidden="true"
+                              >
+                                <span
+                                  className="w-[26%] shrink-0 border-r"
+                                  style={{
+                                    backgroundColor: s.preview.panel,
+                                    borderColor: s.preview.border,
+                                  }}
+                                />
+                                <span className="flex flex-1 flex-col justify-center gap-1.5 px-2.5">
+                                  <span
+                                    className="block h-1 w-1/2 rounded-full"
+                                    style={{ backgroundColor: s.preview.accent }}
+                                  />
+                                  <span
+                                    className="block h-[2.5px] w-4/5 rounded-full opacity-55"
+                                    style={{ backgroundColor: s.preview.text }}
+                                  />
+                                  <span
+                                    className="block h-[2.5px] w-3/5 rounded-full opacity-30"
+                                    style={{ backgroundColor: s.preview.text }}
+                                  />
                                 </span>
                               </span>
                               <span className="skin-card-info flex min-w-0 flex-col gap-0.5">
