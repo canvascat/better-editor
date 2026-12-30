@@ -1,4 +1,7 @@
+import { createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { FileTree } from "@/components/FileTree";
 import { bridge, type ListDirResp } from "../../services/bridge";
 import {
   dialogStore,
@@ -16,10 +19,17 @@ import {
   setWorkspaceDir,
   type FileTreeDeps,
 } from "../fileTree";
+import { flushReactUpdate } from "../reactMount";
+
+let treeRoot: Root | null = null;
 
 function setup() {
   document.body.innerHTML =
-    '<aside id="sidebar"><div id="pane-files" style="overflow-y:auto"><ul id="file-tree"></ul></div><div id="ws-search-meta"></div><ul id="ws-search-results"></ul></aside>';
+    '<aside id="sidebar"><div id="pane-files" style="overflow-y:auto"></div><div id="ws-search-meta"></div><ul id="ws-search-results"></ul></aside>';
+  treeRoot = createRoot($("pane-files"));
+  flushReactUpdate(() => {
+    treeRoot!.render(createElement(FileTree));
+  });
   workspaceStore.reset();
   dialogStore.reset();
   const root = "/notes";
@@ -67,6 +77,12 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  if (treeRoot) {
+    flushReactUpdate(() => {
+      treeRoot!.unmount();
+    });
+    treeRoot = null;
+  }
   disposeFileTree();
   resetTreeContextMenuState();
   workspaceStore.reset();

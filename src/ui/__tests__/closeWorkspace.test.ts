@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { FileTree } from "@/components/FileTree";
 import { bridge, type ListDirResp } from "../../services/bridge";
 import { clearDirCache, workspaceStore } from "../../store/workspaceStore";
 import {
@@ -13,10 +16,12 @@ import {
   startInlineTreeRename,
 } from "../fileTree";
 import { collectCommands, initFindAndCmd } from "../findAndCmd";
+import { flushReactUpdate } from "../reactMount";
 import type { DocTab } from "../types";
 
 const page = new DOMParser().parseFromString(readFileSync("index.html", "utf8"), "text/html");
 const cleanup: (() => void)[] = [];
+let treeRoot: Root | null = null;
 
 function createSidebarDom() {
   document.body.innerHTML = `
@@ -28,7 +33,7 @@ function createSidebarDom() {
           <button id="btn-open-folder" type="button" title="打开本地文件夹" aria-label="打开本地文件夹"></button>
         </div>
       </div>
-      <ul id="file-tree" class="tree-list"></ul>
+      <div id="file-tree-mount"></div>
       <input id="ws-search-input" type="search" />
       <div id="ws-search-meta"></div>
       <ul id="ws-search-results"></ul>
@@ -38,6 +43,19 @@ function createSidebarDom() {
       <div id="cmd-list"></div>
     </dialog>
   `;
+  const mount = document.getElementById("file-tree-mount")!;
+  treeRoot = createRoot(mount);
+  flushReactUpdate(() => {
+    treeRoot!.render(createElement(FileTree));
+  });
+  cleanup.push(() => {
+    if (treeRoot) {
+      flushReactUpdate(() => {
+        treeRoot!.unmount();
+      });
+      treeRoot = null;
+    }
+  });
   const dlg = document.getElementById("cmd-dialog") as HTMLDialogElement;
   dlg.showModal = () => {
     dlg.open = true;
